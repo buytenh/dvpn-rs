@@ -1,0 +1,19 @@
+[package]
+name = "dvpn"
+version = "0.0.1"
+edition = "2024"
+
+# See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
+
+[dependencies]
+bytemuck = { version = "=1.25.2", features = ["derive"] }
+futures = "=0.3.34"
+getopts = "=0.2.21"
+libc = "=0.2.191"
+light-ini = "=0.2.1"
+openssl = "=0.10.81"
+rand = "=0.8.8"
+socket2 = { version = "=0.6.5", features =  ["all"] }
+tokio = { version = "=1.46.1", features = ["full"] }
+tokio-openssl = "=0.6.3"
+tokio-tun = "=0.11.2"

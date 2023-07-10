@@ -1,0 +1,144 @@
+/*
+ * dvpn, a multipoint vpn implementation
+ * Copyright (C) 2024 Lennert Buytenhek
+ *
+ * This library is free software; you can redistribute it and/or modify
+ * it under the terms of the GNU Lesser General Public License version
+ * 2.1 as published by the Free Software Foundation.
+ *
+ * This library is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU Lesser General Public License version 2.1 for more details.
+ *
+ * You should have received a copy of the GNU Lesser General Public
+ * License version 2.1 along with this library; if not, write to the
+ * Free Software Foundation, Inc., 51 Franklin Street - Fifth Floor,
+ * Boston, MA 02110-1301, USA.
+ */
+
+use std::{collections::HashSet, hash::Hash, ops::ControlFlow};
+
+use crate::MinHeap;
+
+pub trait Graph {
+    type Vertex;
+
+    fn edges(&self, from: &Self::Vertex) -> impl Iterator<Item = (Self::Vertex, u16)>;
+}
+
+// `predecessor` can't be a reference as node IDs can be dynamically generated
+#[derive(Clone, Debug, Eq, Ord, PartialEq, PartialOrd)]
+struct PredecessorCost<T> {
+    cost: u32,
+    predecessor: T,
+}
+
+pub fn spf<T, U, F>(graph: &T, root: &U, mut spf_tree_edge_found: F)
+where
+    T: Graph<Vertex = U>,
+    U: Copy + Hash + Ord,
+    F: FnMut(U, U, u32) -> ControlFlow<(), ()>,
+{
+    let mut visited = HashSet::<U>::new();
+    let mut unvisited_to_best_predecessor = MinHeap::<U, PredecessorCost<U>>::new();
+
+    unvisited_to_best_predecessor.insert(
+        *root,
+        PredecessorCost {
+            cost: 0,
+            predecessor: *root,
+        },
+    );
+
+    while let Some((from, pc)) = unvisited_to_best_predecessor.pop_first() {
+        if spf_tree_edge_found(pc.predecessor, from, pc.cost).is_break() {
+            break;
+        }
+
+        visited.insert(from);
+
+        // predecessor -> from -> to
+        for (to, metric) in graph.edges(&from) {
+            if let Some(cost) = pc.cost.checked_add(u32::from(metric)) {
+                let new_pc = PredecessorCost {
+                    predecessor: from,
+                    cost,
+                };
+
+                let should_insert = match unvisited_to_best_predecessor.get(&to) {
+                    None => !visited.contains(&to),
+                    Some(pc) => new_pc < *pc,
+                };
+
+                if should_insert {
+                    unvisited_to_best_predecessor.insert(to, new_pc);
+                }
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod test {
+    use std::{collections::BTreeMap, ops::ControlFlow};
+
+    use super::{Graph, spf};
+
+    #[test]
+    fn basic() {
+        let edges = [('A', 'B', 10), ('B', 'C', 10)];
+
+        let ret = run_spf(&edges, 'A');
+
+        assert_eq!(ret.get(&'A'), Some(&('A', 0)));
+        assert_eq!(ret.get(&'B'), Some(&('A', 10)));
+        assert_eq!(ret.get(&'C'), Some(&('B', 20)));
+    }
+
+    #[test]
+    fn shortcut() {
+        let edges = [('A', 'C', 100), ('A', 'B', 10), ('B', 'C', 10)];
+
+        let ret = run_spf(&edges, 'A');
+
+        assert_eq!(ret.get(&'A'), Some(&('A', 0)));
+        assert_eq!(ret.get(&'B'), Some(&('A', 10)));
+        assert_eq!(ret.get(&'C'), Some(&('B', 20)));
+    }
+
+    fn run_spf(edges: &[(char, char, u16)], root: char) -> BTreeMap<char, (char, u32)> {
+        let edges = Edges { edges };
+
+        let mut reachable = BTreeMap::<char, (char, u32)>::new();
+
+        spf(&edges, &root, |from, to, cost| {
+            reachable.insert(to, (from, cost));
+
+            ControlFlow::Continue(())
+        });
+
+        reachable
+    }
+
+    struct Edges<'a> {
+        edges: &'a [(char, char, u16)],
+    }
+
+    impl Graph for Edges<'_> {
+        type Vertex = char;
+
+        // TODO: optimize this
+        fn edges(&self, from: &char) -> impl Iterator<Item = (char, u16)> {
+            let mut edges = Vec::<(char, u16)>::new();
+
+            for (edge_from, to, cost) in self.edges {
+                if edge_from == from {
+                    edges.push((*to, *cost));
+                }
+            }
+
+            edges.into_iter()
+        }
+    }
+}

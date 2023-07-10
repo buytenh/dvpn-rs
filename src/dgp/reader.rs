@@ -1,0 +1,103 @@
+/*
+ * dvpn, a multipoint vpn implementation
+ * Copyright (C) 2024, 2026 Lennert Buytenhek
+ *
+ * This library is free software; you can redistribute it and/or modify
+ * it under the terms of the GNU Lesser General Public License version
+ * 2.1 as published by the Free Software Foundation.
+ *
+ * This library is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU Lesser General Public License version 2.1 for more details.
+ *
+ * You should have received a copy of the GNU Lesser General Public
+ * License version 2.1 along with this library; if not, write to the
+ * Free Software Foundation, Inc., 51 Franklin Street - Fifth Floor,
+ * Boston, MA 02110-1301, USA.
+ */
+
+use std::{
+    io::{Error, ErrorKind},
+    mem::take,
+    time::Duration,
+};
+
+use tokio::{
+    io::AsyncRead,
+    time::{Instant, timeout, timeout_at},
+};
+
+use crate::{
+    NodeId,
+    dgp::{KEEPALIVE_TIMEOUT, LsaReader},
+    lsa::{Lsa, Unverified},
+    rib::{AdjRibIn, AdjRibInUpdate},
+};
+
+const BATCH_TIME: Duration = Duration::from_millis(10);
+
+pub async fn reader<T, F>(
+    stream: &mut T,
+    local_id: Option<&NodeId>,
+    peer_id: &NodeId,
+    update: F,
+) -> Result<(), Error>
+where
+    T: AsyncRead + Unpin,
+    F: FnMut(Vec<AdjRibInUpdate>),
+{
+    let mut lsa_reader = LsaReader::new(stream);
+
+    let mut adj_rib_in = AdjRibIn::new(format!("{}", peer_id), local_id, update);
+
+    let mut updates = Vec::<Lsa<Unverified>>::new();
+
+    loop {
+        debug_assert_eq!(updates.len(), 0);
+
+        match timeout(KEEPALIVE_TIMEOUT, lsa_reader.read()).await {
+            Ok(Ok(None)) => continue,
+            Ok(Ok(Some(lsa))) => updates.push(lsa),
+            Ok(Err(err)) => return Err(err),
+            Err(_) => {
+                eprintln!("Keepalive timeout for peer {}", peer_id);
+
+                return Err(Error::from(ErrorKind::TimedOut));
+            }
+        }
+
+        let batch_until = Instant::now() + BATCH_TIME;
+
+        loop {
+            match timeout_at(batch_until, lsa_reader.read()).await {
+                Ok(Ok(None)) => break,
+                Ok(Ok(Some(lsa))) => {
+                    updates.push(lsa);
+                    continue;
+                }
+                Ok(Err(err)) => return Err(err),
+                Err(_) => {
+                    eprintln!("DGP batch read timeout for peer {}", peer_id);
+
+                    break;
+                }
+            }
+        }
+
+        adj_rib_in.update(take(&mut updates));
+    }
+}
+
+pub async fn reader_dummy<T>(stream: &mut T) -> Result<(), Error>
+where
+    T: AsyncRead + Unpin,
+{
+    let mut lsa_reader = LsaReader::new(stream);
+
+    loop {
+        timeout(KEEPALIVE_TIMEOUT, lsa_reader.read())
+            .await
+            .unwrap_or(Err(Error::from(ErrorKind::TimedOut)))?;
+    }
+}

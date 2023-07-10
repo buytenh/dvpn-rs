@@ -1,0 +1,42 @@
+/*
+ * dvpn, a multipoint vpn implementation
+ * Copyright (C) 2024 Lennert Buytenhek
+ *
+ * This library is free software; you can redistribute it and/or modify
+ * it under the terms of the GNU Lesser General Public License version
+ * 2.1 as published by the Free Software Foundation.
+ *
+ * This library is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU Lesser General Public License version 2.1 for more details.
+ *
+ * You should have received a copy of the GNU Lesser General Public
+ * License version 2.1 along with this library; if not, write to the
+ * Free Software Foundation, Inc., 51 Franklin Street - Fifth Floor,
+ * Boston, MA 02110-1301, USA.
+ */
+
+mod connect;
+mod lsa_reader;
+mod reader;
+mod task;
+mod writer;
+
+use std::time::Duration;
+
+pub use connect::{connect_monitor, connect_peer};
+pub use lsa_reader::LsaReader;
+pub use reader::{reader, reader_dummy};
+pub use task::DgpTask;
+pub use writer::{writer, writer_dummy};
+
+const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
+
+// TODO: reduce visibility
+pub const PORT: u16 = 173;
+
+const KEEPALIVE_INTERVAL: Duration = Duration::from_secs(10);
+const KEEPALIVE_TIMEOUT: Duration = Duration::from_secs(15);
+
+const LSA_MAX_SIZE: usize = 65536;

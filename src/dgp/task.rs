@@ -1,0 +1,417 @@
+/*
+ * dvpn, a multipoint vpn implementation
+ * Copyright (C) 2024, 2026 Lennert Buytenhek
+ *
+ * This library is free software; you can redistribute it and/or modify
+ * it under the terms of the GNU Lesser General Public License version
+ * 2.1 as published by the Free Software Foundation.
+ *
+ * This library is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU Lesser General Public License version 2.1 for more details.
+ *
+ * You should have received a copy of the GNU Lesser General Public
+ * License version 2.1 along with this library; if not, write to the
+ * Free Software Foundation, Inc., 51 Franklin Street - Fifth Floor,
+ * Boston, MA 02110-1301, USA.
+ */
+
+use std::{
+    collections::BTreeMap,
+    net::{Ipv6Addr, SocketAddr, SocketAddrV6},
+    panic,
+    pin::pin,
+    sync::{Arc, Mutex},
+};
+
+use futures::StreamExt;
+use openssl::pkey::{PKey, Private};
+use socket2::{Domain, Socket, Type};
+use tokio::{
+    net::{TcpListener, TcpStream},
+    sync::{mpsc, oneshot, watch},
+    task::spawn,
+    time::timeout_at,
+};
+
+use crate::{
+    FuturePool, NodeId, Tbf, dgp, itf,
+    lsa::{Lsa, PeerInfo, Valid, valid::Local},
+    rib::{CspfCollection, LocRibHandle},
+};
+
+#[derive(Clone)]
+pub struct DgpTask {
+    dgp_command_tx: mpsc::Sender<DgpCommand>,
+    local_lsa_update_tx: watch::Sender<()>,
+    dgp_task_state_handle: DgpTaskStateHandle,
+}
+
+#[derive(Clone)]
+struct DgpTaskStateHandle {
+    inner: Arc<Mutex<DgpTaskState>>,
+}
+
+struct DgpTaskState {
+    peer_itf: BTreeMap<NodeId, String>,
+    local_lsa: Lsa<Valid<Local>>,
+    routes_installed: BTreeMap<Ipv6Addr, String>,
+}
+
+impl DgpTask {
+    pub fn new(local_id: &NodeId, pkey: &PKey<Private>, node_name: &str) -> Self {
+        let (dgp_command_tx, dgp_command_rx) = mpsc::channel(1);
+
+        let (local_lsa_update_tx, local_lsa_update_rx) = watch::channel(());
+
+        let local_lsa = Lsa::<Valid<Local>>::new(pkey.clone(), Some(node_name));
+
+        let dgp_task_state_handle = DgpTaskStateHandle {
+            inner: Arc::new(Mutex::new(DgpTaskState {
+                peer_itf: BTreeMap::new(),
+                local_lsa,
+                routes_installed: BTreeMap::new(),
+            })),
+        };
+
+        spawn(dgp_task(
+            *local_id,
+            dgp_command_rx,
+            local_lsa_update_rx,
+            dgp_task_state_handle.clone(),
+        ));
+
+        DgpTask {
+            dgp_command_tx,
+            local_lsa_update_tx,
+            dgp_task_state_handle,
+        }
+    }
+
+    pub async fn new_direct_peer<'a>(
+        &'a self,
+        peer_id: &'a NodeId,
+        itf: &'a str,
+        ifindex: u32,
+    ) -> DirectPeerGuard<'a> {
+        let metric = 10000;
+
+        {
+            let mut inner = self.dgp_task_state_handle.inner.lock().unwrap();
+
+            eprintln!("new peer {} (interface {})", peer_id, itf);
+
+            inner.peer_itf.insert(*peer_id, itf.to_owned());
+
+            inner.local_lsa.add_peer(
+                peer_id,
+                &PeerInfo {
+                    metric,
+                    is_customer: false,
+                    is_transit: true,
+                },
+            );
+            self.schedule_local_lsa_update();
+        }
+
+        let (shutdown_tx, shutdown_rx) = oneshot::channel();
+
+        self.dgp_command_tx
+            .send(DgpCommand::Connect {
+                peer_id: *peer_id,
+                ifindex,
+                shutdown: shutdown_rx,
+            })
+            .await
+            .unwrap();
+
+        DirectPeerGuard {
+            dgp_task: self,
+            shutdown_tx: Some(shutdown_tx),
+            peer_id,
+            itf,
+            metric,
+        }
+    }
+
+    pub fn remove_direct_peer(&self, peer_id: &NodeId, itf: &str) {
+        let mut inner = self.dgp_task_state_handle.inner.lock().unwrap();
+
+        eprintln!("disconnecting peer {} (interface {})", peer_id, itf);
+
+        inner.peer_itf.remove(peer_id);
+
+        inner.local_lsa.del_peer(peer_id);
+        self.schedule_local_lsa_update();
+
+        inner.routes_installed.retain(|addr, itf_installed| {
+            if itf == itf_installed {
+                let _ = itf::del_v6_route_direct(addr, itf);
+                false
+            } else {
+                true
+            }
+        });
+    }
+
+    fn schedule_local_lsa_update(&self) {
+        self.local_lsa_update_tx.send(()).unwrap();
+    }
+}
+
+#[derive(Debug)]
+enum DgpCommand {
+    Connect {
+        peer_id: NodeId,
+        ifindex: u32,
+        shutdown: oneshot::Receiver<oneshot::Sender<()>>,
+    },
+}
+
+async fn dgp_task(
+    local_id: NodeId,
+    mut dgp_command_rx: mpsc::Receiver<DgpCommand>,
+    local_lsa_update_rx: watch::Receiver<()>,
+    dgp_task_state_handle: DgpTaskStateHandle,
+) {
+    let loc_rib_handle = LocRibHandle::new(local_id);
+    loc_rib_handle
+        .update_local_lsa({ dgp_task_state_handle.inner.lock().unwrap().local_lsa.sign() });
+
+    let mut connects = FuturePool::new();
+
+    let mut dgp_local_lsa_updater = pin!(dgp_local_lsa_updater(
+        local_lsa_update_rx,
+        &dgp_task_state_handle,
+        &loc_rib_handle,
+    ));
+
+    let mut dgp_monitor = pin!(dgp_monitor(&local_id, &loc_rib_handle));
+
+    let mut route_builder = pin!(route_builder(
+        &local_id,
+        &dgp_task_state_handle,
+        &loc_rib_handle,
+    ));
+
+    loop {
+        tokio::select! {
+            cmd = dgp_command_rx.recv() => {
+                let Some(cmd) = cmd else {
+                    break;
+                };
+
+                match cmd {
+                    DgpCommand::Connect { peer_id, ifindex, shutdown } => {
+                        connects.push(peer_connect(
+                            &local_id,
+                            peer_id,
+                            ifindex,
+                            &loc_rib_handle,
+                            shutdown,
+                        ));
+                    }
+                }
+            },
+            _ = connects.next() => { },
+            _ = &mut dgp_local_lsa_updater => { },
+            _ = &mut dgp_monitor => { },
+            _ = &mut route_builder => { },
+        }
+    }
+}
+
+async fn dgp_local_lsa_updater(
+    mut local_lsa_update_rx: watch::Receiver<()>,
+    dgp_task_state_handle: &DgpTaskStateHandle,
+    loc_rib_handle: &LocRibHandle,
+) {
+    // Permit a maximum of 5 local LSA updates per second, with a burst of 5.
+    let mut tbf = Tbf::new(5, 5);
+
+    loop {
+        local_lsa_update_rx.changed().await.unwrap();
+
+        while let Err(refill_moment) = tbf.try_consume_token() {
+            if let Ok(ret) = timeout_at(refill_moment, local_lsa_update_rx.changed()).await {
+                ret.unwrap();
+            }
+        }
+
+        loc_rib_handle
+            .update_local_lsa({ dgp_task_state_handle.inner.lock().unwrap().local_lsa.sign() });
+    }
+}
+
+async fn dgp_monitor(local_id: &NodeId, loc_rib_handle: &LocRibHandle) {
+    let socket = Socket::new(Domain::IPV6, Type::STREAM.cloexec().nonblocking(), None).unwrap();
+
+    let addr = SocketAddr::V6(SocketAddrV6::new(local_id.to_orchid(), dgp::PORT, 0, 0));
+
+    socket.set_freebind_v4(true).unwrap();
+    socket.set_freebind_v6(true).unwrap();
+    socket.set_nonblocking(true).unwrap();
+    socket.set_reuse_address(true).unwrap();
+    socket.bind(&addr.into()).unwrap();
+    socket.listen(1024).unwrap();
+
+    let listener = TcpListener::from_std(socket.into()).unwrap();
+
+    println!("Listening on {}", addr);
+
+    let mut monitor_connections = FuturePool::new();
+
+    loop {
+        tokio::select! {
+            ret = listener.accept() => {
+                let (stream, addr) = ret.unwrap();
+
+                println!("got DGP monitor connection from {}", addr);
+
+                monitor_connections.push(dgp_monitor_connection(stream, loc_rib_handle));
+            },
+            _ = monitor_connections.next() => { },
+        }
+    }
+}
+
+async fn dgp_monitor_connection(mut stream: TcpStream, loc_rib_handle: &LocRibHandle) {
+    let (mut read_half, mut write_half) = stream.split();
+
+    tokio::select! {
+        _ = dgp::reader_dummy(&mut read_half) => { },
+        _ = dgp::writer(&mut write_half, None, loc_rib_handle) => { },
+    }
+}
+
+async fn route_builder(
+    local_id: &NodeId,
+    dgp_task_state_handle: &DgpTaskStateHandle,
+    loc_rib_handle: &LocRibHandle,
+) {
+    let mut rx = loc_rib_handle.subscribe_notifications();
+
+    // Permit a maximum of 5 route table recomputations per second, with a burst of 5.
+    let mut tbf = Tbf::new(5, 5);
+
+    loop {
+        rx.changed().await.unwrap();
+
+        while let Err(refill_moment) = tbf.try_consume_token() {
+            if let Ok(ret) = timeout_at(refill_moment, rx.changed()).await {
+                ret.unwrap();
+            }
+        }
+
+        let mut inner = dgp_task_state_handle.inner.lock().unwrap();
+
+        let cspf = {
+            let loc_rib = loc_rib_handle.inner.lock().unwrap();
+
+            let cspf = loc_rib.cspf_tree(local_id);
+
+            cspf.print_successors(&*loc_rib, local_id);
+
+            cspf
+        };
+
+        let mut routes_computed = cspf
+            .nexthop
+            .into_iter()
+            .filter_map(|(node_id, nexthop)| {
+                inner
+                    .peer_itf
+                    .get(&nexthop)
+                    .map(|interface| (node_id.to_orchid(), interface.to_owned()))
+            })
+            .collect::<BTreeMap<Ipv6Addr, String>>();
+
+        inner
+            .routes_installed
+            .retain(|addr, itf| match routes_computed.remove(addr) {
+                None => {
+                    let _ = itf::del_v6_route_direct(addr, itf);
+                    false
+                }
+                Some(itfnew) => {
+                    if *itf != itfnew {
+                        if itf::chg_v6_route_direct(addr, &itfnew).is_err() {
+                            let _ = itf::add_v6_route_direct(addr, &itfnew);
+                        }
+                        *itf = itfnew;
+                    }
+                    true
+                }
+            });
+
+        for (addr, itf) in routes_computed {
+            let _ = itf::add_v6_route_direct(&addr, &itf);
+
+            inner.routes_installed.insert(addr, itf);
+        }
+    }
+}
+
+async fn peer_connect(
+    local_id: &NodeId,
+    peer_id: NodeId,
+    ifindex: u32,
+    loc_rib_handle: &LocRibHandle,
+    shutdown: oneshot::Receiver<oneshot::Sender<()>>,
+) {
+    tokio::select! {
+        _ = dgp::connect_peer(local_id, &peer_id, ifindex, loc_rib_handle) => { },
+        _ = shutdown => { },
+    }
+}
+
+pub struct DirectPeerGuard<'a> {
+    dgp_task: &'a DgpTask,
+    shutdown_tx: Option<oneshot::Sender<oneshot::Sender<()>>>,
+    peer_id: &'a NodeId,
+    itf: &'a str,
+    metric: u16,
+}
+
+impl<'a> DirectPeerGuard<'a> {
+    pub fn update_rtt(&mut self, rtt: u16) {
+        if self.metric != rtt {
+            let mut inner = self.dgp_task.dgp_task_state_handle.inner.lock().unwrap();
+
+            inner.local_lsa.add_peer(
+                self.peer_id,
+                &PeerInfo {
+                    metric: rtt,
+                    is_customer: false,
+                    is_transit: true,
+                },
+            );
+
+            self.dgp_task.schedule_local_lsa_update();
+
+            self.metric = rtt;
+        }
+    }
+
+    pub async fn sync_stop_dgp(&mut self) {
+        eprintln!(
+            "stopping DGP for peer {} (interface {})",
+            self.peer_id, self.itf
+        );
+
+        let (shutdown_feedback_tx, shutdown_feedback_rx) = oneshot::channel();
+
+        let _ = self.shutdown_tx.take().unwrap().send(shutdown_feedback_tx);
+
+        // This channel is always dropped without .send() on the other end.
+        shutdown_feedback_rx.await.unwrap_err();
+    }
+}
+
+// don't have async Drop :(
+impl<'a> Drop for DirectPeerGuard<'a> {
+    fn drop(&mut self) {
+        self.dgp_task.remove_direct_peer(self.peer_id, self.itf);
+    }
+}
