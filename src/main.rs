@@ -19,7 +19,7 @@
 
 // TODO: handle MTU properly
 
-use std::{cell::Cell, collections::BTreeMap, io::Error, panic, process, time::Duration};
+use std::{cell::Cell, collections::BTreeMap, fs::read, io::Error, panic, process, time::Duration};
 
 use clap::{Parser, Subcommand};
 use dvpn::{
@@ -29,6 +29,7 @@ use dvpn::{
     rib::{CspfCollection, LsaSet},
     tconn,
 };
+use openssl::pkey::PKey;
 use tokio::{signal, sync::oneshot, task::spawn, time, time::sleep};
 
 #[derive(Debug, Parser)]
@@ -63,6 +64,12 @@ enum Mode {
         #[arg(short)]
         config: Option<String>,
     },
+
+    #[command(long_flag = "show-key-id")]
+    ShowKeyId { key: String },
+
+    #[command(long_flag = "show-key-id-base32")]
+    ShowKeyIdBase32 { key: String },
 }
 
 #[tokio::main]
@@ -83,13 +90,18 @@ async fn main() -> Result<(), Error> {
         Some(Mode::Hostmon { config }) => hostmon(config.as_deref()).await,
         Some(Mode::Mkhosts { config, suffix }) => mkhosts(config.as_deref(), suffix).await,
         Some(Mode::Rtmon { config }) => rtmon(config.as_deref()).await,
+        Some(Mode::ShowKeyId { key }) => show_key_id(key),
+        Some(Mode::ShowKeyIdBase32 { key }) => show_key_id_base32(key),
     }
 }
 
 async fn dvpn(config: Option<&str>) -> Result<(), Error> {
     let config = Config::parse(config);
 
-    let pkey = config.private_key.as_ref().expect("no private key available");
+    let pkey = config
+        .private_key
+        .as_ref()
+        .expect("no private key available");
 
     let dgp_task = DgpTask::new(
         &config.local_id,
@@ -280,6 +292,34 @@ async fn rtmon(config: Option<&str>) -> Result<(), Error> {
     tokio::select! {
         _ = dgp_monitor => { },
         _ = ctrl_c_monitor => { },
+    }
+
+    Ok(())
+}
+
+fn show_key_id(file: &str) -> Result<(), Error> {
+    let key = read(file).unwrap();
+
+    if let Ok(key) = PKey::public_key_from_pem(&key) {
+        println!("{}", NodeId::from_pkey(&key).unwrap());
+    } else if let Ok(key) = PKey::private_key_from_pem(&key) {
+        println!("{}", NodeId::from_pkey(&key).unwrap());
+    } else {
+        eprintln!("error parsing {}", file);
+    }
+
+    Ok(())
+}
+
+fn show_key_id_base32(file: &str) -> Result<(), Error> {
+    let key = read(file).unwrap();
+
+    if let Ok(key) = PKey::public_key_from_pem(&key) {
+        println!("{:#}", NodeId::from_pkey(&key).unwrap());
+    } else if let Ok(key) = PKey::private_key_from_pem(&key) {
+        println!("{:#}", NodeId::from_pkey(&key).unwrap());
+    } else {
+        eprintln!("error parsing {}", file);
     }
 
     Ok(())
