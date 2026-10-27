@@ -17,7 +17,9 @@
  * Boston, MA 02110-1301, USA.
  */
 
-use std::{collections::BTreeMap, env, fmt::Debug, fs::read, io::Error, str::FromStr};
+use std::{
+    collections::BTreeMap, env, fmt::Debug, fs::read, io::Error, net::hostname, str::FromStr,
+};
 
 use getopts::Options;
 use light_ini::{IniHandler, IniParser};
@@ -27,6 +29,7 @@ use crate::NodeId;
 
 #[derive(Debug)]
 pub struct Config {
+    pub node_name: Option<String>,
     pub local_id: NodeId,
     pub private_key: Option<PKey<Private>>,
     pub connect_entries: BTreeMap<String, (String, NodeId)>,
@@ -55,6 +58,17 @@ impl Config {
 
         state.check_flush_section()?;
 
+        let node_name = state.node_name.or_else(|| {
+            hostname()
+                .as_deref()
+                .ok()
+                .and_then(|os_str| os_str.try_into().ok())
+                .map(|hostname: &str| match hostname.split_once(".") {
+                    None => hostname.to_owned(),
+                    Some((first, _rest)) => first.to_owned(),
+                })
+        });
+
         let private_key = read(state.private_key_file)
             .ok()
             .and_then(|key| PKey::private_key_from_pem(&key).ok());
@@ -65,6 +79,7 @@ impl Config {
         };
 
         Ok(Config {
+            node_name,
             local_id,
             private_key,
             connect_entries: state.connect_entries,
@@ -74,6 +89,7 @@ impl Config {
 
 #[derive(Debug)]
 struct ConfigParseState {
+    node_name: Option<String>,
     private_key_file: String,
     public_key_file: String,
 
@@ -87,6 +103,7 @@ struct ConfigParseState {
 impl ConfigParseState {
     fn new() -> Self {
         ConfigParseState {
+            node_name: None,
             private_key_file: "/etc/pki/tls/dvpn/dvpn.key".to_owned(),
             public_key_file: "/etc/pki/tls/dvpn/dvpn.pub".to_owned(),
 
@@ -134,9 +151,16 @@ impl IniHandler for ConfigParseState {
     }
 
     fn option(&mut self, key: &str, value: &str) -> Result<(), Error> {
+        if key.starts_with('#') {
+            // Ignore comments.
+            return Ok(());
+        }
+
         match &self.peer_section {
             None => {
-                if key.eq_ignore_ascii_case("PrivateKey") {
+                if key.eq_ignore_ascii_case("NodeName") {
+                    self.node_name = Some(value.to_owned());
+                } else if key.eq_ignore_ascii_case("PrivateKey") {
                     self.private_key_file = value.to_owned();
                 } else if key.eq_ignore_ascii_case("PublicKey") {
                     self.public_key_file = value.to_owned();

@@ -39,7 +39,14 @@ async fn main() -> Result<(), Error> {
 
     let pkey = config.private_key.as_ref().unwrap();
 
-    let dgp_task = DgpTask::new(&config.local_id, pkey, "dvpn-rs-test");
+    let dgp_task = DgpTask::new(
+        &config.local_id,
+        pkey,
+        config
+            .node_name
+            .as_deref()
+            .filter(|hostname| !hostname.is_empty()),
+    );
 
     let mut peer_tasks = BTreeMap::new();
 

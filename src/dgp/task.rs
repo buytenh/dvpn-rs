@@ -60,12 +60,12 @@ struct DgpTaskState {
 }
 
 impl DgpTask {
-    pub fn new(local_id: &NodeId, pkey: &PKey<Private>, node_name: &str) -> Self {
+    pub fn new(local_id: &NodeId, pkey: &PKey<Private>, node_name: Option<&str>) -> Self {
         let (dgp_command_tx, dgp_command_rx) = mpsc::channel(1);
 
         let (local_lsa_update_tx, local_lsa_update_rx) = watch::channel(());
 
-        let local_lsa = Lsa::<Valid<Local>>::new(pkey.clone(), Some(node_name));
+        let local_lsa = Lsa::<Valid<Local>>::new(pkey.clone(), node_name);
 
         let dgp_task_state_handle = DgpTaskStateHandle {
             inner: Arc::new(Mutex::new(DgpTaskState {

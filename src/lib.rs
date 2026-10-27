@@ -17,6 +17,8 @@
  * Boston, MA 02110-1301, USA.
  */
 
+#![feature(gethostname)]
+
 pub mod cert;
 mod config;
 pub mod dgp;
