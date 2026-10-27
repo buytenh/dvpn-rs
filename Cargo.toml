@@ -7,8 +7,8 @@ edition = "2024"
 
 [dependencies]
 bytemuck = { version = "=1.25.2", features = ["derive"] }
+clap = { version = "=4.6.7", features = ["derive"] }
 futures = "=0.3.34"
-getopts = "=0.2.21"
 libc = "=0.2.191"
 light-ini = "=0.2.1"
 openssl = "=0.10.81"

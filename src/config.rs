@@ -17,11 +17,8 @@
  * Boston, MA 02110-1301, USA.
  */
 
-use std::{
-    collections::BTreeMap, env, fmt::Debug, fs::read, io::Error, net::hostname, str::FromStr,
-};
+use std::{collections::BTreeMap, fmt::Debug, fs::read, io::Error, net::hostname, str::FromStr};
 
-use getopts::Options;
 use light_ini::{IniHandler, IniParser};
 use openssl::pkey::{PKey, Private};
 
@@ -36,17 +33,8 @@ pub struct Config {
 }
 
 impl Config {
-    pub fn parse() -> Config {
-        let mut opts = Options::new();
-        opts.optopt("c", "", "set configuration file name", "NAME");
-
-        let args: Vec<String> = env::args().collect();
-
-        match opts.parse(&args[1..]).unwrap().opt_str("c") {
-            None => Self::parse_file_internal("/etc/dvpn.ini"),
-            Some(file) => Self::parse_file_internal(&file),
-        }
-        .unwrap()
+    pub fn parse(file: Option<&str>) -> Config {
+        Self::parse_file_internal(file.unwrap_or("/etc/dvpn.ini")).unwrap()
     }
 
     fn parse_file_internal(file: &str) -> Result<Config, Error> {

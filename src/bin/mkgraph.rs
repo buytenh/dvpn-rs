@@ -36,7 +36,7 @@ const OUTFILE: &str = "graph.svg";
 
 #[tokio::main]
 async fn main() {
-    let config = Config::parse();
+    let config = Config::parse(None);
 
     let shutdown = Cell::new(false);
 

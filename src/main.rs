@@ -1,6 +1,6 @@
 /*
  * dvpn, a multipoint vpn implementation
- * Copyright (C) 2024, 2026 Lennert Buytenhek
+ * Copyright (C) 2023, 2024, 2026 Lennert Buytenhek
  *
  * This library is free software; you can redistribute it and/or modify
  * it under the terms of the GNU Lesser General Public License version
@@ -19,13 +19,56 @@
 
 // TODO: handle MTU properly
 
-use std::{collections::BTreeMap, io::Error, panic, process, time::Duration};
+use std::{cell::Cell, collections::BTreeMap, io::Error, panic, process, time::Duration};
 
-use dvpn::{Config, dgp::DgpTask, tconn};
-use tokio::{signal, task::spawn, time::sleep};
+use clap::{Parser, Subcommand};
+use dvpn::{
+    Config, NodeId, dgp,
+    dgp::DgpTask,
+    lsa::valid::Remote,
+    rib::{CspfCollection, LsaSet},
+    tconn,
+};
+use tokio::{signal, sync::oneshot, task::spawn, time, time::sleep};
+
+#[derive(Debug, Parser)]
+#[command(version)]
+struct Args {
+    #[command(subcommand)]
+    mode: Option<Mode>,
+
+    #[arg(short)]
+    config: Option<String>,
+}
+
+#[derive(Clone, Debug, Subcommand)]
+#[clap(rename_all = "kebab_case")]
+enum Mode {
+    #[command(long_flag = "hostmon")]
+    Hostmon {
+        #[arg(short)]
+        config: Option<String>,
+    },
+
+    #[command(long_flag = "mkhosts")]
+    Mkhosts {
+        #[arg(short)]
+        config: Option<String>,
+
+        suffix: Option<String>,
+    },
+
+    #[command(long_flag = "rtmon")]
+    Rtmon {
+        #[arg(short)]
+        config: Option<String>,
+    },
+}
 
 #[tokio::main]
 async fn main() -> Result<(), Error> {
+    let args = Args::parse();
+
     {
         let orig_panic_hook = panic::take_hook();
 
@@ -35,9 +78,18 @@ async fn main() -> Result<(), Error> {
         }));
     }
 
-    let config = Config::parse();
+    match &args.mode {
+        None => dvpn(args.config.as_deref()).await,
+        Some(Mode::Hostmon { config }) => hostmon(config.as_deref()).await,
+        Some(Mode::Mkhosts { config, suffix }) => mkhosts(config.as_deref(), suffix).await,
+        Some(Mode::Rtmon { config }) => rtmon(config.as_deref()).await,
+    }
+}
 
-    let pkey = config.private_key.as_ref().unwrap();
+async fn dvpn(config: Option<&str>) -> Result<(), Error> {
+    let config = Config::parse(config);
+
+    let pkey = config.private_key.as_ref().expect("no private key available");
 
     let dgp_task = DgpTask::new(
         &config.local_id,
@@ -79,6 +131,156 @@ async fn main() -> Result<(), Error> {
 
     // TODO; shut down DGP task properly
     sleep(Duration::from_millis(200)).await;
+
+    Ok(())
+}
+
+async fn hostmon(config: Option<&str>) -> Result<(), Error> {
+    let config = Config::parse(config);
+
+    let shutdown = Cell::new(false);
+
+    let dgp_monitor = dgp::connect_monitor(&config.local_id, |updates| {
+        if !shutdown.get() {
+            for update in updates {
+                let addr = update.node_id().to_orchid();
+                let old_name = update.old_lsa.as_ref().and_then(|lsa| lsa.node_name());
+                let new_name = update.new_lsa.as_ref().and_then(|lsa| lsa.node_name());
+
+                if let Some(old_name) = old_name {
+                    if let Some(new_name) = new_name {
+                        if old_name != new_name {
+                            println!("-{} {}", addr, old_name);
+                            println!("+{} {}", addr, new_name);
+                        }
+                    } else {
+                        println!("-{} {}", addr, old_name);
+                    }
+                } else if let Some(new_name) = new_name {
+                    println!("+{} {}", addr, new_name);
+                }
+            }
+        }
+    });
+
+    let ctrl_c_monitor = async {
+        signal::ctrl_c().await.unwrap();
+
+        eprintln!("SIGINT received, shutting down");
+        shutdown.set(true);
+    };
+
+    tokio::select! {
+        _ = dgp_monitor => { },
+        _ = ctrl_c_monitor => { },
+    }
+
+    Ok(())
+}
+
+async fn mkhosts(config: Option<&str>, suffix: &Option<String>) -> Result<(), Error> {
+    let config = Config::parse(config);
+
+    let suffix = suffix.as_deref().unwrap_or("");
+
+    let (shutdown_tx, shutdown_rx) = oneshot::channel();
+
+    let shutdown_tx = Cell::new(Some(shutdown_tx));
+
+    let monitor = dgp::connect_monitor(&config.local_id, |updates| {
+        if let Some(sender) = shutdown_tx.take() {
+            for update in updates {
+                let addr = update.node_id().to_orchid();
+                let new_name = update.new_lsa.as_ref().and_then(|lsa| lsa.node_name());
+
+                if let Some(new_name) = new_name {
+                    println!("{} {}{}", addr, new_name, suffix);
+                }
+            }
+
+            sender.send(()).unwrap();
+        }
+    });
+
+    tokio::select! {
+        _ = monitor => { },
+        _ = shutdown_rx => { },
+        _ = time::sleep(Duration::from_secs(10)) => {
+            eprintln!("timeout reading from remote")
+        },
+    }
+
+    Ok(())
+}
+
+async fn rtmon(config: Option<&str>) -> Result<(), Error> {
+    let config = Config::parse(config);
+
+    let shutdown = Cell::new(false);
+
+    let mut lsa_set: LsaSet<Remote> = LsaSet::new();
+    let mut routes: BTreeMap<NodeId, NodeId> = BTreeMap::new();
+
+    let dgp_monitor = dgp::connect_monitor(&config.local_id, |updates| {
+        if !shutdown.get() {
+            lsa_set.update_adj_rib(updates);
+
+            let mut routes_computed = lsa_set.cspf_tree(&config.local_id).nexthop;
+
+            routes.retain(|dest, nexthop| match routes_computed.remove(dest) {
+                None => {
+                    println!(
+                        "-{}({}) via {}",
+                        dest.to_orchid(),
+                        lsa_set.lsa_name(dest),
+                        lsa_set.lsa_name(nexthop),
+                    );
+
+                    false
+                }
+                Some(nexthop_new) => {
+                    if *nexthop != nexthop_new {
+                        println!(
+                            "-{}({}) via {}",
+                            dest.to_orchid(),
+                            lsa_set.lsa_name(dest),
+                            lsa_set.lsa_name(nexthop),
+                        );
+                        println!(
+                            "+{}({}) via {}",
+                            dest.to_orchid(),
+                            lsa_set.lsa_name(dest),
+                            lsa_set.lsa_name(&nexthop_new),
+                        );
+                    }
+                    true
+                }
+            });
+
+            for (dest, nexthop) in routes_computed {
+                println!(
+                    "+{}({}) via {}",
+                    dest.to_orchid(),
+                    lsa_set.lsa_name(&dest),
+                    lsa_set.lsa_name(&nexthop),
+                );
+
+                routes.insert(dest, nexthop);
+            }
+        }
+    });
+
+    let ctrl_c_monitor = async {
+        signal::ctrl_c().await.unwrap();
+
+        eprintln!("SIGINT received, shutting down");
+        shutdown.set(true);
+    };
+
+    tokio::select! {
+        _ = dgp_monitor => { },
+        _ = ctrl_c_monitor => { },
+    }
 
     Ok(())
 }
