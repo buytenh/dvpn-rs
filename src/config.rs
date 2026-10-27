@@ -46,10 +46,6 @@ impl Config {
         .unwrap()
     }
 
-    pub fn parse_file(file: &str) -> Config {
-        Self::parse_file_internal(file).unwrap()
-    }
-
     fn parse_file_internal(file: &str) -> Result<Config, Error> {
         let mut state = ConfigParseState::new();
 
