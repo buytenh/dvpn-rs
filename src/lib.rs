@@ -29,7 +29,6 @@ mod minheap;
 mod nodeid;
 pub mod rib;
 mod spf;
-pub mod staging;
 pub mod tbf;
 pub mod tconn;
 pub mod tun;
