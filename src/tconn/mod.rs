@@ -18,7 +18,9 @@
  */
 
 mod bridge_tun;
+mod connect;
 mod rtt;
 
 pub use bridge_tun::bridge_tun;
+pub use connect::connect;
 pub use rtt::tcp_rtt;
