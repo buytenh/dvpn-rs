@@ -151,11 +151,6 @@ impl IniHandler for ConfigParseState {
     }
 
     fn option(&mut self, key: &str, value: &str) -> Result<(), Error> {
-        if key.starts_with('#') {
-            // Ignore comments.
-            return Ok(());
-        }
-
         match &self.peer_section {
             None => {
                 if key.eq_ignore_ascii_case("NodeName") {
