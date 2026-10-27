@@ -33,8 +33,7 @@ pub use writer::{writer, writer_dummy};
 
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
 
-// TODO: reduce visibility
-pub const PORT: u16 = 173;
+const PORT: u16 = 173;
 
 const KEEPALIVE_INTERVAL: Duration = Duration::from_secs(10);
 const KEEPALIVE_TIMEOUT: Duration = Duration::from_secs(15);
