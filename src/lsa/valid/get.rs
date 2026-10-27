@@ -32,8 +32,6 @@ use crate::{
 };
 
 impl<T> Lsa<Valid<T>> {
-    // TODO: Remove the allow() directive once this has a user
-    #[allow(dead_code)]
     pub fn adv_path(&self) -> &[NodeId] {
         let value = self
             .root
