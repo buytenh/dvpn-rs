@@ -20,19 +20,19 @@
 #![feature(gethostname)]
 
 mod base32;
-pub mod cert;
+mod cert;
 mod config;
 pub mod dgp;
-pub mod future_pool;
+mod future_pool;
 pub mod itf;
 pub mod lsa;
 mod minheap;
 mod nodeid;
 pub mod rib;
 mod spf;
-pub mod tbf;
+mod tbf;
 pub mod tconn;
-pub mod tun;
+mod tun;
 
 pub use config::Config;
 pub use future_pool::FuturePool;
