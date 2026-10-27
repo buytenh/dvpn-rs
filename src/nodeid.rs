@@ -30,6 +30,8 @@ use openssl::{
     pkey::{HasPublic, PKey},
 };
 
+use crate::base32;
+
 pub const NODE_ID_LEN: usize = 32;
 
 #[derive(Clone, Copy, Eq, Hash, Ord, PartialEq, PartialOrd, TransparentWrapper)]
@@ -95,17 +97,27 @@ impl NodeId {
 
         Ok(())
     }
+
+    fn fmt_base32(&self, f: &mut Formatter<'_>) -> Result<(), std::fmt::Error> {
+        write!(f, "{}", base32::encode(&self.id))
+    }
 }
 
 impl Debug for NodeId {
     fn fmt(&self, f: &mut Formatter<'_>) -> Result<(), std::fmt::Error> {
-        self.fmt(f)
+        match f.alternate() {
+            false => self.fmt(f),
+            true => self.fmt_base32(f),
+        }
     }
 }
 
 impl Display for NodeId {
     fn fmt(&self, f: &mut Formatter<'_>) -> Result<(), std::fmt::Error> {
-        self.fmt(f)
+        match f.alternate() {
+            false => self.fmt(f),
+            true => self.fmt_base32(f),
+        }
     }
 }
 
@@ -119,6 +131,13 @@ impl FromStr for NodeId {
     type Err = Error;
 
     fn from_str(s: &str) -> Result<Self, Error> {
+        if s.len() == 52
+            && let Ok(bytes) = base32::decode_as_vec(s)
+            && bytes.len() == NODE_ID_LEN
+        {
+            return Ok(NodeId::new(&bytes[..].try_into().unwrap()));
+        }
+
         if s.len() >= 63 && s.len() <= 95 {
             let res: Result<Vec<u8>, std::num::ParseIntError> = s
                 .split(':')
@@ -176,4 +195,19 @@ fn test_narrow() {
             .unwrap(),
         node_id
     );
+}
+
+#[test]
+fn test_base32() {
+    let node_id = NodeId::new(&[
+        0x00, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08, 0x09, 0x0a, 0x0b, 0x0c, 0x0d, 0x0e,
+        0x0f, 0x10, 0x11, 0x12, 0x13, 0x14, 0x15, 0x16, 0x17, 0x18, 0x19, 0x1a, 0x1b, 0x1c, 0x1d,
+        0x1e, 0x1f,
+    ]);
+
+    let fmt = format!("{:#}", node_id);
+
+    assert_eq!(fmt, "0804j1j05j1g0441bs2sj6s1h04219d2n85dkc03tj6q1gn3ys70");
+
+    assert_eq!(NodeId::from_str(&fmt).unwrap(), node_id);
 }
