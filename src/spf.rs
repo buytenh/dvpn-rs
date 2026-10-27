@@ -128,17 +128,14 @@ mod test {
     impl Graph for Edges<'_> {
         type Vertex = char;
 
-        // TODO: optimize this
         fn edges(&self, from: &char) -> impl Iterator<Item = (char, u16)> {
-            let mut edges = Vec::<(char, u16)>::new();
-
-            for (edge_from, to, cost) in self.edges {
-                if edge_from == from {
-                    edges.push((*to, *cost));
+            self.edges.iter().filter_map(move |(edge_from, to, cost)| {
+                if *edge_from == *from {
+                    Some((*to, *cost))
+                } else {
+                    None
                 }
-            }
-
-            edges.into_iter()
+            })
         }
     }
 }
