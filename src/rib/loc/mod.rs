@@ -158,15 +158,16 @@ impl LocRib {
 
                 self.version_filter.update(&lsa);
 
-                if let Err(reason) = self.check_remote_valid(peer_id, &lsa) {
+                if let Err(reject_reason) = self.check_remote_valid(peer_id, &lsa) {
                     let node_id = *node_id;
 
-                    eprintln!(
-                        "LOC-RIB: Received invalid LSA from {} for {}: {:?}",
-                        peer_id, node_id, reason,
-                    );
+                    tracing::info!(local_id = ?self.local_id, ?peer_id, ?node_id, reject_reason, "received invalid LSA from peer");
 
-                    Self::lsa_insert(&mut self.lsas, peer_id, LocRibLsa::Invalid(lsa, reason));
+                    Self::lsa_insert(
+                        &mut self.lsas,
+                        peer_id,
+                        LocRibLsa::Invalid(lsa, reject_reason),
+                    );
 
                     self.check_if_best_lsa_changed(&mut updates_out, &node_id, previous_best);
                 } else {
