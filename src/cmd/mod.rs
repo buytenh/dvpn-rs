@@ -17,6 +17,8 @@
  * Boston, MA 02110-1301, USA.
  */
 
+mod hostmon;
 mod mkgraph;
 
+pub use hostmon::hostmon;
 pub use mkgraph::mkgraph;

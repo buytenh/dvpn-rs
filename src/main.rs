@@ -121,7 +121,7 @@ async fn main() -> Result<(), Error> {
     match &args.mode {
         None => dvpn(args.config.as_deref()).await,
         Some(Mode::Gencert { key }) => gencert(key),
-        Some(Mode::Hostmon { config }) => hostmon(config.as_deref()).await,
+        Some(Mode::Hostmon { config }) => cmd::hostmon(config.as_deref()).await,
         Some(Mode::Mkgraph { config }) => cmd::mkgraph(config.as_deref()).await,
         Some(Mode::Mkhosts { config, suffix }) => mkhosts(config.as_deref(), suffix).await,
         Some(Mode::Rtmon { config }) => rtmon(config.as_deref()).await,
@@ -193,49 +193,6 @@ fn gencert(file: &str) -> Result<(), Error> {
     let pem = cert.to_pem()?;
 
     print!("{}", str::from_utf8(&pem).unwrap());
-
-    Ok(())
-}
-
-async fn hostmon(config: Option<&str>) -> Result<(), Error> {
-    let config = Config::parse(config);
-
-    let shutdown = Cell::new(false);
-
-    let dgp_monitor = dgp::connect_monitor(&config.local_id, |updates| {
-        if !shutdown.get() {
-            for update in updates {
-                let addr = update.node_id().to_orchid();
-                let old_name = update.old_lsa.as_ref().and_then(|lsa| lsa.node_name());
-                let new_name = update.new_lsa.as_ref().and_then(|lsa| lsa.node_name());
-
-                if let Some(old_name) = old_name {
-                    if let Some(new_name) = new_name {
-                        if old_name != new_name {
-                            println!("-{} {}", addr, old_name);
-                            println!("+{} {}", addr, new_name);
-                        }
-                    } else {
-                        println!("-{} {}", addr, old_name);
-                    }
-                } else if let Some(new_name) = new_name {
-                    println!("+{} {}", addr, new_name);
-                }
-            }
-        }
-    });
-
-    let ctrl_c_monitor = async {
-        signal::ctrl_c().await.unwrap();
-
-        eprintln!("SIGINT received, shutting down");
-        shutdown.set(true);
-    };
-
-    tokio::select! {
-        _ = dgp_monitor => { },
-        _ = ctrl_c_monitor => { },
-    }
 
     Ok(())
 }
