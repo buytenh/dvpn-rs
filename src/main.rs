@@ -39,6 +39,13 @@ struct Args {
 #[derive(Clone, Debug, Subcommand)]
 #[clap(rename_all = "kebab_case")]
 enum Mode {
+    #[command(long_flag = "check-config")]
+    CheckConfig {
+        /// Configuration file
+        #[arg(name = "config.ini")]
+        config: Option<String>,
+    },
+
     #[command(long_flag = "gencert")]
     Gencert {
         /// Key to show the fingerprint of
@@ -113,6 +120,7 @@ async fn main() -> Result<(), Error> {
 
     match &args.mode {
         None => dvpn(args.config.as_deref()).await,
+        Some(Mode::CheckConfig { config }) => cmd::check_config(config.as_deref()),
         Some(Mode::Gencert { key }) => cmd::gencert(key),
         Some(Mode::Hostmon { config }) => cmd::hostmon(config.as_deref()).await,
         Some(Mode::Mkgraph { config }) => cmd::mkgraph(config.as_deref()).await,
