@@ -161,7 +161,13 @@ impl LocRib {
                 if let Err(reject_reason) = self.check_remote_valid(peer_id, &lsa) {
                     let node_id = *node_id;
 
-                    tracing::info!(local_id = ?self.local_id, ?peer_id, ?node_id, reject_reason, "received invalid LSA from peer");
+                    tracing::info!(
+                        local_id = ?self.local_id,
+                        ?peer_id,
+                        ?node_id,
+                        reject_reason,
+                        "received invalid LSA from peer"
+                    );
 
                     Self::lsa_insert(
                         &mut self.lsas,
