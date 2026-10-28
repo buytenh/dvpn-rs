@@ -32,7 +32,6 @@ use tracing::{debug, info};
 use crate::{
     NodeId,
     dgp::{KEEPALIVE_TIMEOUT, LsaReader},
-    lsa::{Lsa, Unverified},
     rib::{AdjRibIn, AdjRibInUpdate},
 };
 
@@ -52,7 +51,7 @@ where
 
     let mut adj_rib_in = AdjRibIn::new(format!("{}", peer_id), local_id, update);
 
-    let mut updates = Vec::<Lsa<Unverified>>::new();
+    let mut updates = Vec::new();
 
     loop {
         debug_assert_eq!(updates.len(), 0);

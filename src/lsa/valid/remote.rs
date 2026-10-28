@@ -42,7 +42,7 @@ impl Lsa<Valid<Remote>> {
 
         match &value.data {
             AttrData::Value(adv_path) => {
-                let mut new_path: Vec<u8> = Vec::<u8>::with_capacity(NODE_ID_LEN + adv_path.len());
+                let mut new_path: Vec<u8> = Vec::with_capacity(NODE_ID_LEN + adv_path.len());
 
                 new_path.extend_from_slice(&prepend_id.id()[..]);
                 new_path.extend_from_slice(&adv_path[..]);

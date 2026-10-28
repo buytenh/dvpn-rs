@@ -40,8 +40,8 @@ where
     U: Copy + Hash + Ord,
     F: FnMut(U, U, u32) -> ControlFlow<(), ()>,
 {
-    let mut visited = HashSet::<U>::new();
-    let mut unvisited_to_best_predecessor = MinHeap::<U, PredecessorCost<U>>::new();
+    let mut visited = HashSet::new();
+    let mut unvisited_to_best_predecessor = MinHeap::new();
 
     unvisited_to_best_predecessor.insert(
         *root,

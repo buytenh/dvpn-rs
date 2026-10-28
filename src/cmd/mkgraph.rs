@@ -113,7 +113,7 @@ fn write_graph(
     lsas: &LsaSet<Remote>,
     cspf: &LsaCspfTree,
 ) -> Result<Vec<u8>, Error> {
-    let mut graph = Vec::<u8>::new();
+    let mut graph = Vec::new();
 
     writeln!(graph, "digraph g {{")?;
     writeln!(graph, "\trankdir = RL;")?;

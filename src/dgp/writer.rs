@@ -47,7 +47,7 @@ where
     loop {
         let keepalive_timer_expired = timeout_at(send_keepalive_at, rx.changed()).await.is_err();
 
-        let mut update_packet = Vec::<u8>::new();
+        let mut update_packet = Vec::new();
 
         if !keepalive_timer_expired {
             let mut update_set = update_set.lock().unwrap();

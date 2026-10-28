@@ -27,13 +27,13 @@ use crate::{
 
 impl<STATE> Lsa<STATE> {
     pub fn serialise_internal(&self, signed_only: bool) -> Box<[u8]> {
-        let mut out: Vec<u8> = Vec::<u8>::new();
+        let mut out: Vec<u8> = Vec::new();
         self.serialise_internal_into(&mut out, signed_only);
         out.into_boxed_slice()
     }
 
     pub fn serialise_internal_into(&self, out: &mut Vec<u8>, signed_only: bool) {
-        let mut temp: Vec<u8> = Vec::<u8>::new();
+        let mut temp: Vec<u8> = Vec::new();
         temp.extend_from_slice(self.id.id());
         serialise_attr_set(&mut temp, signed_only, &self.root);
 
@@ -71,7 +71,7 @@ fn serialise_attr(dst: &mut Vec<u8>, signed_only: bool, key: &AttrKey, value: &A
     match &value.data {
         AttrData::Value(val) => serialise_byte_slice(dst, val),
         AttrData::Set(set) => {
-            let mut temp: Vec<u8> = Vec::<u8>::new();
+            let mut temp: Vec<u8> = Vec::new();
             serialise_attr_set(&mut temp, signed_only, set);
 
             serialise_byte_slice(dst, &temp);
@@ -107,7 +107,7 @@ fn serialise_integer(dst: &mut Vec<u8>, value: u64) {
 }
 
 pub fn serialise_withdrawal_into(out: &mut Vec<u8>, node_id: &NodeId) {
-    let mut temp: Vec<u8> = Vec::<u8>::new();
+    let mut temp: Vec<u8> = Vec::new();
     temp.extend_from_slice(node_id.id());
 
     serialise_byte_slice(out, &temp);

@@ -23,7 +23,7 @@ use std::{
 };
 
 use crate::{
-    NODE_ID_LEN, NodeId,
+    NodeId,
     lsa::{
         AttrData, AttrKey, AttrSet, AttrValue, Lsa, Unverified,
         wire::{LSA_ATTR_FLAG_DATA_IS_TLV, LSA_ATTR_FLAG_HAS_KEY, LSA_ATTR_FLAG_SIGNED},
@@ -86,7 +86,7 @@ impl<'a> LsaDeserialiseBuf<'a> {
 
         let mut lsa_buf = LsaDeserialiseBuf { buf: lsa_bytes };
 
-        let id = lsa_buf.take_bytes_const::<NODE_ID_LEN>().ok_or_else(|| {
+        let id = lsa_buf.take_bytes_const().ok_or_else(|| {
             Error::new(
                 ErrorKind::InvalidData,
                 "LSA parsing error: truncated NodeId",

@@ -199,7 +199,7 @@ mod test {
     #[test]
     fn test_pop() {
         for _ in 0..100 {
-            let mut el = Vec::<usize>::with_capacity(100);
+            let mut el = Vec::with_capacity(100);
             for i in 0..100 {
                 el.push(i);
             }
@@ -219,7 +219,7 @@ mod test {
     #[test]
     fn test_remove() {
         for _ in 0..100 {
-            let mut el = Vec::<usize>::with_capacity(100);
+            let mut el = Vec::with_capacity(100);
             for i in 0..100 {
                 el.push(i);
             }
@@ -230,7 +230,7 @@ mod test {
                 heap.insert(el, el);
             }
 
-            let mut el = Vec::<usize>::with_capacity(100);
+            let mut el = Vec::with_capacity(100);
             for i in 0..100 {
                 el.push(i);
             }

@@ -58,7 +58,7 @@ pub trait CspfCollection: LsaCollection + Sized {
     where
         F: FnMut(NodeId, NodeId, u32) -> ControlFlow<(), ()>,
     {
-        let mut visited = HashSet::<NodeId>::new();
+        let mut visited = HashSet::new();
 
         spf(
             &self,
