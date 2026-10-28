@@ -148,7 +148,15 @@ impl DgpTask {
 
         inner.routes_installed.retain(|addr, itf_installed| {
             if itf == itf_installed {
+                debug!(
+                    ?addr,
+                    ?peer_id,
+                    itf,
+                    "deleting route due to peer being dropped"
+                );
+
                 let _ = itf::del_v6_route_direct(addr, itf);
+
                 false
             } else {
                 true
@@ -340,11 +348,15 @@ async fn route_builder(
             .routes_installed
             .retain(|addr, itf| match routes_computed.remove(addr) {
                 None => {
+                    debug!(?addr, "deleting route to unreachable destination");
+
                     let _ = itf::del_v6_route_direct(addr, itf);
                     false
                 }
                 Some(itfnew) => {
                     if *itf != itfnew {
+                        debug!(?addr, itf, itfnew, "changing route nexthop");
+
                         if itf::chg_v6_route_direct(addr, &itfnew).is_err() {
                             let _ = itf::add_v6_route_direct(addr, &itfnew);
                         }
@@ -355,6 +367,8 @@ async fn route_builder(
             });
 
         for (addr, itf) in routes_computed {
+            debug!(?addr, itf, "adding route to newly reachable destination");
+
             let _ = itf::add_v6_route_direct(&addr, &itf);
 
             inner.routes_installed.insert(addr, itf);

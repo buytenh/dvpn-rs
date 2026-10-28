@@ -24,7 +24,7 @@ use std::{
     process::Command,
 };
 
-use tracing::trace;
+use tracing::{debug, trace};
 
 trait CommandRun {
     fn run(&mut self) -> Result<(), Error>;
@@ -49,6 +49,12 @@ impl CommandRun for Command {
 }
 
 pub fn add_v6_addr(itf: &str, addr: &Ipv6Addr, prefix_len: usize) -> Result<(), Error> {
+    debug!(
+        itf,
+        addr = format!("{}/{}", addr, prefix_len),
+        "adding interface address"
+    );
+
     Command::new("ip")
         .arg("addr")
         .arg("add")
@@ -89,6 +95,8 @@ pub fn del_v6_route_direct(addr: &Ipv6Addr, itf: &str) -> Result<(), Error> {
 }
 
 pub fn set_mtu(itf: &str, mtu: usize) -> Result<(), Error> {
+    debug!(itf, mtu, "setting interface MTU");
+
     Command::new("ip")
         .arg("link")
         .arg("set")
@@ -99,6 +107,12 @@ pub fn set_mtu(itf: &str, mtu: usize) -> Result<(), Error> {
 }
 
 pub fn set_state(itf: &str, up: bool) -> Result<(), Error> {
+    if up {
+        debug!(itf, "bringing interface up");
+    } else {
+        debug!(itf, "bringing interface down");
+    }
+
     Command::new("ip")
         .arg("link")
         .arg("set")
