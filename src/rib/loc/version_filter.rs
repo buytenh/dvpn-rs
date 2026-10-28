@@ -22,7 +22,7 @@ use std::{
     collections::{HashMap, hash_map::Entry},
 };
 
-use tracing::debug;
+use tracing::{debug, warn};
 
 use crate::{
     NodeId,
@@ -72,7 +72,7 @@ impl LsaVersionFilter {
 
         match lsa.version().cmp(version) {
             Ordering::Less => {
-                debug!(
+                warn!(
                     seen_version = format_args!("{:#018x}", version),
                     lsa_version = format_args!("{:#018x}", lsa.version()),
                     "rejecting older LSA"
