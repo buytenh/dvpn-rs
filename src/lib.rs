@@ -20,7 +20,7 @@
 #![feature(gethostname)]
 
 mod base32;
-mod cert;
+pub mod cert;
 mod config;
 pub mod dgp;
 mod future_pool;

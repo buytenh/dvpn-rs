@@ -23,7 +23,7 @@ use std::{cell::Cell, collections::BTreeMap, fs::read, io::Error, panic, process
 
 use clap::{Parser, Subcommand};
 use dvpn::{
-    Config, NodeId, dgp,
+    Config, NodeId, cert, dgp,
     dgp::DgpTask,
     lsa::valid::Remote,
     rib::{CspfCollection, LsaSet},
@@ -46,6 +46,13 @@ struct Args {
 #[derive(Clone, Debug, Subcommand)]
 #[clap(rename_all = "kebab_case")]
 enum Mode {
+    #[command(long_flag = "gencert")]
+    Gencert {
+        /// Key to show the fingerprint of
+        #[arg(name = "key.pem")]
+        key: String,
+    },
+
     #[command(long_flag = "hostmon")]
     Hostmon {
         /// Configuration file
@@ -106,6 +113,7 @@ async fn main() -> Result<(), Error> {
 
     match &args.mode {
         None => dvpn(args.config.as_deref()).await,
+        Some(Mode::Gencert { key }) => gencert(key),
         Some(Mode::Hostmon { config }) => hostmon(config.as_deref()).await,
         Some(Mode::Mkhosts { config, suffix }) => mkhosts(config.as_deref(), suffix).await,
         Some(Mode::Rtmon { config }) => rtmon(config.as_deref()).await,
@@ -163,6 +171,20 @@ async fn dvpn(config: Option<&str>) -> Result<(), Error> {
 
     // TODO; shut down DGP task properly
     sleep(Duration::from_millis(200)).await;
+
+    Ok(())
+}
+
+fn gencert(file: &str) -> Result<(), Error> {
+    let key = read(file)?;
+
+    let pkey = PKey::private_key_from_pem(&key)?;
+
+    let cert = cert::generate_self_signed(&pkey)?;
+
+    let pem = cert.to_pem()?;
+
+    print!("{}", str::from_utf8(&pem).unwrap());
 
     Ok(())
 }
