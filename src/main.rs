@@ -230,54 +230,41 @@ async fn rtmon(config: Option<&str>) -> Result<(), Error> {
 
     let shutdown = Cell::new(false);
 
-    let mut lsa_set: LsaSet<Remote> = LsaSet::new();
+    let mut lsas: LsaSet<Remote> = LsaSet::new();
     let mut routes: BTreeMap<NodeId, NodeId> = BTreeMap::new();
 
     let dgp_monitor = dgp::connect_monitor(&config.local_id, |updates| {
         if !shutdown.get() {
-            lsa_set.update_adj_rib(updates);
+            lsas.update_adj_rib(updates);
 
-            let mut routes_computed = lsa_set.cspf_tree(&config.local_id).nexthop;
+            let mut routes_computed = lsas.cspf_tree(&config.local_id).nexthop;
 
-            routes.retain(|dest, nexthop| match routes_computed.remove(dest) {
-                None => {
-                    println!(
-                        "-{}({}) via {}",
-                        dest.to_orchid(),
-                        lsa_set.lsa_name(dest),
-                        lsa_set.lsa_name(nexthop),
-                    );
+            routes.retain(|dest, nh| {
+                let addr = dest.to_orchid();
+                let destname = lsas.lsa_name(dest);
 
-                    false
-                }
-                Some(nexthop_new) => {
-                    if *nexthop != nexthop_new {
-                        println!(
-                            "-{}({}) via {}",
-                            dest.to_orchid(),
-                            lsa_set.lsa_name(dest),
-                            lsa_set.lsa_name(nexthop),
-                        );
-                        println!(
-                            "+{}({}) via {}",
-                            dest.to_orchid(),
-                            lsa_set.lsa_name(dest),
-                            lsa_set.lsa_name(&nexthop_new),
-                        );
+                match routes_computed.remove(dest) {
+                    None => {
+                        println!("-{}({}) via {}", addr, destname, lsas.lsa_name(nh));
+                        false
                     }
-                    true
+                    Some(nh_new) => {
+                        if *nh != nh_new {
+                            println!("-{}({}) via {}", addr, destname, lsas.lsa_name(nh));
+                            println!("+{}({}) via {}", addr, destname, lsas.lsa_name(&nh_new));
+                        }
+                        true
+                    }
                 }
             });
 
-            for (dest, nexthop) in routes_computed {
-                println!(
-                    "+{}({}) via {}",
-                    dest.to_orchid(),
-                    lsa_set.lsa_name(&dest),
-                    lsa_set.lsa_name(&nexthop),
-                );
+            for (dest, nh) in routes_computed {
+                let addr = dest.to_orchid();
+                let destname = lsas.lsa_name(&dest);
 
-                routes.insert(dest, nexthop);
+                println!("+{}({}) via {}", addr, destname, lsas.lsa_name(&nh));
+
+                routes.insert(dest, nh);
             }
         }
     });
