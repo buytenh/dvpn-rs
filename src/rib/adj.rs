@@ -19,6 +19,8 @@
 
 use std::{collections::BTreeMap, mem::take, sync::Arc};
 
+use tracing::info;
+
 use crate::{
     NodeId,
     lsa::{Invalid, Lsa, Unverified, Valid, valid::Remote},
@@ -87,9 +89,12 @@ where
             if let Some(local_id) = self.local_id
                 && *local_id == *lsa.id()
             {
-                eprintln!(
-                    "ADJ-RIB-IN({}): Received invalid local LSA",
-                    self.instance_name
+                info!(
+                    instance_name = self.instance_name,
+                    ?local_id,
+                    id = ?lsa.id(),
+                    ?lsa,
+                    "received invalid local LSA"
                 );
                 self.lsas.insert(*lsa.id(), AdjRibInLsa::Local(lsa));
                 return;
@@ -97,11 +102,13 @@ where
 
             match lsa.validate() {
                 Err(lsa) => {
-                    eprintln!(
-                        "ADJ-RIB-IN({}): Received invalid LSA for {}: {:?}",
-                        self.instance_name,
-                        lsa.id(),
-                        lsa.first_validation_error()
+                    info!(
+                        instance_name = self.instance_name,
+                        local_id = ?self.local_id,
+                        id = ?lsa.id(),
+                        first_validation_error = lsa.first_validation_error(),
+                        ?lsa,
+                        "received invalid LSA"
                     );
 
                     if let Some(old_lsa) =
@@ -134,10 +141,11 @@ where
                 });
             }
         } else {
-            eprintln!(
-                "ADJ-RIB-IN({}): Received spurious LSA deletion for {}",
-                self.instance_name,
-                lsa.id(),
+            info!(
+                instance_name = self.instance_name,
+                local_id = ?self.local_id,
+                id = ?lsa.id(),
+                "received spurious LSA deletion"
             );
         }
     }
