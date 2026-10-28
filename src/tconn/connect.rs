@@ -42,7 +42,7 @@ use tokio::{
     time::{sleep, timeout},
 };
 use tokio_openssl::SslStream;
-use tracing::{debug, info, trace, warn};
+use tracing::{debug, info, warn};
 
 use crate::{
     NodeId, cert,
@@ -133,7 +133,7 @@ pub async fn connect(
                                     let previous_metric = peer_guard.update_rtt(rtt);
 
                                     if previous_metric != rtt {
-                                        trace!(?local_id, server, ?peer_id, itf = itf.name(), previous_metric, rtt, "updating peer RTT");
+                                        debug!(?local_id, server, ?peer_id, itf = itf.name(), previous_metric, rtt, "updating peer RTT");
                                     }
 
                                     sleep(Duration::from_secs(60)).await;
