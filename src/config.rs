@@ -56,16 +56,7 @@ impl Config {
 
         state.check_flush_section()?;
 
-        let node_name = state.node_name.or_else(|| {
-            hostname()
-                .as_deref()
-                .ok()
-                .and_then(|os_str| os_str.try_into().ok())
-                .map(|hostname: &str| match hostname.split_once(".") {
-                    None => hostname.to_owned(),
-                    Some((first, _rest)) => first.to_owned(),
-                })
-        });
+        let node_name = state.node_name;
 
         let private_key = read(state.private_key_file)
             .ok()
@@ -117,6 +108,22 @@ impl Config {
             connect_entries,
             listen_entries,
         })
+    }
+
+    pub fn node_name(&self) -> Option<String> {
+        self.node_name
+            .clone()
+            .or_else(|| {
+                hostname()
+                    .as_deref()
+                    .ok()
+                    .and_then(|os_str| os_str.try_into().ok())
+                    .map(|hostname: &str| match hostname.split_once(".") {
+                        None => hostname.to_owned(),
+                        Some((first, _rest)) => first.to_owned(),
+                    })
+            })
+            .filter(|hostname| !hostname.is_empty())
     }
 }
 

@@ -25,6 +25,9 @@ pub fn check_config(config: Option<&str>) -> Result<(), Error> {
     let config = Config::parse(config);
 
     println!("{:#?}", config);
+    println!();
+
+    println!("node_name = {:?}", config.node_name());
 
     Ok(())
 }

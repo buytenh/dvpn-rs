@@ -140,14 +140,7 @@ async fn dvpn(config: Option<&str>) -> Result<(), Error> {
         .as_ref()
         .expect("no private key available");
 
-    let dgp_task = DgpTask::new(
-        &config.local_id,
-        pkey,
-        config
-            .node_name
-            .as_deref()
-            .filter(|hostname| !hostname.is_empty()),
-    );
+    let dgp_task = DgpTask::new(&config.local_id, pkey, config.node_name().as_deref());
 
     let mut peer_tasks = BTreeMap::new();
 
