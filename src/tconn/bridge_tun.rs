@@ -28,6 +28,7 @@ use tokio::{
     time::{Instant, timeout_at},
 };
 use tokio_tun::Tun;
+use tracing::warn;
 
 const IPV6_ETHERTYPE: u16 = 0x86DD;
 const KEEPALIVE_INTERVAL: u64 = 15;
@@ -107,10 +108,10 @@ where
                 let buf = &mut buf[..n];
 
                 if buf.len() < 4 {
-                    eprintln!(
-                        "received undersized tun packet ({} bytes) on {}",
-                        buf.len(),
-                        tun.name(),
+                    warn!(
+                        itf = tun.name(),
+                        len = buf.len(),
+                        "received undersized packet from tun interface"
                     );
                     continue;
                 }
@@ -119,28 +120,25 @@ where
                 let proto = u16::from_be_bytes(buf[2..4].try_into().unwrap());
 
                 if flags != 0 || proto != IPV6_ETHERTYPE {
-                    eprintln!(
-                        "received tun packet with flags={:#06x} and proto={:#06x} on {}",
-                        flags,
-                        proto,
-                        tun.name(),
+                    warn!(
+                        itf = tun.name(),
+                        flags = format_args!("{:#06x}", flags),
+                        proto = format_args!("{:#06x}", proto),
+                        "received packet from tun interface with invalid flags or protocol",
                     );
                     continue;
                 }
 
+                let Ok(len) = u16::try_from(n - 4) else {
+                    warn!(
+                        itf = tun.name(),
+                        n, "unable to map received tun packet length to u16",
+                    );
+                    continue;
+                };
+
                 buf[1] = 0;
-
-                buf[2..4].copy_from_slice(
-                    &u16::try_from(n - 4)
-                        .map_err(|_| {
-                            Error::new(
-                                ErrorKind::InvalidData,
-                                format!("Unable to map tun packet length {} to u16", n),
-                            )
-                        })?
-                        .to_be_bytes(),
-                );
-
+                buf[2..4].copy_from_slice(&len.to_be_bytes());
                 stream.write_all(&buf[1..]).await?;
             }
             Err(_) => {
