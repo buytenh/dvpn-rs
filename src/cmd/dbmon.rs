@@ -259,7 +259,7 @@ fn format_value(lsa_collection: &impl LsaCollection, key: &AttrKey, value: &Attr
             .collect::<Vec<String>>()
             .join(" ")
     } else if key.attr_type == ATTR_TYPE_PEER
-        && let Some(key) = &key.key
+        && let Some(key) = key.key.as_deref()
         && key.len() == NODE_ID_LEN
         && let AttrData::Set(set) = &value.data
     {
