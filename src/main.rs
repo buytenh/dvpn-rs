@@ -17,7 +17,7 @@
  * Boston, MA 02110-1301, USA.
  */
 
-// TODO: handle MTU properly
+mod cmd;
 
 use std::{cell::Cell, collections::BTreeMap, fs::read, io::Error, panic, process, time::Duration};
 
@@ -55,6 +55,13 @@ enum Mode {
 
     #[command(long_flag = "hostmon")]
     Hostmon {
+        /// Configuration file
+        #[arg(name = "config.ini", short)]
+        config: Option<String>,
+    },
+
+    #[command(long_flag = "mkgraph")]
+    Mkgraph {
         /// Configuration file
         #[arg(name = "config.ini", short)]
         config: Option<String>,
@@ -115,6 +122,7 @@ async fn main() -> Result<(), Error> {
         None => dvpn(args.config.as_deref()).await,
         Some(Mode::Gencert { key }) => gencert(key),
         Some(Mode::Hostmon { config }) => hostmon(config.as_deref()).await,
+        Some(Mode::Mkgraph { config }) => cmd::mkgraph(config.as_deref()).await,
         Some(Mode::Mkhosts { config, suffix }) => mkhosts(config.as_deref(), suffix).await,
         Some(Mode::Rtmon { config }) => rtmon(config.as_deref()).await,
         Some(Mode::Rttree { config }) => rttree(config.as_deref()).await,

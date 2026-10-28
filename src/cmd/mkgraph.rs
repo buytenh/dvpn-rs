@@ -1,6 +1,6 @@
 /*
  * dvpn, a multipoint vpn implementation
- * Copyright (C) 2023, 2024 Lennert Buytenhek
+ * Copyright (C) 2023, 2024, 2026 Lennert Buytenhek
  *
  * This library is free software; you can redistribute it and/or modify
  * it under the terms of the GNU Lesser General Public License version
@@ -34,9 +34,8 @@ use tokio::signal;
 
 const OUTFILE: &str = "graph.svg";
 
-#[tokio::main]
-async fn main() {
-    let config = Config::parse(None);
+pub async fn mkgraph(config: Option<&str>) -> Result<(), Error> {
+    let config = Config::parse(config);
 
     let shutdown = Cell::new(false);
 
@@ -66,6 +65,8 @@ async fn main() {
     if image_written {
         remove_file(OUTFILE).unwrap();
     }
+
+    Ok(())
 }
 
 fn make_graph(
