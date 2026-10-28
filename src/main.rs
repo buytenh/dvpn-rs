@@ -69,18 +69,25 @@ enum Mode {
         config: Option<String>,
     },
 
+    #[command(long_flag = "rttree")]
+    Rttree {
+        /// Configuration file
+        #[arg(name = "config.ini", short)]
+        config: Option<String>,
+    },
+
     #[command(long_flag = "show-key-id")]
     ShowKeyId {
         /// Key to show the fingerprint of
         #[arg(name = "key.pem")]
-        key: String
+        key: String,
     },
 
     #[command(long_flag = "show-key-id-base32")]
     ShowKeyIdBase32 {
         /// Key to show the fingerprint of
         #[arg(name = "key.pem")]
-        key: String
+        key: String,
     },
 }
 
@@ -102,6 +109,7 @@ async fn main() -> Result<(), Error> {
         Some(Mode::Hostmon { config }) => hostmon(config.as_deref()).await,
         Some(Mode::Mkhosts { config, suffix }) => mkhosts(config.as_deref(), suffix).await,
         Some(Mode::Rtmon { config }) => rtmon(config.as_deref()).await,
+        Some(Mode::Rttree { config }) => rttree(config.as_deref()).await,
         Some(Mode::ShowKeyId { key }) => show_key_id(key),
         Some(Mode::ShowKeyIdBase32 { key }) => show_key_id_base32(key),
     }
@@ -278,6 +286,37 @@ async fn rtmon(config: Option<&str>) -> Result<(), Error> {
 
                 routes.insert(dest, nh);
             }
+        }
+    });
+
+    let ctrl_c_monitor = async {
+        signal::ctrl_c().await.unwrap();
+
+        eprintln!("SIGINT received, shutting down");
+        shutdown.set(true);
+    };
+
+    tokio::select! {
+        _ = dgp_monitor => { },
+        _ = ctrl_c_monitor => { },
+    }
+
+    Ok(())
+}
+
+async fn rttree(config: Option<&str>) -> Result<(), Error> {
+    let config = Config::parse(config);
+
+    let shutdown = Cell::new(false);
+
+    let mut lsas: LsaSet<Remote> = LsaSet::new();
+
+    let dgp_monitor = dgp::connect_monitor(&config.local_id, |updates| {
+        if !shutdown.get() {
+            lsas.update_adj_rib(updates);
+
+            lsas.cspf_tree(&config.local_id)
+                .print_successors(&lsas, &config.local_id);
         }
     });
 
