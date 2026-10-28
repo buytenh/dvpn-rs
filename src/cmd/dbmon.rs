@@ -38,29 +38,33 @@ pub async fn dbmon(config: Option<&str>) -> Result<(), Error> {
         "[weekday repr:short] [month repr:short] [day] [hour]:[minute]:[second] [year] [offset_hour sign:mandatory]:[offset_minute]",
     ).unwrap();
 
+    let mut last_update_time = None;
+
     let dgp_monitor = dgp::connect_monitor(&config.local_id, |updates| {
         if !shutdown.get() && !updates.is_empty() {
-            lsas.update_adj_rib(&updates);
+            let now = OffsetDateTime::now_local().unwrap();
 
-            println!(
-                "===== {} =====",
-                OffsetDateTime::now_local()
-                    .unwrap()
-                    .format(&format)
-                    .unwrap()
-            );
+            if last_update_time != Some(now.unix_timestamp()) {
+                println!("===== {} =====", now.format(&format).unwrap());
+                last_update_time = Some(now.unix_timestamp());
+            }
 
-            for update in updates {
-                let lsa_name = lsa_name(&lsas, update.node_id());
-
-                if update.old_lsa.is_none() {
-                    println!("lsa add: [{:#}]", lsa_name);
-                } else if update.new_lsa.is_some() {
-                    println!("lsa mod: [{:#}]", lsa_name);
-                } else {
-                    println!("lsa del: [{:#}]", lsa_name);
+            for update in &updates {
+                if update.new_lsa.is_none() {
+                    println!("lsa del: [{:#}]", lsa_name(&lsas, update.node_id()));
                 }
             }
+
+            lsas.update_adj_rib(&updates);
+
+            for update in &updates {
+                if update.old_lsa.is_none() {
+                    println!("lsa add: [{:#}]", lsa_name(&lsas, update.node_id()));
+                } else if update.new_lsa.is_some() {
+                    println!("lsa mod: [{:#}]", lsa_name(&lsas, update.node_id()));
+                }
+            }
+
             println!();
         }
     });
