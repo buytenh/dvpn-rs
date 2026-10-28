@@ -24,7 +24,7 @@ use std::{
     process::Command,
 };
 
-const DEBUG: bool = true;
+use tracing::trace;
 
 trait CommandRun {
     fn run(&mut self) -> Result<(), Error>;
@@ -32,13 +32,11 @@ trait CommandRun {
 
 impl CommandRun for Command {
     fn run(&mut self) -> Result<(), Error> {
-        if DEBUG {
-            eprint!("running: {}", self.get_program().to_str().unwrap());
-            for arg in self.get_args() {
-                eprint!(" {}", arg.to_str().unwrap());
-            }
-            eprintln!();
-        }
+        trace!(
+            program = self.get_program().to_str().unwrap(),
+            args = ?self.get_args(),
+            "running command"
+        );
 
         self.status().and_then(|status| {
             if status.success() {
