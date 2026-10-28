@@ -121,7 +121,14 @@ pub async fn connect(
                         tokio::select! {
                             ret = bridge_tun(tls_stream, &itf) => {
                                 if let Err(err) = ret {
-                                    debug!(?local_id, server, ?peer_id, itf = itf.name(), ?err, "tun bridging error");
+                                    debug!(
+                                        ?local_id,
+                                        server,
+                                        ?peer_id,
+                                        itf = itf.name(),
+                                        ?err,
+                                        "tun bridging error"
+                                    );
                                 }
                             },
                             _ = async {
@@ -133,7 +140,15 @@ pub async fn connect(
                                     let previous_metric = peer_guard.update_rtt(rtt);
 
                                     if previous_metric != rtt {
-                                        debug!(?local_id, server, ?peer_id, itf = itf.name(), previous_metric, rtt, "updating peer RTT");
+                                        debug!(
+                                            ?local_id,
+                                            server,
+                                            ?peer_id,
+                                            itf = itf.name(),
+                                            previous_metric,
+                                            rtt,
+                                            "updating peer RTT"
+                                        );
                                     }
 
                                     sleep(Duration::from_secs(60)).await;

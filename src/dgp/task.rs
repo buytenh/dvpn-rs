@@ -214,7 +214,11 @@ async fn dgp_task(
                 };
 
                 match cmd {
-                    DgpCommand::Connect { peer_id, ifindex, shutdown } => {
+                    DgpCommand::Connect {
+                        peer_id,
+                        ifindex,
+                        shutdown,
+                    } => {
                         connects.push(peer_connect(
                             &local_id,
                             peer_id,
@@ -282,7 +286,12 @@ async fn dgp_monitor(local_id: &NodeId, loc_rib_handle: &LocRibHandle) {
             ret = listener.accept() => {
                 let (stream, addr) = ret.unwrap();
 
-                debug!(?local_id, ?listening_addr, ?addr, "new DGP monitor connection");
+                debug!(
+                    ?local_id,
+                    ?listening_addr,
+                    ?addr,
+                    "new DGP monitor connection"
+                );
 
                 monitor_connections.push(dgp_monitor_connection(stream, loc_rib_handle));
             },
