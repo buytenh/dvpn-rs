@@ -18,3 +18,5 @@ time = { version = "=0.3.55", features = ["formatting", "local-offset"] }
 tokio = { version = "=1.46.1", features = ["full"] }
 tokio-openssl = "=0.6.3"
 tokio-tun = "=0.11.2"
+tracing = "=0.1.44"
+tracing-subscriber = { version = "=0.3.23", features = ["env-filter", "json"] }

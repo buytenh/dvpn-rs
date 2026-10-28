@@ -114,9 +114,11 @@ enum Mode {
 
 #[tokio::main]
 async fn main() -> Result<(), Error> {
-    let args = Args::parse();
-
     {
+        tracing_subscriber::fmt::fmt()
+            .with_env_filter(tracing_subscriber::EnvFilter::from_default_env())
+            .init();
+
         let orig_panic_hook = panic::take_hook();
 
         panic::set_hook(Box::new(move |panic_info| {
@@ -124,6 +126,8 @@ async fn main() -> Result<(), Error> {
             process::exit(1);
         }));
     }
+
+    let args = Args::parse();
 
     match &args.mode {
         None => dvpn(args.config.as_deref()).await,
