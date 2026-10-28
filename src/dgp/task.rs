@@ -34,6 +34,7 @@ use tokio::{
     task::spawn,
     time::timeout_at,
 };
+use tracing::debug;
 
 use crate::{
     FuturePool, NodeId, Tbf, dgp, itf,
@@ -100,7 +101,7 @@ impl DgpTask {
         {
             let mut inner = self.dgp_task_state_handle.inner.lock().unwrap();
 
-            eprintln!("new peer {} (interface {})", peer_id, itf);
+            debug!(?peer_id, itf, "established new direct peer");
 
             inner.peer_itf.insert(*peer_id, itf.to_owned());
 
@@ -135,10 +136,10 @@ impl DgpTask {
         }
     }
 
-    pub fn remove_direct_peer(&self, peer_id: &NodeId, itf: &str) {
+    pub fn drop_direct_peer(&self, peer_id: &NodeId, itf: &str) {
         let mut inner = self.dgp_task_state_handle.inner.lock().unwrap();
 
-        eprintln!("disconnecting peer {} (interface {})", peer_id, itf);
+        debug!(?peer_id, itf, "dropping direct peer");
 
         inner.peer_itf.remove(peer_id);
 
@@ -175,6 +176,8 @@ async fn dgp_task(
     local_lsa_update_rx: watch::Receiver<()>,
     dgp_task_state_handle: DgpTaskStateHandle,
 ) {
+    debug!(?local_id, "starting DGP task");
+
     let loc_rib_handle = LocRibHandle::new(local_id);
     loc_rib_handle
         .update_local_lsa({ dgp_task_state_handle.inner.lock().unwrap().local_lsa.sign() });
@@ -247,18 +250,22 @@ async fn dgp_local_lsa_updater(
 async fn dgp_monitor(local_id: &NodeId, loc_rib_handle: &LocRibHandle) {
     let socket = Socket::new(Domain::IPV6, Type::STREAM.cloexec().nonblocking(), None).unwrap();
 
-    let addr = SocketAddr::V6(SocketAddrV6::new(local_id.to_orchid(), dgp::PORT, 0, 0));
+    let listening_addr = SocketAddr::V6(SocketAddrV6::new(local_id.to_orchid(), dgp::PORT, 0, 0));
 
     socket.set_freebind_v4(true).unwrap();
     socket.set_freebind_v6(true).unwrap();
     socket.set_nonblocking(true).unwrap();
     socket.set_reuse_address(true).unwrap();
-    socket.bind(&addr.into()).unwrap();
+    socket.bind(&listening_addr.into()).unwrap();
     socket.listen(1024).unwrap();
 
     let listener = TcpListener::from_std(socket.into()).unwrap();
 
-    println!("listening for DGP monitor connections on {}", addr);
+    debug!(
+        ?local_id,
+        ?listening_addr,
+        "listening for DGP monitor connections"
+    );
 
     let mut monitor_connections = FuturePool::new();
 
@@ -267,7 +274,7 @@ async fn dgp_monitor(local_id: &NodeId, loc_rib_handle: &LocRibHandle) {
             ret = listener.accept() => {
                 let (stream, addr) = ret.unwrap();
 
-                println!("got DGP monitor connection from {}", addr);
+                debug!(?local_id, ?listening_addr, ?addr, "new DGP monitor connection");
 
                 monitor_connections.push(dgp_monitor_connection(stream, loc_rib_handle));
             },
@@ -397,9 +404,10 @@ impl<'a> DirectPeerGuard<'a> {
     }
 
     pub async fn sync_stop_dgp(&mut self) {
-        eprintln!(
-            "stopping DGP for peer {} (interface {})",
-            self.peer_id, self.itf
+        debug!(
+            peer_id = ?self.peer_id,
+            itf = self.itf,
+            "shutting down DGP for peer"
         );
 
         let (shutdown_feedback_tx, shutdown_feedback_rx) = oneshot::channel();
@@ -414,6 +422,6 @@ impl<'a> DirectPeerGuard<'a> {
 // don't have async Drop :(
 impl<'a> Drop for DirectPeerGuard<'a> {
     fn drop(&mut self) {
-        self.dgp_task.remove_direct_peer(self.peer_id, self.itf);
+        self.dgp_task.drop_direct_peer(self.peer_id, self.itf);
     }
 }
