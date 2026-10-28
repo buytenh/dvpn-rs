@@ -22,7 +22,7 @@ use std::{cell::Cell, collections::BTreeMap, io::Error, panic};
 use dvpn::{
     Config, NodeId, dgp,
     lsa::valid::Remote,
-    rib::{CspfCollection, LsaSet},
+    rib::{CspfCollection, LsaCollection, LsaSet},
 };
 use tokio::signal;
 

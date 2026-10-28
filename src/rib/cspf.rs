@@ -82,16 +82,6 @@ pub trait CspfCollection: LsaCollection + Sized {
             },
         );
     }
-
-    fn lsa_name(&self, node_id: &NodeId) -> String {
-        if let Some(lsa) = self.best_lsa(node_id)
-            && let Some(node_name) = lsa.node_name()
-        {
-            node_name.to_owned()
-        } else {
-            format!("{}", node_id)
-        }
-    }
 }
 
 impl<T: LsaCollection> CspfCollection for T {}

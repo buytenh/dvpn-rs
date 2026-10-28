@@ -29,6 +29,16 @@ pub trait LsaCollection {
     type T;
 
     fn best_lsa(&self, node_id: &NodeId) -> Option<&Arc<Lsa<Valid<Self::T>>>>;
+
+    fn lsa_name(&self, node_id: &NodeId) -> String {
+        if let Some(lsa) = self.best_lsa(node_id)
+            && let Some(node_name) = lsa.node_name()
+        {
+            node_name.to_owned()
+        } else {
+            format!("{}", node_id)
+        }
+    }
 }
 
 impl<'a, T: LsaCollection> Graph for &'a T {
