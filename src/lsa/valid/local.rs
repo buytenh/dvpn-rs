@@ -17,14 +17,14 @@
  * Boston, MA 02110-1301, USA.
  */
 
-use std::{cmp::max, collections::BTreeMap, time::SystemTime};
+use std::{collections::BTreeMap, time::SystemTime};
 
 use openssl::{
     hash::MessageDigest,
     pkey::{PKey, Private},
     sign::Signer,
 };
-use tracing::debug;
+use tracing::{debug, warn};
 
 use crate::{
     NodeId,
@@ -80,7 +80,7 @@ impl Lsa<Valid<Local>> {
             },
             AttrValue {
                 is_signed: true,
-                data: AttrData::Value(Box::new(0u64.to_be_bytes())),
+                data: AttrData::Value(Box::new((Self::system_time_version() - 1).to_be_bytes())),
             },
         );
 
@@ -102,6 +102,14 @@ impl Lsa<Valid<Local>> {
                 kind: Local { pkey },
             },
         }
+    }
+
+    fn system_time_version() -> u64 {
+        (SystemTime::now()
+            .duration_since(SystemTime::UNIX_EPOCH)
+            .unwrap()
+            .as_secs())
+            << 8
     }
 
     pub fn add_peer(&mut self, node_id: &NodeId, info: &PeerInfo) {
@@ -157,20 +165,24 @@ impl Lsa<Valid<Local>> {
     }
 
     pub fn sign(&mut self) -> Lsa<Valid<Rib>> {
-        let new_version = max(
-            (SystemTime::now()
-                .duration_since(SystemTime::UNIX_EPOCH)
-                .unwrap()
-                .as_secs())
-                << 8,
-            self.version() + 1,
-        );
+        let new_version = self.version() + 1;
 
         debug!(
             local_id = ?self.id(),
             new_version = format_args!("{:#018x}", new_version),
             "bumping local LSA version"
         );
+
+        let system_time_version = Self::system_time_version();
+
+        if new_version >= system_time_version {
+            warn!(
+                local_id = ?self.id(),
+                new_version = format_args!("{:#018x}", new_version),
+                system_time_version = format_args!("{:#018x}", system_time_version),
+                "new local LSA version is too high"
+            );
+        }
 
         self.root.attr_set.insert(
             AttrKey {
