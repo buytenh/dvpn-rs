@@ -42,6 +42,7 @@ use tokio::{
     time::{sleep, timeout},
 };
 use tokio_openssl::SslStream;
+use tracing::{debug, trace};
 
 use crate::{
     NodeId, cert,
@@ -61,17 +62,17 @@ pub async fn connect(
     peer_id: NodeId,
 ) -> Result<(), Error> {
     loop {
-        eprintln!("tconn: connecting to {}", server);
+        debug!(?local_id, server, ?peer_id, "connecting");
 
         match timeout(CONNECT_TIMEOUT, TcpStream::connect(&server))
             .await
             .unwrap_or(Err(Error::from(ErrorKind::TimedOut)))
         {
             Err(err) => {
-                eprintln!("tconn: error connecting to {}: {}", server, err);
+                debug!(?local_id, server, ?peer_id, ?err, "connection error");
             }
             Ok(stream) => {
-                eprintln!("tconn: connected to {}", server);
+                debug!(?local_id, server, ?peer_id, "connected");
 
                 let raw_fd = stream.as_raw_fd();
 
@@ -91,9 +92,12 @@ pub async fn connect(
                     .unwrap_or(Err(Error::from(ErrorKind::TimedOut)))
                 {
                     Err(err) => {
-                        eprintln!(
-                            "tconn: error performing TLS handshake with {}: {}",
-                            server, err
+                        debug!(
+                            ?local_id,
+                            server,
+                            ?peer_id,
+                            ?err,
+                            "error performing TLS handshake"
                         );
                     }
                     Ok(_) => {
@@ -102,6 +106,14 @@ pub async fn connect(
                         let ifindex = unsafe { if_nametoindex(CString::new(itf.name())?.as_ptr()) };
                         // TODO: check for zero ifindex
 
+                        debug!(
+                            ?local_id,
+                            server,
+                            ?peer_id,
+                            itf = itf.name(),
+                            "TLS handshake complete"
+                        );
+
                         let mut peer_guard = dgp_task
                             .new_direct_peer(&peer_id, itf.name(), ifindex)
                             .await;
@@ -109,14 +121,18 @@ pub async fn connect(
                         tokio::select! {
                             ret = bridge_tun(tls_stream, &itf) => {
                                 if let Err(err) = ret {
-                                    eprintln!("tconn: error with {}: {}", server, err);
+                                    debug!(?local_id, server, ?peer_id, itf = itf.name(), ?err, "tun bridging error");
                                 }
                             },
                             _ = async {
                                 sleep(Duration::from_secs(5)).await;
 
                                 loop {
-                                    peer_guard.update_rtt(tcp_rtt(raw_fd).unwrap());
+                                    let rtt = tcp_rtt(raw_fd).unwrap();
+
+                                    trace!(?local_id, server, ?peer_id, itf = itf.name(), rtt, "updating peer RTT");
+                                    peer_guard.update_rtt(rtt);
+
                                     sleep(Duration::from_secs(60)).await;
                                 }
                             } => { },
