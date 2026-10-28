@@ -28,6 +28,7 @@ use std::{
 
 use light_ini::{IniHandler, IniParser};
 use openssl::pkey::{PKey, Private};
+use tracing::error;
 
 use crate::NodeId;
 
@@ -78,10 +79,11 @@ impl Config {
 
         for (fingerprint, mut entries) in state.fingerprints {
             if entries.len() > 1 {
-                println!("Error: multiple configuration entries for fingerprint");
-                println!("{}: {:#?}", fingerprint, entries);
-                println!("Only the first of these entries will be active!");
-                println!();
+                error!(
+                    ?fingerprint,
+                    ?entries,
+                    "using only first configured peer for fingerprint"
+                );
             }
 
             match entries.remove(0) {
