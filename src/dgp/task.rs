@@ -311,7 +311,9 @@ async fn route_builder(
 
             let cspf = loc_rib.cspf_tree(local_id);
 
-            cspf.print_successors(&*loc_rib, local_id);
+            if false {
+                cspf.print_successors(&*loc_rib, local_id);
+            }
 
             cspf
         };
