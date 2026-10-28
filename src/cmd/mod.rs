@@ -18,6 +18,7 @@
  */
 
 mod check_config;
+mod dbmon;
 mod gencert;
 mod hostmon;
 mod mkgraph;
@@ -27,6 +28,7 @@ mod rttree;
 mod show_key_id;
 
 pub use check_config::check_config;
+pub use dbmon::dbmon;
 pub use gencert::gencert;
 pub use hostmon::hostmon;
 pub use mkgraph::mkgraph;
