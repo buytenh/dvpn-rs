@@ -42,7 +42,7 @@ use tokio::{
     time::{sleep, timeout},
 };
 use tokio_openssl::SslStream;
-use tracing::{debug, trace};
+use tracing::{debug, info, trace, warn};
 
 use crate::{
     NodeId, cert,
@@ -157,32 +157,43 @@ fn client_ssl_context(key: &PKey<Private>, expected_peer_id: NodeId) -> Result<S
         SslVerifyMode::PEER,
         move |_verify_ok, x509_store_context| {
             let Some(chain) = x509_store_context.chain() else {
-                eprintln!("verification callback called with no certificate chain");
+                info!(
+                    ?expected_peer_id,
+                    "verification callback called with no certificate chain"
+                );
                 return false;
             };
 
             if chain.len() != 1 {
-                eprintln!(
-                    "verification callback called with {} != 1 certificates",
-                    chain.len()
+                info!(
+                    ?expected_peer_id,
+                    len = chain.len(),
+                    "verification callback called with unexpected certificate count",
                 );
                 return false;
             }
 
             let Ok(public_key) = chain[0].public_key() else {
-                eprintln!("peer presented certificate with no public key");
+                info!(
+                    ?expected_peer_id,
+                    "peer presented certificate with no public key"
+                );
                 return false;
             };
 
             let Ok(peer_id) = NodeId::from_pkey(&public_key) else {
-                eprintln!("peer presented public key that does not map to a NodeId");
+                info!(
+                    ?expected_peer_id,
+                    "peer presented public key that does not map to a NodeId"
+                );
                 return false;
             };
 
             if peer_id != expected_peer_id {
-                eprintln!(
-                    "peer presented public key with ID {} but we expected {}",
-                    peer_id, expected_peer_id
+                warn!(
+                    ?peer_id,
+                    ?expected_peer_id,
+                    "peer presented unexpected public key"
                 );
                 return false;
             }
