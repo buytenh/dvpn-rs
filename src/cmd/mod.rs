@@ -19,6 +19,8 @@
 
 mod hostmon;
 mod mkgraph;
+mod rtmon;
 
 pub use hostmon::hostmon;
 pub use mkgraph::mkgraph;
+pub use rtmon::rtmon;

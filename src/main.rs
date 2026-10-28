@@ -124,7 +124,7 @@ async fn main() -> Result<(), Error> {
         Some(Mode::Hostmon { config }) => cmd::hostmon(config.as_deref()).await,
         Some(Mode::Mkgraph { config }) => cmd::mkgraph(config.as_deref()).await,
         Some(Mode::Mkhosts { config, suffix }) => mkhosts(config.as_deref(), suffix).await,
-        Some(Mode::Rtmon { config }) => rtmon(config.as_deref()).await,
+        Some(Mode::Rtmon { config }) => cmd::rtmon(config.as_deref()).await,
         Some(Mode::Rttree { config }) => rttree(config.as_deref()).await,
         Some(Mode::ShowKeyId { key }) => show_key_id(key),
         Some(Mode::ShowKeyIdBase32 { key }) => show_key_id_base32(key),
@@ -227,65 +227,6 @@ async fn mkhosts(config: Option<&str>, suffix: &Option<String>) -> Result<(), Er
         _ = time::sleep(Duration::from_secs(10)) => {
             eprintln!("timeout reading from remote")
         },
-    }
-
-    Ok(())
-}
-
-async fn rtmon(config: Option<&str>) -> Result<(), Error> {
-    let config = Config::parse(config);
-
-    let shutdown = Cell::new(false);
-
-    let mut lsas: LsaSet<Remote> = LsaSet::new();
-    let mut routes: BTreeMap<NodeId, NodeId> = BTreeMap::new();
-
-    let dgp_monitor = dgp::connect_monitor(&config.local_id, |updates| {
-        if !shutdown.get() {
-            lsas.update_adj_rib(updates);
-
-            let mut routes_computed = lsas.cspf_tree(&config.local_id).nexthop;
-
-            routes.retain(|dest, nh| {
-                let addr = dest.to_orchid();
-                let destname = lsas.lsa_name(dest);
-
-                match routes_computed.remove(dest) {
-                    None => {
-                        println!("-{}({}) via {}", addr, destname, lsas.lsa_name(nh));
-                        false
-                    }
-                    Some(nh_new) => {
-                        if *nh != nh_new {
-                            println!("-{}({}) via {}", addr, destname, lsas.lsa_name(nh));
-                            println!("+{}({}) via {}", addr, destname, lsas.lsa_name(&nh_new));
-                        }
-                        true
-                    }
-                }
-            });
-
-            for (dest, nh) in routes_computed {
-                let addr = dest.to_orchid();
-                let destname = lsas.lsa_name(&dest);
-
-                println!("+{}({}) via {}", addr, destname, lsas.lsa_name(&nh));
-
-                routes.insert(dest, nh);
-            }
-        }
-    });
-
-    let ctrl_c_monitor = async {
-        signal::ctrl_c().await.unwrap();
-
-        eprintln!("SIGINT received, shutting down");
-        shutdown.set(true);
-    };
-
-    tokio::select! {
-        _ = dgp_monitor => { },
-        _ = ctrl_c_monitor => { },
     }
 
     Ok(())
