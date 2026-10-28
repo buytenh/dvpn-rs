@@ -130,8 +130,11 @@ pub async fn connect(
                                 loop {
                                     let rtt = tcp_rtt(raw_fd).unwrap();
 
-                                    trace!(?local_id, server, ?peer_id, itf = itf.name(), rtt, "updating peer RTT");
-                                    peer_guard.update_rtt(rtt);
+                                    let previous_metric = peer_guard.update_rtt(rtt);
+
+                                    if previous_metric != rtt {
+                                        trace!(?local_id, server, ?peer_id, itf = itf.name(), previous_metric, rtt, "updating peer RTT");
+                                    }
 
                                     sleep(Duration::from_secs(60)).await;
                                 }
