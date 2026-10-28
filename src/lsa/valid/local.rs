@@ -24,6 +24,7 @@ use openssl::{
     pkey::{PKey, Private},
     sign::Signer,
 };
+use tracing::debug;
 
 use crate::{
     NodeId,
@@ -156,6 +157,21 @@ impl Lsa<Valid<Local>> {
     }
 
     pub fn sign(&mut self) -> Lsa<Valid<Rib>> {
+        let new_version = max(
+            (SystemTime::now()
+                .duration_since(SystemTime::UNIX_EPOCH)
+                .unwrap()
+                .as_secs())
+                << 8,
+            self.version() + 1,
+        );
+
+        debug!(
+            local_id = ?self.id(),
+            new_version = format_args!("{:#018x}", new_version),
+            "bumping local LSA version"
+        );
+
         self.root.attr_set.insert(
             AttrKey {
                 attr_type: ATTR_TYPE_VERSION,
@@ -163,17 +179,7 @@ impl Lsa<Valid<Local>> {
             },
             AttrValue {
                 is_signed: true,
-                data: AttrData::Value(Box::new(
-                    max(
-                        (SystemTime::now()
-                            .duration_since(SystemTime::UNIX_EPOCH)
-                            .unwrap()
-                            .as_secs())
-                            << 8,
-                        self.version() + 1,
-                    )
-                    .to_be_bytes(),
-                )),
+                data: AttrData::Value(Box::new(new_version.to_be_bytes())),
             },
         );
 
