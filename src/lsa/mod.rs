@@ -17,7 +17,7 @@
  * Boston, MA 02110-1301, USA.
  */
 
-mod attr;
+pub mod attr;
 mod cmp;
 mod deserialise;
 mod invalid;
@@ -39,7 +39,7 @@ use crate::NodeId;
 #[derive(Clone, Debug)]
 pub struct Lsa<STATE> {
     id: NodeId,
-    root: AttrSet,
+    pub root: AttrSet,
     state: STATE,
 }
 
@@ -50,24 +50,24 @@ impl<STATE> Lsa<STATE> {
 }
 
 #[derive(Clone, Debug)]
-pub(crate) struct AttrSet {
-    attr_set: BTreeMap<AttrKey, AttrValue>,
+pub struct AttrSet {
+    pub attr_set: BTreeMap<AttrKey, AttrValue>,
 }
 
 #[derive(Clone, Debug, Eq)]
 pub struct AttrKey {
-    attr_type: u64,
-    key: Option<Box<[u8]>>,
+    pub attr_type: u64,
+    pub key: Option<Box<[u8]>>,
 }
 
 #[derive(Clone, Debug)]
 pub struct AttrValue {
-    is_signed: bool,
-    data: AttrData,
+    pub is_signed: bool,
+    pub data: AttrData,
 }
 
 #[derive(Clone, Debug)]
-enum AttrData {
+pub enum AttrData {
     Value(Box<[u8]>),
     Set(AttrSet),
 }

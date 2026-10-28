@@ -39,6 +39,16 @@ pub trait LsaCollection {
             format!("{}", node_id)
         }
     }
+
+    fn lsa_name_base32(&self, node_id: &NodeId) -> String {
+        if let Some(lsa) = self.best_lsa(node_id)
+            && let Some(node_name) = lsa.node_name()
+        {
+            node_name.to_owned()
+        } else {
+            format!("{:#}", node_id)
+        }
+    }
 }
 
 impl<'a, T: LsaCollection> Graph for &'a T {
