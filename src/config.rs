@@ -82,7 +82,7 @@ impl Config {
                 error!(
                     ?fingerprint,
                     ?entries,
-                    "using only first configured peer for fingerprint"
+                    "using only first configured peer entry for fingerprint"
                 );
             }
 
