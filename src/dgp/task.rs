@@ -258,7 +258,7 @@ async fn dgp_monitor(local_id: &NodeId, loc_rib_handle: &LocRibHandle) {
 
     let listener = TcpListener::from_std(socket.into()).unwrap();
 
-    println!("Listening on {}", addr);
+    println!("listening for DGP monitor connections on {}", addr);
 
     let mut monitor_connections = FuturePool::new();
 

@@ -61,7 +61,7 @@ where
             Ok(Ok(Some(lsa))) => updates.push(lsa),
             Ok(Err(err)) => return Err(err),
             Err(_) => {
-                eprintln!("Keepalive timeout for peer {}", peer_id);
+                eprintln!("DGP: keepalive timeout for peer {}", peer_id);
 
                 return Err(Error::from(ErrorKind::TimedOut));
             }
@@ -78,7 +78,7 @@ where
                 }
                 Ok(Err(err)) => return Err(err),
                 Err(_) => {
-                    eprintln!("DGP batch read timeout for peer {}", peer_id);
+                    eprintln!("DGP: batch read timeout for peer {}", peer_id);
 
                     break;
                 }
