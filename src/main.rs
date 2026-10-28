@@ -23,7 +23,7 @@ use std::{cell::Cell, collections::BTreeMap, fs::read, io::Error, panic, process
 
 use clap::{Parser, Subcommand};
 use dvpn::{
-    Config, NodeId, cert, dgp,
+    Config, cert, dgp,
     dgp::DgpTask,
     lsa::valid::Remote,
     rib::{CspfCollection, LsaSet},
@@ -126,8 +126,8 @@ async fn main() -> Result<(), Error> {
         Some(Mode::Mkhosts { config, suffix }) => mkhosts(config.as_deref(), suffix).await,
         Some(Mode::Rtmon { config }) => cmd::rtmon(config.as_deref()).await,
         Some(Mode::Rttree { config }) => rttree(config.as_deref()).await,
-        Some(Mode::ShowKeyId { key }) => show_key_id(key),
-        Some(Mode::ShowKeyIdBase32 { key }) => show_key_id_base32(key),
+        Some(Mode::ShowKeyId { key }) => cmd::show_key_id(key),
+        Some(Mode::ShowKeyIdBase32 { key }) => cmd::show_key_id_base32(key),
     }
 }
 
@@ -258,34 +258,6 @@ async fn rttree(config: Option<&str>) -> Result<(), Error> {
     tokio::select! {
         _ = dgp_monitor => { },
         _ = ctrl_c_monitor => { },
-    }
-
-    Ok(())
-}
-
-fn show_key_id(file: &str) -> Result<(), Error> {
-    let key = read(file).unwrap();
-
-    if let Ok(key) = PKey::public_key_from_pem(&key) {
-        println!("{}", NodeId::from_pkey(&key).unwrap());
-    } else if let Ok(key) = PKey::private_key_from_pem(&key) {
-        println!("{}", NodeId::from_pkey(&key).unwrap());
-    } else {
-        eprintln!("error parsing {}", file);
-    }
-
-    Ok(())
-}
-
-fn show_key_id_base32(file: &str) -> Result<(), Error> {
-    let key = read(file).unwrap();
-
-    if let Ok(key) = PKey::public_key_from_pem(&key) {
-        println!("{:#}", NodeId::from_pkey(&key).unwrap());
-    } else if let Ok(key) = PKey::private_key_from_pem(&key) {
-        println!("{:#}", NodeId::from_pkey(&key).unwrap());
-    } else {
-        eprintln!("error parsing {}", file);
     }
 
     Ok(())
