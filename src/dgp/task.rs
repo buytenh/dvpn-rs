@@ -32,9 +32,9 @@ use tokio::{
     net::{TcpListener, TcpStream},
     sync::{mpsc, oneshot, watch},
     task::spawn,
-    time::timeout_at,
+    time::{Instant, timeout_at},
 };
-use tracing::debug;
+use tracing::{debug, info};
 
 use crate::{
     FuturePool, NodeId, Tbf, dgp, itf,
@@ -249,10 +249,17 @@ async fn dgp_local_lsa_updater(
         local_lsa_update_rx.changed().await.unwrap();
 
         while let Err(refill_moment) = tbf.try_consume_token() {
+            info!(
+                wait = ?refill_moment.duration_since(Instant::now()),
+                "throttling local LSA update"
+            );
+
             if let Ok(ret) = timeout_at(refill_moment, local_lsa_update_rx.changed()).await {
                 ret.unwrap();
             }
         }
+
+        debug!("triggering local LSA update");
 
         loc_rib_handle
             .update_local_lsa({ dgp_task_state_handle.inner.lock().unwrap().local_lsa.sign() });
@@ -323,10 +330,17 @@ async fn route_builder(
         rx.changed().await.unwrap();
 
         while let Err(refill_moment) = tbf.try_consume_token() {
+            info!(
+                wait = ?refill_moment.duration_since(Instant::now()),
+                "throttling routing table update"
+            );
+
             if let Ok(ret) = timeout_at(refill_moment, rx.changed()).await {
                 ret.unwrap();
             }
         }
+
+        debug!("triggering routing table update");
 
         let mut inner = dgp_task_state_handle.inner.lock().unwrap();
 
@@ -364,7 +378,7 @@ async fn route_builder(
                 }
                 Some(itfnew) => {
                     if *itf != itfnew {
-                        debug!(?addr, itf, itfnew, "changing route nexthop");
+                        debug!(?addr, itfold = itf, itfnew, "changing route nexthop");
 
                         if itf::chg_v6_route_direct(addr, &itfnew).is_err() {
                             let _ = itf::add_v6_route_direct(addr, &itfnew);
