@@ -19,12 +19,14 @@
 
 mod hostmon;
 mod mkgraph;
+mod mkhosts;
 mod rtmon;
 mod rttree;
 mod show_key_id;
 
 pub use hostmon::hostmon;
 pub use mkgraph::mkgraph;
+pub use mkhosts::mkhosts;
 pub use rtmon::rtmon;
 pub use rttree::rttree;
 pub use show_key_id::{show_key_id, show_key_id_base32};

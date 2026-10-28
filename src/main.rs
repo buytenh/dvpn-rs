@@ -19,12 +19,12 @@
 
 mod cmd;
 
-use std::{cell::Cell, collections::BTreeMap, fs::read, io::Error, panic, process, time::Duration};
+use std::{collections::BTreeMap, fs::read, io::Error, panic, process, time::Duration};
 
 use clap::{Parser, Subcommand};
-use dvpn::{Config, cert, dgp, dgp::DgpTask, tconn};
+use dvpn::{Config, cert, dgp::DgpTask, tconn};
 use openssl::pkey::PKey;
-use tokio::{signal, sync::oneshot, task::spawn, time, time::sleep};
+use tokio::{signal, task::spawn, time::sleep};
 
 #[derive(Debug, Parser)]
 #[command(version)]
@@ -117,7 +117,7 @@ async fn main() -> Result<(), Error> {
         Some(Mode::Gencert { key }) => gencert(key),
         Some(Mode::Hostmon { config }) => cmd::hostmon(config.as_deref()).await,
         Some(Mode::Mkgraph { config }) => cmd::mkgraph(config.as_deref()).await,
-        Some(Mode::Mkhosts { config, suffix }) => mkhosts(config.as_deref(), suffix).await,
+        Some(Mode::Mkhosts { config, suffix }) => cmd::mkhosts(config.as_deref(), suffix).await,
         Some(Mode::Rtmon { config }) => cmd::rtmon(config.as_deref()).await,
         Some(Mode::Rttree { config }) => cmd::rttree(config.as_deref()).await,
         Some(Mode::ShowKeyId { key }) => cmd::show_key_id(key),
@@ -187,41 +187,6 @@ fn gencert(file: &str) -> Result<(), Error> {
     let pem = cert.to_pem()?;
 
     print!("{}", str::from_utf8(&pem).unwrap());
-
-    Ok(())
-}
-
-async fn mkhosts(config: Option<&str>, suffix: &Option<String>) -> Result<(), Error> {
-    let config = Config::parse(config);
-
-    let suffix = suffix.as_deref().unwrap_or("");
-
-    let (shutdown_tx, shutdown_rx) = oneshot::channel();
-
-    let shutdown_tx = Cell::new(Some(shutdown_tx));
-
-    let monitor = dgp::connect_monitor(&config.local_id, |updates| {
-        if let Some(sender) = shutdown_tx.take() {
-            for update in updates {
-                let addr = update.node_id().to_orchid();
-                let new_name = update.new_lsa.as_ref().and_then(|lsa| lsa.node_name());
-
-                if let Some(new_name) = new_name {
-                    println!("{} {}{}", addr, new_name, suffix);
-                }
-            }
-
-            sender.send(()).unwrap();
-        }
-    });
-
-    tokio::select! {
-        _ = monitor => { },
-        _ = shutdown_rx => { },
-        _ = time::sleep(Duration::from_secs(10)) => {
-            eprintln!("timeout reading from remote")
-        },
-    }
 
     Ok(())
 }
