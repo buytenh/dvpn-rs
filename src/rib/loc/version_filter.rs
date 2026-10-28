@@ -17,7 +17,12 @@
  * Boston, MA 02110-1301, USA.
  */
 
-use std::{cmp::Ordering, collections::HashMap};
+use std::{
+    cmp::Ordering,
+    collections::{HashMap, hash_map::Entry},
+};
+
+use tracing::debug;
 
 use crate::{
     NodeId,
@@ -37,14 +42,27 @@ impl LsaVersionFilter {
     }
 
     pub fn update<T>(&mut self, lsa: &Lsa<Valid<T>>) {
-        match self.highest_version_seen.get_mut(lsa.id()) {
-            Some(version_ref) => {
-                if *version_ref < lsa.version() {
-                    *version_ref = lsa.version();
+        match self.highest_version_seen.entry(*lsa.id()) {
+            Entry::Occupied(mut entry) => {
+                if *entry.get() < lsa.version() {
+                    let old_version = entry.insert(lsa.version());
+
+                    debug!(
+                        node_id = ?lsa.id(),
+                        old_version = format_args!("{:#018x}", old_version),
+                        version = format_args!("{:#018x}", lsa.version()),
+                        "updating highest LSA version seen"
+                    );
                 }
             }
-            None => {
-                self.highest_version_seen.insert(*lsa.id(), lsa.version());
+            Entry::Vacant(entry) => {
+                entry.insert(lsa.version());
+
+                debug!(
+                    node_id = ?lsa.id(),
+                    version = format_args!("{:#018x}", lsa.version()),
+                    "updating highest LSA version seen"
+                );
             }
         }
     }
@@ -53,11 +71,19 @@ impl LsaVersionFilter {
         let version = self.highest_version_seen.get(lsa.id()).unwrap();
 
         match lsa.version().cmp(version) {
-            Ordering::Less => Err(format!(
-                "LSA version {} is older than highest seen {}",
-                lsa.version(),
-                version
-            )),
+            Ordering::Less => {
+                debug!(
+                    seen_version = format_args!("{:#018x}", version),
+                    lsa_version = format_args!("{:#018x}", lsa.version()),
+                    "rejecting older LSA"
+                );
+
+                Err(format!(
+                    "LSA version {} is older than highest seen {}",
+                    lsa.version(),
+                    version
+                ))
+            }
             Ordering::Equal => Ok(()),
             Ordering::Greater => panic!(),
         }
