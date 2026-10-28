@@ -38,7 +38,8 @@ struct Args {
     #[command(subcommand)]
     mode: Option<Mode>,
 
-    #[arg(short)]
+    /// Configuration file
+    #[arg(name = "config.ini", short)]
     config: Option<String>,
 }
 
@@ -47,13 +48,15 @@ struct Args {
 enum Mode {
     #[command(long_flag = "hostmon")]
     Hostmon {
-        #[arg(short)]
+        /// Configuration file
+        #[arg(name = "config.ini", short)]
         config: Option<String>,
     },
 
     #[command(long_flag = "mkhosts")]
     Mkhosts {
-        #[arg(short)]
+        /// Configuration file
+        #[arg(name = "config.ini", short)]
         config: Option<String>,
 
         suffix: Option<String>,
@@ -61,15 +64,24 @@ enum Mode {
 
     #[command(long_flag = "rtmon")]
     Rtmon {
-        #[arg(short)]
+        /// Configuration file
+        #[arg(name = "config.ini", short)]
         config: Option<String>,
     },
 
     #[command(long_flag = "show-key-id")]
-    ShowKeyId { key: String },
+    ShowKeyId {
+        /// Key to show the fingerprint of
+        #[arg(name = "key.pem")]
+        key: String
+    },
 
     #[command(long_flag = "show-key-id-base32")]
-    ShowKeyIdBase32 { key: String },
+    ShowKeyIdBase32 {
+        /// Key to show the fingerprint of
+        #[arg(name = "key.pem")]
+        key: String
+    },
 }
 
 #[tokio::main]
