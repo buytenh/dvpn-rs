@@ -27,6 +27,7 @@ use tokio::{
     io::AsyncRead,
     time::{Instant, timeout, timeout_at},
 };
+use tracing::{debug, info};
 
 use crate::{
     NodeId,
@@ -61,8 +62,7 @@ where
             Ok(Ok(Some(lsa))) => updates.push(lsa),
             Ok(Err(err)) => return Err(err),
             Err(_) => {
-                eprintln!("DGP: keepalive timeout for peer {}", peer_id);
-
+                debug!(?local_id, ?peer_id, "keepalive timeout");
                 return Err(Error::from(ErrorKind::TimedOut));
             }
         }
@@ -78,8 +78,7 @@ where
                 }
                 Ok(Err(err)) => return Err(err),
                 Err(_) => {
-                    eprintln!("DGP: batch read timeout for peer {}", peer_id);
-
+                    info!(?local_id, ?peer_id, "batch read timeout");
                     break;
                 }
             }
