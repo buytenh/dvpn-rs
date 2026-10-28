@@ -28,7 +28,7 @@ use tokio::{
     time::{Instant, timeout_at},
 };
 use tokio_tun::Tun;
-use tracing::warn;
+use tracing::{trace, warn};
 
 const IPV6_ETHERTYPE: u16 = 0x86DD;
 const KEEPALIVE_INTERVAL: u64 = 15;
@@ -83,10 +83,14 @@ where
                 .await
                 .unwrap_or_else(|_| Err(Error::new(ErrorKind::TimedOut, "Packet read timeout")))?;
 
+            trace!(len, itf = tun.name(), "forwarding packet from tconn to tun");
+
             buf[0..2].copy_from_slice(&u16::to_ne_bytes(0)); // flags
             buf[2..4].copy_from_slice(&u16::to_be_bytes(IPV6_ETHERTYPE)); // proto
 
             tun.send_all(&buf[..4 + len]).await?;
+        } else {
+            trace!(itf = tun.name(), "received keepalive from tconn");
         }
     }
 }
@@ -137,12 +141,15 @@ where
                     continue;
                 };
 
+                trace!(len, itf = tun.name(), "forwarding packet from tun to tconn");
+
                 buf[1] = 0;
                 buf[2..4].copy_from_slice(&len.to_be_bytes());
                 stream.write_all(&buf[1..]).await?;
             }
             Err(_) => {
-                // send keepalive
+                trace!(itf = tun.name(), "sending tconn keepalive");
+
                 stream.write_all(&[0, 0, 0]).await?;
             }
         }
