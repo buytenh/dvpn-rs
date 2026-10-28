@@ -17,12 +17,21 @@
  * Boston, MA 02110-1301, USA.
  */
 
-use std::{collections::BTreeMap, fmt::Debug, fs::read, io::Error, net::hostname, str::FromStr};
+use std::{
+    collections::BTreeMap,
+    fmt::Debug,
+    fs::read,
+    io::Error,
+    net::{IpAddr, SocketAddr, hostname},
+    str::FromStr,
+};
 
 use light_ini::{IniHandler, IniParser};
 use openssl::pkey::{PKey, Private};
 
 use crate::NodeId;
+
+const DEFAULT_PORT: u16 = 19275;
 
 #[derive(Debug)]
 pub struct Config {
@@ -30,6 +39,7 @@ pub struct Config {
     pub local_id: NodeId,
     pub private_key: Option<PKey<Private>>,
     pub connect_entries: BTreeMap<String, (String, NodeId)>,
+    pub listen_entries: BTreeMap<SocketAddr, BTreeMap<NodeId, String>>,
 }
 
 impl Config {
@@ -66,11 +76,46 @@ impl Config {
             Some(key) => NodeId::from_pkey(key)?,
         };
 
+        state
+            .fingerprints
+            .entry(local_id)
+            .or_default()
+            .insert(0, Fingerprint::Local);
+
+        let mut connect_entries = BTreeMap::new();
+        let mut listen_entries: BTreeMap<SocketAddr, BTreeMap<NodeId, String>> = BTreeMap::new();
+
+        for (fingerprint, mut entries) in state.fingerprints {
+            if entries.len() > 1 {
+                println!("Error: multiple configuration entries for fingerprint");
+                println!("{}: {:#?}", fingerprint, entries);
+                println!("Only the first of these entries will be active!");
+                println!();
+            }
+
+            match entries.remove(0) {
+                Fingerprint::Local => {}
+                Fingerprint::Connect { section, connect } => {
+                    connect_entries.insert(section, (connect, fingerprint));
+                }
+                Fingerprint::Listen {
+                    section,
+                    listen_addr,
+                } => {
+                    listen_entries
+                        .entry(listen_addr)
+                        .or_default()
+                        .insert(fingerprint, section);
+                }
+            }
+        }
+
         Ok(Config {
             node_name,
             local_id,
             private_key,
-            connect_entries: state.connect_entries,
+            connect_entries,
+            listen_entries,
         })
     }
 }
@@ -80,12 +125,26 @@ struct ConfigParseState {
     node_name: Option<String>,
     private_key_file: String,
     public_key_file: String,
+    fingerprints: BTreeMap<NodeId, Vec<Fingerprint>>,
 
     peer_section: Option<String>,
     peer_connect: Option<String>,
+    peer_listen: Option<SocketAddr>,
     peer_fingerprint: Option<NodeId>,
+}
 
-    connect_entries: BTreeMap<String, (String, NodeId)>,
+#[allow(dead_code)]
+#[derive(Debug)]
+enum Fingerprint {
+    Local,
+    Connect {
+        section: String,
+        connect: String,
+    },
+    Listen {
+        section: String,
+        listen_addr: SocketAddr,
+    },
 }
 
 impl ConfigParseState {
@@ -94,20 +153,30 @@ impl ConfigParseState {
             node_name: None,
             private_key_file: "/etc/pki/tls/dvpn/dvpn.key".to_owned(),
             public_key_file: "/etc/pki/tls/dvpn/dvpn.pub".to_owned(),
+            fingerprints: BTreeMap::new(),
 
             peer_section: None,
             peer_connect: None,
+            peer_listen: None,
             peer_fingerprint: None,
-
-            connect_entries: BTreeMap::new(),
         }
     }
 
     fn check_flush_section(&mut self) -> Result<(), Error> {
         if let Some(peer_section) = self.peer_section.take() {
-            let Some(peer_connect) = self.peer_connect.take() else {
+            let peer_connect = self.peer_connect.take();
+            let peer_listen = self.peer_listen.take();
+
+            if peer_connect.is_none() && peer_listen.is_none() {
                 return Err(Error::other(format!(
-                    "Peer section {} has no Connect= clause",
+                    "Peer section {} has no Connect= clause and no Listen= clause",
+                    peer_section,
+                )));
+            };
+
+            if peer_connect.is_some() && peer_listen.is_some() {
+                return Err(Error::other(format!(
+                    "Peer section {} has both a Connect= clause and a Listen= clause",
                     peer_section,
                 )));
             };
@@ -119,8 +188,19 @@ impl ConfigParseState {
                 )));
             };
 
-            self.connect_entries
-                .insert(peer_section, (peer_connect, peer_fingerprint));
+            let entry = self.fingerprints.entry(peer_fingerprint).or_default();
+
+            if let Some(peer_connect) = peer_connect {
+                entry.push(Fingerprint::Connect {
+                    section: peer_section,
+                    connect: peer_connect,
+                });
+            } else if let Some(peer_listen) = peer_listen {
+                entry.push(Fingerprint::Listen {
+                    section: peer_section,
+                    listen_addr: peer_listen,
+                });
+            }
         }
 
         Ok(())
@@ -154,6 +234,14 @@ impl IniHandler for ConfigParseState {
             Some(peer_section) => {
                 if key.eq_ignore_ascii_case("Connect") {
                     self.peer_connect = Some(value.to_owned());
+                } else if key.eq_ignore_ascii_case("Listen") {
+                    if let Ok(listen_addr) = SocketAddr::from_str(value) {
+                        self.peer_listen = Some(listen_addr);
+                    } else if let Ok(listen_addr) = IpAddr::from_str(value) {
+                        self.peer_listen = Some(SocketAddr::new(listen_addr, DEFAULT_PORT));
+                    } else {
+                        return Err(Error::other(format!("Unable to parse Listen={}", value)));
+                    }
                 } else if key.eq_ignore_ascii_case("PeerFingerprint") {
                     self.peer_fingerprint = Some(NodeId::from_str(value)?)
                 } else {
