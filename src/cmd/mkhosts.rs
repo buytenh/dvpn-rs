@@ -17,7 +17,7 @@
  * Boston, MA 02110-1301, USA.
  */
 
-use std::{cell::Cell, io::Error, panic, time::Duration};
+use std::{cell::Cell, io::Error, time::Duration};
 
 use dvpn::{Config, dgp};
 use tokio::{sync::oneshot, time};

@@ -17,7 +17,7 @@
  * Boston, MA 02110-1301, USA.
  */
 
-use std::{cell::Cell, collections::BTreeMap, io::Error, panic};
+use std::{cell::Cell, collections::BTreeMap, io::Error};
 
 use dvpn::{
     Config, NodeId, dgp,
