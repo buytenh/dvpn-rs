@@ -35,7 +35,7 @@ pub async fn rttree(config: Option<&str>) -> Result<(), Error> {
 
     let dgp_monitor = dgp::connect_monitor(&config.local_id, |updates| {
         if !shutdown.get() {
-            lsas.update_adj_rib(updates);
+            lsas.update_adj_rib(&updates);
 
             lsas.cspf_tree(&config.local_id)
                 .print_successors(&lsas, &config.local_id);

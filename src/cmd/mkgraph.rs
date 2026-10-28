@@ -44,7 +44,7 @@ pub async fn mkgraph(config: Option<&str>) -> Result<(), Error> {
 
     let dgp_monitor = dgp::connect_monitor(&config.local_id, |updates| {
         if !shutdown.get() && !updates.is_empty() {
-            lsas.update_adj_rib(updates);
+            lsas.update_adj_rib(&updates);
 
             make_graph(&config.local_id, &lsas, &mut image_written).unwrap();
         }

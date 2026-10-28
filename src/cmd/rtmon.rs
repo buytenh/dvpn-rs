@@ -36,7 +36,7 @@ pub async fn rtmon(config: Option<&str>) -> Result<(), Error> {
 
     let dgp_monitor = dgp::connect_monitor(&config.local_id, |updates| {
         if !shutdown.get() {
-            lsas.update_adj_rib(updates);
+            lsas.update_adj_rib(&updates);
 
             let mut routes_computed = lsas.cspf_tree(&config.local_id).nexthop;
 
