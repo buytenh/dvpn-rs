@@ -17,7 +17,7 @@
  * Boston, MA 02110-1301, USA.
  */
 
-use std::{cell::Cell, io::Error, sync::Arc};
+use std::{cell::Cell, cmp::Ordering, io::Error, sync::Arc};
 
 use dvpn::{
     Config, NODE_ID_LEN, NodeId, dgp,
@@ -119,6 +119,44 @@ fn lsa_mod<T>(
         lsa_name_with_fingerprint(lsa_collection, old_lsa.id()),
     );
 
+    let mut old_attrs = old_lsa.root.attr_set.iter();
+    let mut new_attrs = new_lsa.root.attr_set.iter();
+
+    let mut old_attr = old_attrs.next();
+    let mut new_attr = new_attrs.next();
+
+    while let Some((old_key, old_value)) = old_attr
+        && let Some((new_key, new_value)) = new_attr
+    {
+        match old_key.cmp(&new_key) {
+            Ordering::Less => {
+                attr_del(lsa_collection, old_key, old_value);
+                old_attr = old_attrs.next();
+            }
+            Ordering::Equal => {
+                if old_value != new_value {
+                    attr_mod(lsa_collection, old_key, old_value, new_value);
+                }
+                old_attr = old_attrs.next();
+                new_attr = new_attrs.next();
+            }
+            Ordering::Greater => {
+                attr_add(lsa_collection, new_key, new_value);
+                new_attr = new_attrs.next();
+            }
+        }
+    }
+
+    while let Some((old_key, old_value)) = old_attr {
+        attr_del(lsa_collection, old_key, old_value);
+        old_attr = old_attrs.next();
+    }
+
+    while let Some((new_key, new_value)) = new_attr {
+        attr_add(lsa_collection, new_key, new_value);
+        new_attr = new_attrs.next();
+    }
+
     println!();
 }
 
@@ -193,7 +231,7 @@ fn format_key(lsa_collection: &impl LsaCollection, key: &AttrKey, value: &AttrVa
         format!(
             "PEER{}({})",
             value_signed(value),
-            lsa_collection.lsa_name(<&NodeId>::from(
+            lsa_collection.lsa_name_base32(<&NodeId>::from(
                 TryInto::<&[u8; NODE_ID_LEN]>::try_into(&key[..]).unwrap()
             ))
         )

@@ -49,7 +49,7 @@ impl<STATE> Lsa<STATE> {
     }
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Eq, PartialEq)]
 pub struct AttrSet {
     pub attr_set: BTreeMap<AttrKey, AttrValue>,
 }
@@ -60,13 +60,13 @@ pub struct AttrKey {
     pub key: Option<Box<[u8]>>,
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Eq, PartialEq)]
 pub struct AttrValue {
     pub is_signed: bool,
     pub data: AttrData,
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Eq, PartialEq)]
 pub enum AttrData {
     Value(Box<[u8]>),
     Set(AttrSet),
