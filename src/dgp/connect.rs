@@ -29,6 +29,7 @@ use tokio::{
     time,
     time::{Sleep, timeout},
 };
+use tracing::debug;
 
 use crate::{
     NodeId, dgp,
@@ -53,7 +54,7 @@ pub async fn connect_peer(
         SocketAddr::V6(SocketAddrV6::new(peer_id.to_link_local(), PORT, 0, ifindex));
 
     loop {
-        eprintln!("DGP: connecting to {}", remote_dgp_addr);
+        debug!(?local_id, ?remote_dgp_addr, ?peer_id, "connecting");
 
         let socket = TcpSocket::new_v6()?;
         socket.bind(local_dgp_addr)?;
@@ -63,7 +64,7 @@ pub async fn connect_peer(
             .unwrap_or(Err(Error::from(ErrorKind::TimedOut)))
         {
             Ok(mut stream) => {
-                eprintln!("DGP: connected to {}", remote_dgp_addr);
+                debug!(?local_id, ?remote_dgp_addr, ?peer_id, "connected");
 
                 let (mut read_half, mut write_half) = stream.split();
 
@@ -73,19 +74,27 @@ pub async fn connect_peer(
 
                 let writer = dgp::writer(&mut write_half, Some(peer_id), loc_rib_handle);
 
-                eprintln!(
-                    "DGP: error: {}",
-                    tokio::select! {
-                        ret = reader => { ret },
-                        ret = writer => { ret },
-                    }
-                    .unwrap_err()
-                );
+                let err = tokio::select! {
+                    ret = reader => { ret },
+                    ret = writer => { ret },
+                };
 
-                eprintln!("DGP: connection to {} closing", remote_dgp_addr);
+                debug!(
+                    ?local_id,
+                    ?remote_dgp_addr,
+                    ?peer_id,
+                    ?err,
+                    "connection terminating"
+                );
             }
             Err(err) => {
-                eprintln!("DGP: error connecting to {}: {}", remote_dgp_addr, err);
+                debug!(
+                    ?local_id,
+                    ?remote_dgp_addr,
+                    ?peer_id,
+                    ?err,
+                    "connection error"
+                );
             }
         }
 
@@ -100,14 +109,14 @@ where
     let remote_dgp_addr = SocketAddr::new(IpAddr::V6(peer_id.to_orchid()), PORT);
 
     loop {
-        eprintln!("DGP: connecting to {}", remote_dgp_addr);
+        debug!(?remote_dgp_addr, ?peer_id, "connecting");
 
         match timeout(CONNECT_TIMEOUT, TcpStream::connect(remote_dgp_addr))
             .await
             .unwrap_or(Err(Error::from(ErrorKind::TimedOut)))
         {
             Ok(mut stream) => {
-                eprintln!("DGP: connected to {}", remote_dgp_addr);
+                debug!(?remote_dgp_addr, ?peer_id, "connected");
 
                 let (mut read_half, mut write_half) = stream.split();
 
@@ -115,19 +124,15 @@ where
 
                 let writer = dgp::writer_dummy(&mut write_half);
 
-                eprintln!(
-                    "DGP: error: {}",
-                    tokio::select! {
-                        ret = reader => { ret },
-                        ret = writer => { ret },
-                    }
-                    .unwrap_err()
-                );
+                let err = tokio::select! {
+                    ret = reader => { ret },
+                    ret = writer => { ret },
+                };
 
-                eprintln!("DGP: connection to {} closing", remote_dgp_addr);
+                debug!(?remote_dgp_addr, ?peer_id, ?err, "connection terminating");
             }
             Err(err) => {
-                eprintln!("DGP: error connecting to {}: {}", remote_dgp_addr, err);
+                debug!(?remote_dgp_addr, ?peer_id, ?err, "connection error");
             }
         }
 
