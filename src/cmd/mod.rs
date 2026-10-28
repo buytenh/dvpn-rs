@@ -17,6 +17,7 @@
  * Boston, MA 02110-1301, USA.
  */
 
+mod gencert;
 mod hostmon;
 mod mkgraph;
 mod mkhosts;
@@ -24,6 +25,7 @@ mod rtmon;
 mod rttree;
 mod show_key_id;
 
+pub use gencert::gencert;
 pub use hostmon::hostmon;
 pub use mkgraph::mkgraph;
 pub use mkhosts::mkhosts;

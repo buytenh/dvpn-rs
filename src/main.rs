@@ -19,11 +19,10 @@
 
 mod cmd;
 
-use std::{collections::BTreeMap, fs::read, io::Error, panic, process, time::Duration};
+use std::{collections::BTreeMap, io::Error, panic, process, time::Duration};
 
 use clap::{Parser, Subcommand};
-use dvpn::{Config, cert, dgp::DgpTask, tconn};
-use openssl::pkey::PKey;
+use dvpn::{Config, dgp::DgpTask, tconn};
 use tokio::{signal, task::spawn, time::sleep};
 
 #[derive(Debug, Parser)]
@@ -114,7 +113,7 @@ async fn main() -> Result<(), Error> {
 
     match &args.mode {
         None => dvpn(args.config.as_deref()).await,
-        Some(Mode::Gencert { key }) => gencert(key),
+        Some(Mode::Gencert { key }) => cmd::gencert(key),
         Some(Mode::Hostmon { config }) => cmd::hostmon(config.as_deref()).await,
         Some(Mode::Mkgraph { config }) => cmd::mkgraph(config.as_deref()).await,
         Some(Mode::Mkhosts { config, suffix }) => cmd::mkhosts(config.as_deref(), suffix).await,
@@ -173,20 +172,6 @@ async fn dvpn(config: Option<&str>) -> Result<(), Error> {
 
     // TODO; shut down DGP task properly
     sleep(Duration::from_millis(200)).await;
-
-    Ok(())
-}
-
-fn gencert(file: &str) -> Result<(), Error> {
-    let key = read(file)?;
-
-    let pkey = PKey::private_key_from_pem(&key)?;
-
-    let cert = cert::generate_self_signed(&pkey)?;
-
-    let pem = cert.to_pem()?;
-
-    print!("{}", str::from_utf8(&pem).unwrap());
 
     Ok(())
 }
