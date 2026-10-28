@@ -245,9 +245,7 @@ async fn dgp_local_lsa_updater(
     // Permit a maximum of 5 local LSA updates per second, with a burst of 5.
     let mut tbf = Tbf::new(5, 5);
 
-    loop {
-        local_lsa_update_rx.changed().await.unwrap();
-
+    while let Ok(_) = local_lsa_update_rx.changed().await {
         while let Err(refill_moment) = tbf.try_consume_token() {
             info!(
                 wait = ?refill_moment.duration_since(Instant::now()),
@@ -326,9 +324,7 @@ async fn route_builder(
     // Permit a maximum of 5 route table recomputations per second, with a burst of 5.
     let mut tbf = Tbf::new(5, 5);
 
-    loop {
-        rx.changed().await.unwrap();
-
+    while let Ok(_) = rx.changed().await {
         while let Err(refill_moment) = tbf.try_consume_token() {
             info!(
                 wait = ?refill_moment.duration_since(Instant::now()),
