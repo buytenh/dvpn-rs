@@ -24,6 +24,7 @@ use std::{collections::BTreeMap, io::Error, panic, process, time::Duration};
 use clap::{Parser, Subcommand};
 use dvpn::{Config, dgp::DgpTask, tconn};
 use tokio::{signal, task::spawn, time::sleep};
+use tracing::debug;
 
 #[derive(Debug, Parser)]
 #[command(version)]
@@ -157,6 +158,8 @@ async fn dvpn(config: Option<&str>) -> Result<(), Error> {
     let mut peer_tasks = BTreeMap::new();
 
     for (name, (hostname, peer_id)) in &config.connect_entries {
+        debug!(name, hostname, ?peer_id, "starting peer connect task");
+
         let join_handle = spawn(tconn::connect(
             config.local_id,
             pkey.clone(),
@@ -173,7 +176,7 @@ async fn dvpn(config: Option<&str>) -> Result<(), Error> {
     eprintln!("SIGINT received, shutting down");
 
     for (name, join_handle) in peer_tasks {
-        println!("shutting down {}", name);
+        debug!(name, "shutting down peer connect task");
 
         join_handle.abort();
 
