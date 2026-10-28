@@ -22,13 +22,7 @@ mod cmd;
 use std::{cell::Cell, collections::BTreeMap, fs::read, io::Error, panic, process, time::Duration};
 
 use clap::{Parser, Subcommand};
-use dvpn::{
-    Config, cert, dgp,
-    dgp::DgpTask,
-    lsa::valid::Remote,
-    rib::{CspfCollection, LsaSet},
-    tconn,
-};
+use dvpn::{Config, cert, dgp, dgp::DgpTask, tconn};
 use openssl::pkey::PKey;
 use tokio::{signal, sync::oneshot, task::spawn, time, time::sleep};
 
@@ -125,7 +119,7 @@ async fn main() -> Result<(), Error> {
         Some(Mode::Mkgraph { config }) => cmd::mkgraph(config.as_deref()).await,
         Some(Mode::Mkhosts { config, suffix }) => mkhosts(config.as_deref(), suffix).await,
         Some(Mode::Rtmon { config }) => cmd::rtmon(config.as_deref()).await,
-        Some(Mode::Rttree { config }) => rttree(config.as_deref()).await,
+        Some(Mode::Rttree { config }) => cmd::rttree(config.as_deref()).await,
         Some(Mode::ShowKeyId { key }) => cmd::show_key_id(key),
         Some(Mode::ShowKeyIdBase32 { key }) => cmd::show_key_id_base32(key),
     }
@@ -227,37 +221,6 @@ async fn mkhosts(config: Option<&str>, suffix: &Option<String>) -> Result<(), Er
         _ = time::sleep(Duration::from_secs(10)) => {
             eprintln!("timeout reading from remote")
         },
-    }
-
-    Ok(())
-}
-
-async fn rttree(config: Option<&str>) -> Result<(), Error> {
-    let config = Config::parse(config);
-
-    let shutdown = Cell::new(false);
-
-    let mut lsas: LsaSet<Remote> = LsaSet::new();
-
-    let dgp_monitor = dgp::connect_monitor(&config.local_id, |updates| {
-        if !shutdown.get() {
-            lsas.update_adj_rib(updates);
-
-            lsas.cspf_tree(&config.local_id)
-                .print_successors(&lsas, &config.local_id);
-        }
-    });
-
-    let ctrl_c_monitor = async {
-        signal::ctrl_c().await.unwrap();
-
-        eprintln!("SIGINT received, shutting down");
-        shutdown.set(true);
-    };
-
-    tokio::select! {
-        _ = dgp_monitor => { },
-        _ = ctrl_c_monitor => { },
     }
 
     Ok(())
