@@ -55,7 +55,7 @@ use crate::{
 
 pub async fn listen(
     local_id: NodeId,
-    pkey: PKey<Private>,
+    pkey: Arc<PKey<Private>>,
     dgp_task: DgpTask,
     local_addr: SocketAddr,
     configured_peers: Arc<Mutex<BTreeMap<NodeId, (String, PeerType)>>>,
@@ -92,7 +92,7 @@ pub async fn listen(
 
 async fn listen_connection(
     local_id: NodeId,
-    pkey: PKey<Private>,
+    pkey: Arc<PKey<Private>>,
     dgp_task: DgpTask,
     local_addr: SocketAddr,
     stream: TcpStream,

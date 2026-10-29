@@ -31,12 +31,15 @@ use tracing::debug;
 pub async fn dvpn(config: Option<&str>) -> Result<(), Error> {
     let config = Config::parse(config);
 
-    let pkey = config
-        .private_key
-        .as_ref()
-        .expect("no private key available");
+    let pkey = Arc::new(
+        config
+            .private_key
+            .as_ref()
+            .expect("no private key available")
+            .clone(),
+    );
 
-    let dgp_task = DgpTask::new(&config.local_id, pkey, config.node_name().as_deref());
+    let dgp_task = DgpTask::new(&config.local_id, &pkey, config.node_name().as_deref());
 
     let mut connect_tasks = BTreeMap::new();
 

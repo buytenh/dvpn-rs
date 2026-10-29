@@ -22,6 +22,7 @@ use std::{
     io::{Error, ErrorKind},
     os::fd::AsRawFd,
     pin::Pin,
+    sync::Arc,
     time::Duration,
 };
 
@@ -55,7 +56,7 @@ const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
 
 pub async fn connect(
     local_id: NodeId,
-    pkey: PKey<Private>,
+    pkey: Arc<PKey<Private>>,
     dgp_task: DgpTask,
     server: String,
     peer_id: NodeId,
