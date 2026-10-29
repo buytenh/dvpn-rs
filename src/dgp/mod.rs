@@ -18,6 +18,7 @@
  */
 
 mod connect;
+mod listen;
 mod lsa_reader;
 mod reader;
 mod task;
@@ -26,6 +27,7 @@ mod writer;
 use std::time::Duration;
 
 pub use connect::{connect_monitor, connect_peer};
+pub use listen::listen_peer;
 pub use lsa_reader::LsaReader;
 pub use reader::{reader, reader_dummy};
 pub use task::DgpTask;
