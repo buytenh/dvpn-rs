@@ -92,6 +92,8 @@ impl DgpTask {
         peer_id: &'a NodeId,
         itf: &'a str,
         ifindex: u32,
+        is_customer: bool,
+        is_transit: bool,
     ) -> DirectPeerGuard<'a> {
         let metric = 10000;
 
@@ -106,8 +108,8 @@ impl DgpTask {
                 peer_id,
                 &PeerInfo {
                     metric,
-                    is_customer: false,
-                    is_transit: true,
+                    is_customer,
+                    is_transit,
                 },
             );
             self.schedule_local_lsa_update();
@@ -130,6 +132,8 @@ impl DgpTask {
             peer_id,
             itf,
             metric,
+            is_customer,
+            is_transit,
         }
     }
 
@@ -361,6 +365,8 @@ pub struct DirectPeerGuard<'a> {
     peer_id: &'a NodeId,
     itf: &'a str,
     metric: u16,
+    is_customer: bool,
+    is_transit: bool,
 }
 
 impl<'a> DirectPeerGuard<'a> {
@@ -374,8 +380,8 @@ impl<'a> DirectPeerGuard<'a> {
                 self.peer_id,
                 &PeerInfo {
                     metric,
-                    is_customer: false,
-                    is_transit: true,
+                    is_customer: self.is_customer,
+                    is_transit: self.is_transit,
                 },
             );
 
