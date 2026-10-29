@@ -95,7 +95,7 @@ impl<'a, T: LsaCollection> Display for LsaCollectionKey<'a, T> {
                 "PEER{}({})",
                 value_signed(self.value),
                 self.lsa_collection.lsa_name_base32(<&NodeId>::from(
-                    TryInto::<&[u8; NODE_ID_LEN]>::try_into(&key[..]).unwrap()
+                    TryInto::<&[u8; NODE_ID_LEN]>::try_into(key).unwrap()
                 ))
             )
         } else if self.key.attr_type == ATTR_TYPE_NODE_NAME && self.key.key.is_none() {
@@ -127,7 +127,7 @@ impl<'a, T: LsaCollection> Display for LsaCollectionValue<'a, T> {
         {
             let mut need_space = false;
 
-            for node_id in val.into_iter() {
+            for node_id in val.iter() {
                 if replace(&mut need_space, true) {
                     write!(f, " ")?;
                 }

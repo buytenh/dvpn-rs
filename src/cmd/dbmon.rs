@@ -51,22 +51,22 @@ pub async fn dbmon(config: Option<&str>) -> Result<(), Error> {
             }
 
             for update in &updates {
-                if update.new_lsa.is_none() {
-                    lsa_del(&lsas, update.old_lsa.as_ref().unwrap());
+                if update.new_lsa.is_none()
+                    && let Some(old_lsa) = &update.old_lsa
+                {
+                    lsa_del(&lsas, old_lsa);
                 }
             }
 
             lsas.update_adj_rib(&updates);
 
             for update in &updates {
-                if update.old_lsa.is_none() {
-                    lsa_add(&lsas, update.new_lsa.as_ref().unwrap());
-                } else if update.new_lsa.is_some() {
-                    lsa_mod(
-                        &lsas,
-                        update.old_lsa.as_ref().unwrap(),
-                        update.new_lsa.as_ref().unwrap(),
-                    );
+                if let Some(new_lsa) = &update.new_lsa {
+                    if let Some(old_lsa) = &update.old_lsa {
+                        lsa_mod(&lsas, old_lsa, new_lsa);
+                    } else {
+                        lsa_add(&lsas, update.new_lsa.as_ref().unwrap());
+                    }
                 }
             }
 
@@ -121,7 +121,7 @@ fn lsa_mod<T>(
     while let Some((old_key, old_value)) = old_attr
         && let Some((new_key, new_value)) = new_attr
     {
-        match old_key.cmp(&new_key) {
+        match old_key.cmp(new_key) {
             Ordering::Less => {
                 attr_del(lsa_collection, old_key, old_value);
                 old_attr = old_attrs.next();
