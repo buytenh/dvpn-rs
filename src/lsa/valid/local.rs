@@ -180,7 +180,7 @@ impl Lsa<Valid<Local>> {
                 local_id = ?self.id(),
                 new_version = format_args!("{:#018x}", new_version),
                 system_time_version = format_args!("{:#018x}", system_time_version),
-                "new local LSA version is too high"
+                "new local LSA version is beyond current time"
             );
         }
 
