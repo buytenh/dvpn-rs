@@ -140,7 +140,7 @@ pub async fn connect(
                                     let previous_metric = peer_guard.update_metric(rtt);
 
                                     if previous_metric != rtt {
-                                        debug!(
+                                        info!(
                                             ?local_id,
                                             server,
                                             ?peer_id,
