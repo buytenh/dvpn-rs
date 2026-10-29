@@ -19,12 +19,9 @@
 
 mod cmd;
 
-use std::{collections::BTreeMap, io::Error, panic, process, time::Duration};
+use std::{io::Error, panic, process};
 
 use clap::{Parser, Subcommand};
-use dvpn::{Config, dgp::DgpTask, tconn};
-use tokio::{signal, task::spawn, time::sleep};
-use tracing::debug;
 
 #[derive(Debug, Parser)]
 #[command(version)]
@@ -131,7 +128,7 @@ async fn main() -> Result<(), Error> {
     let args = Args::parse();
 
     match &args.mode {
-        None => dvpn(args.config.as_deref()).await,
+        None => cmd::dvpn(args.config.as_deref()).await,
         Some(Mode::CheckConfig { config }) => cmd::check_config(config.as_deref()),
         Some(Mode::Dbmon { config }) => cmd::dbmon(config.as_deref()).await,
         Some(Mode::Gencert { key }) => cmd::gencert(key),
@@ -143,51 +140,4 @@ async fn main() -> Result<(), Error> {
         Some(Mode::ShowKeyId { key }) => cmd::show_key_id(key),
         Some(Mode::ShowKeyIdBase32 { key }) => cmd::show_key_id_base32(key),
     }
-}
-
-async fn dvpn(config: Option<&str>) -> Result<(), Error> {
-    let config = Config::parse(config);
-
-    let pkey = config
-        .private_key
-        .as_ref()
-        .expect("no private key available");
-
-    let dgp_task = DgpTask::new(&config.local_id, pkey, config.node_name().as_deref());
-
-    let mut peer_tasks = BTreeMap::new();
-
-    for (name, (hostname, peer_id)) in &config.connect_entries {
-        debug!(name, hostname, ?peer_id, "starting peer connect task");
-
-        let join_handle = spawn(tconn::connect(
-            config.local_id,
-            pkey.clone(),
-            dgp_task.clone(),
-            hostname.to_string(),
-            *peer_id,
-        ));
-
-        peer_tasks.insert(name, join_handle);
-    }
-
-    signal::ctrl_c().await.unwrap();
-
-    eprintln!("SIGINT received, shutting down");
-
-    for (name, join_handle) in peer_tasks {
-        debug!(name, "shutting down peer connect task");
-
-        join_handle.abort();
-
-        match join_handle.await {
-            Ok(res) => res.unwrap(),
-            Err(err) => assert!(err.is_cancelled()),
-        }
-    }
-
-    // TODO; shut down DGP task properly
-    sleep(Duration::from_millis(200)).await;
-
-    Ok(())
 }

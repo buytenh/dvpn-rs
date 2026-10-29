@@ -19,6 +19,7 @@
 
 mod check_config;
 mod dbmon;
+mod dvpn;
 mod gencert;
 mod hostmon;
 mod mkgraph;
@@ -29,6 +30,7 @@ mod show_key_id;
 
 pub use check_config::check_config;
 pub use dbmon::dbmon;
+pub use dvpn::dvpn;
 pub use gencert::gencert;
 pub use hostmon::hostmon;
 pub use mkgraph::mkgraph;
