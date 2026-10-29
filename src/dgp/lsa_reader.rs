@@ -89,6 +89,10 @@ impl<'a, R: AsyncRead + Unpin> LsaReader<'a, R> {
                 .read_buf(&mut self.buf.spare_capacity_mut())
                 .await?;
 
+            if bytes_read == 0 {
+                return Err(Error::from(ErrorKind::UnexpectedEof));
+            }
+
             // SAFETY: `bytes_read` additional bytes have just been written into the buffer
             unsafe {
                 self.buf.set_len(self.buf.len() + bytes_read);
