@@ -89,6 +89,7 @@ impl DgpTask {
 
     pub async fn new_direct_peer<'a>(
         &'a self,
+        connect: bool,
         peer_id: &'a NodeId,
         itf: &'a str,
         ifindex: u32,
@@ -117,14 +118,25 @@ impl DgpTask {
 
         let (shutdown_tx, shutdown_rx) = oneshot::channel();
 
-        self.dgp_command_tx
-            .send(DgpCommand::Connect {
-                peer_id: *peer_id,
-                ifindex,
-                shutdown: shutdown_rx,
-            })
-            .await
-            .unwrap();
+        if connect {
+            self.dgp_command_tx
+                .send(DgpCommand::Connect {
+                    peer_id: *peer_id,
+                    ifindex,
+                    shutdown: shutdown_rx,
+                })
+                .await
+                .unwrap();
+        } else {
+            self.dgp_command_tx
+                .send(DgpCommand::Listen {
+                    peer_id: *peer_id,
+                    ifindex,
+                    shutdown: shutdown_rx,
+                })
+                .await
+                .unwrap();
+        }
 
         DirectPeerGuard {
             dgp_task: self,
@@ -177,6 +189,11 @@ enum DgpCommand {
         ifindex: u32,
         shutdown: oneshot::Receiver<oneshot::Sender<()>>,
     },
+    Listen {
+        peer_id: NodeId,
+        ifindex: u32,
+        shutdown: oneshot::Receiver<oneshot::Sender<()>>,
+    },
 }
 
 async fn dgp_task(
@@ -192,6 +209,8 @@ async fn dgp_task(
         .update_local_lsa({ dgp_task_state_handle.inner.lock().unwrap().local_lsa.sign() });
 
     let mut connects = FuturePool::new();
+
+    let mut listens = FuturePool::new();
 
     let mut dgp_local_lsa_updater = pin!(dgp_local_lsa_updater(
         local_lsa_update_rx,
@@ -228,9 +247,23 @@ async fn dgp_task(
                             shutdown,
                         ));
                     }
+                    DgpCommand::Listen {
+                        peer_id,
+                        ifindex,
+                        shutdown,
+                    } => {
+                        listens.push(peer_listen(
+                            &local_id,
+                            peer_id,
+                            ifindex,
+                            &loc_rib_handle,
+                            shutdown,
+                        ));
+                    }
                 }
             },
             _ = connects.next() => { },
+            _ = listens.next() => { },
             _ = &mut dgp_local_lsa_updater => { },
             _ = &mut dgp_monitor => { },
             _ = &mut route_builder => { },
@@ -355,6 +388,19 @@ async fn peer_connect(
 ) {
     tokio::select! {
         _ = dgp::connect_peer(local_id, &peer_id, ifindex, loc_rib_handle) => { },
+        _ = shutdown => { },
+    }
+}
+
+async fn peer_listen(
+    local_id: &NodeId,
+    peer_id: NodeId,
+    ifindex: u32,
+    loc_rib_handle: &LocRibHandle,
+    shutdown: oneshot::Receiver<oneshot::Sender<()>>,
+) {
+    tokio::select! {
+        _ = dgp::listen_peer(local_id, &peer_id, ifindex, loc_rib_handle) => { },
         _ = shutdown => { },
     }
 }

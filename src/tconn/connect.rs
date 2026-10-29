@@ -115,7 +115,7 @@ pub async fn connect(
                         );
 
                         let mut peer_guard = dgp_task
-                            .new_direct_peer(&peer_id, itf.name(), ifindex, false, true)
+                            .new_direct_peer(true, &peer_id, itf.name(), ifindex, false, true)
                             .await;
 
                         tokio::select! {
