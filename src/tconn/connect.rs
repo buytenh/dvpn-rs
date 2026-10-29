@@ -46,12 +46,11 @@ use tracing::{debug, info, warn};
 use crate::{
     NodeId, cert,
     dgp::DgpTask,
-    tconn::{bridge_tun, tcp_rtt},
+    tconn::{HANDSHAKE_TIMEOUT, bridge_tun, tcp_rtt},
     tun,
 };
 
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
-const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(15);
 
 pub async fn connect(
     local_id: NodeId,
