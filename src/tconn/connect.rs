@@ -33,6 +33,7 @@ use openssl::{
         Ssl, SslContext, SslContextBuilder, SslMethod, SslMode, SslOptions, SslVerifyMode,
         SslVersion,
     },
+    x509::X509,
 };
 use rand::Rng;
 use tokio::{
@@ -45,7 +46,7 @@ use tokio_openssl::SslStream;
 use tracing::{debug, info, warn};
 
 use crate::{
-    NodeId, cert,
+    NodeId,
     config::PeerType,
     dgp::DgpTask,
     tconn::{HANDSHAKE_TIMEOUT, bridge_tun, tcp_rtt},
@@ -57,6 +58,7 @@ const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
 pub async fn connect(
     local_id: NodeId,
     pkey: Arc<PKey<Private>>,
+    x509_certificate: Arc<X509>,
     dgp_task: DgpTask,
     server: String,
     peer_id: NodeId,
@@ -77,7 +79,7 @@ pub async fn connect(
 
                 let raw_fd = stream.as_raw_fd();
 
-                let ssl_ctx = client_ssl_context(&pkey, peer_id)?;
+                let ssl_ctx = client_ssl_context(&pkey, &x509_certificate, peer_id)?;
                 let ssl = Ssl::new(&ssl_ctx)?;
 
                 let stream = BufReader::new(stream);
@@ -171,7 +173,11 @@ pub async fn connect(
     }
 }
 
-fn client_ssl_context(key: &PKey<Private>, expected_peer_id: NodeId) -> Result<SslContext, Error> {
+fn client_ssl_context(
+    key: &PKey<Private>,
+    x509_certificate: &X509,
+    expected_peer_id: NodeId,
+) -> Result<SslContext, Error> {
     let mut builder = SslContextBuilder::new(SslMethod::tls_client())?;
 
     builder.set_verify_callback(
@@ -240,8 +246,7 @@ fn client_ssl_context(key: &PKey<Private>, expected_peer_id: NodeId) -> Result<S
 
     builder.set_private_key(key)?;
 
-    let x509_certificate = cert::generate_self_signed(key)?;
-    builder.set_certificate(&x509_certificate)?;
+    builder.set_certificate(x509_certificate)?;
 
     builder.set_ciphersuites("TLS_AES_256_GCM_SHA384")?;
 

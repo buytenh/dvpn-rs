@@ -35,6 +35,7 @@ use openssl::{
         Ssl, SslContext, SslContextBuilder, SslMethod, SslMode, SslOptions, SslVerifyMode,
         SslVersion,
     },
+    x509::X509,
 };
 use tokio::{
     io::BufReader,
@@ -46,7 +47,7 @@ use tokio_openssl::SslStream;
 use tracing::{debug, info, warn};
 
 use crate::{
-    NodeId, cert,
+    NodeId,
     config::PeerType,
     dgp::DgpTask,
     tconn::{HANDSHAKE_TIMEOUT, bridge_tun, tcp_rtt},
@@ -56,6 +57,7 @@ use crate::{
 pub async fn listen(
     local_id: NodeId,
     pkey: Arc<PKey<Private>>,
+    x509_certificate: Arc<X509>,
     dgp_task: DgpTask,
     local_addr: SocketAddr,
     configured_peers: Arc<Mutex<BTreeMap<NodeId, (String, PeerType)>>>,
@@ -71,6 +73,7 @@ pub async fn listen(
                 spawn(listen_connection(
                     local_id,
                     pkey.clone(),
+                    x509_certificate.clone(),
                     dgp_task.clone(),
                     local_addr,
                     stream,
@@ -93,6 +96,7 @@ pub async fn listen(
 async fn listen_connection(
     local_id: NodeId,
     pkey: Arc<PKey<Private>>,
+    x509_certificate: Arc<X509>,
     dgp_task: DgpTask,
     local_addr: SocketAddr,
     stream: TcpStream,
@@ -109,7 +113,7 @@ async fn listen_connection(
 
     let raw_fd = stream.as_raw_fd();
 
-    let ssl_ctx = server_ssl_context(&pkey, configured_peers.clone())?;
+    let ssl_ctx = server_ssl_context(&pkey, &x509_certificate, configured_peers.clone())?;
     let ssl = Ssl::new(&ssl_ctx)?;
 
     let stream = BufReader::new(stream);
@@ -236,6 +240,7 @@ async fn listen_connection(
 
 fn server_ssl_context(
     key: &PKey<Private>,
+    x509_certificate: &X509,
     configured_peers: Arc<Mutex<BTreeMap<NodeId, (String, PeerType)>>>,
 ) -> Result<SslContext, Error> {
     let mut builder = SslContextBuilder::new(SslMethod::tls_server())?;
@@ -308,8 +313,7 @@ fn server_ssl_context(
 
     builder.set_private_key(key)?;
 
-    let x509_certificate = cert::generate_self_signed(key)?;
-    builder.set_certificate(&x509_certificate)?;
+    builder.set_certificate(x509_certificate)?;
 
     builder.set_ciphersuites("TLS_AES_256_GCM_SHA384")?;
 

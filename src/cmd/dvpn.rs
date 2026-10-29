@@ -24,7 +24,7 @@ use std::{
     time::Duration,
 };
 
-use dvpn::{Config, dgp::DgpTask, tconn};
+use dvpn::{Config, cert, dgp::DgpTask, tconn};
 use tokio::{signal, task::spawn, time::sleep};
 use tracing::debug;
 
@@ -39,6 +39,8 @@ pub async fn dvpn(config: Option<&str>) -> Result<(), Error> {
             .clone(),
     );
 
+    let x509_certificate = Arc::new(cert::generate_self_signed(&pkey).unwrap());
+
     let dgp_task = DgpTask::new(&config.local_id, &pkey, config.node_name().as_deref());
 
     let mut connect_tasks = BTreeMap::new();
@@ -49,6 +51,7 @@ pub async fn dvpn(config: Option<&str>) -> Result<(), Error> {
         let join_handle = spawn(tconn::connect(
             config.local_id,
             pkey.clone(),
+            x509_certificate.clone(),
             dgp_task.clone(),
             hostname.to_string(),
             *peer_id,
@@ -66,6 +69,7 @@ pub async fn dvpn(config: Option<&str>) -> Result<(), Error> {
         let join_handle = spawn(tconn::listen(
             config.local_id,
             pkey.clone(),
+            x509_certificate.clone(),
             dgp_task.clone(),
             *local_addr,
             Arc::new(Mutex::new(configured_peers.clone())),
