@@ -33,7 +33,7 @@ use tracing::debug;
 
 use crate::{
     NodeId, dgp,
-    dgp::{CONNECT_TIMEOUT, PORT},
+    dgp::{CONNECT_TIMEOUT, PORT, reader_writer},
     rib::{AdjRibInUpdate, LocRibHandle},
 };
 
@@ -62,21 +62,10 @@ pub async fn connect_peer(
             .await
             .unwrap_or(Err(Error::from(ErrorKind::TimedOut)))
         {
-            Ok(mut stream) => {
+            Ok(stream) => {
                 debug!(?local_id, ?remote_addr, ?peer_id, "connected");
 
-                let (mut read_half, mut write_half) = stream.split();
-
-                let reader = dgp::reader(&mut read_half, Some(local_id), peer_id, |updates| {
-                    loc_rib_handle.update_remote(peer_id, updates);
-                });
-
-                let writer = dgp::writer(&mut write_half, Some(peer_id), loc_rib_handle);
-
-                let err = tokio::select! {
-                    ret = reader => { ret },
-                    ret = writer => { ret },
-                };
+                let err = reader_writer(stream, local_id, peer_id, loc_rib_handle).await;
 
                 debug!(
                     ?local_id,

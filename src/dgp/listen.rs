@@ -28,7 +28,11 @@ use futures::StreamExt;
 use tokio::net::{TcpListener, TcpStream};
 use tracing::{debug, info};
 
-use crate::{NodeId, dgp, dgp::PORT, rib::LocRibHandle};
+use crate::{
+    NodeId,
+    dgp::{PORT, reader_writer},
+    rib::LocRibHandle,
+};
 
 pub async fn listen_peer(
     local_id: &NodeId,
@@ -81,7 +85,7 @@ pub async fn listen_peer(
     let mut new_connection = None;
 
     loop {
-        let (mut stream, remote_addr) = match new_connection.take() {
+        let (stream, remote_addr) = match new_connection.take() {
             None => incoming_connections.next().await.unwrap()?,
             Some(new_connection) => new_connection,
         };
@@ -95,13 +99,7 @@ pub async fn listen_peer(
             "accepted connection from peer"
         );
 
-        let (mut read_half, mut write_half) = stream.split();
-
-        let reader = dgp::reader(&mut read_half, Some(local_id), peer_id, |updates| {
-            loc_rib_handle.update_remote(peer_id, updates);
-        });
-
-        let writer = dgp::writer(&mut write_half, Some(peer_id), loc_rib_handle);
+        let reader_writer = reader_writer(stream, local_id, peer_id, loc_rib_handle);
 
         let err = tokio::select! {
             ret = incoming_connections.next() => {
@@ -109,8 +107,7 @@ pub async fn listen_peer(
 
                 Err(Error::other("replaced by new incoming connection"))
             },
-            ret = reader => { ret },
-            ret = writer => { ret },
+            ret = reader_writer => { ret },
         };
 
         debug!(

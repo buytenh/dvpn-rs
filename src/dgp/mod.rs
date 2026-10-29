@@ -21,6 +21,7 @@ mod connect;
 mod listen;
 mod lsa_reader;
 mod reader;
+mod reader_writer;
 mod task;
 mod writer;
 
@@ -30,6 +31,7 @@ pub use connect::{connect_monitor, connect_peer};
 pub use listen::listen_peer;
 pub use lsa_reader::LsaReader;
 pub use reader::{reader, reader_dummy};
+pub use reader_writer::reader_writer;
 pub use task::DgpTask;
 pub use writer::{writer, writer_dummy};
 
