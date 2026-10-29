@@ -27,9 +27,6 @@ use crate::lsa::{
 #[derive(Debug)]
 pub enum LocRibLsa {
     Valid(Arc<Lsa<Valid<Rib>>>),
-
-    // TODO: Remove the allow() directive once .1 has a user
-    #[allow(unused)]
     Invalid(Arc<Lsa<Valid<Remote>>>, String),
 }
 
