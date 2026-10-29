@@ -131,7 +131,7 @@ impl DgpTask {
                 .send(DgpCommand::Connect {
                     peer_id: *peer_id,
                     ifindex,
-                    shutdown: shutdown_rx,
+                    shutdown_rx,
                 })
                 .await
                 .unwrap();
@@ -140,7 +140,7 @@ impl DgpTask {
                 .send(DgpCommand::Listen {
                     peer_id: *peer_id,
                     ifindex,
-                    shutdown: shutdown_rx,
+                    shutdown_rx,
                 })
                 .await
                 .unwrap();
@@ -195,12 +195,12 @@ enum DgpCommand {
     Connect {
         peer_id: NodeId,
         ifindex: u32,
-        shutdown: oneshot::Receiver<oneshot::Sender<()>>,
+        shutdown_rx: oneshot::Receiver<oneshot::Sender<()>>,
     },
     Listen {
         peer_id: NodeId,
         ifindex: u32,
-        shutdown: oneshot::Receiver<oneshot::Sender<()>>,
+        shutdown_rx: oneshot::Receiver<oneshot::Sender<()>>,
     },
 }
 
@@ -245,27 +245,27 @@ async fn dgp_task(
                     DgpCommand::Connect {
                         peer_id,
                         ifindex,
-                        shutdown,
+                        shutdown_rx,
                     } => {
                         connects.push(peer_connect(
                             &local_id,
                             peer_id,
                             ifindex,
                             &loc_rib_handle,
-                            shutdown,
+                            shutdown_rx,
                         ));
                     }
                     DgpCommand::Listen {
                         peer_id,
                         ifindex,
-                        shutdown,
+                        shutdown_rx,
                     } => {
                         listens.push(peer_listen(
                             &local_id,
                             peer_id,
                             ifindex,
                             &loc_rib_handle,
-                            shutdown,
+                            shutdown_rx,
                         ));
                     }
                 }
@@ -392,11 +392,11 @@ async fn peer_connect(
     peer_id: NodeId,
     ifindex: u32,
     loc_rib_handle: &LocRibHandle,
-    shutdown: oneshot::Receiver<oneshot::Sender<()>>,
+    shutdown_rx: oneshot::Receiver<oneshot::Sender<()>>,
 ) {
     tokio::select! {
         _ = dgp::connect_peer(local_id, &peer_id, ifindex, loc_rib_handle) => { },
-        _ = shutdown => { },
+        _ = shutdown_rx => { },
     }
 }
 
@@ -405,11 +405,11 @@ async fn peer_listen(
     peer_id: NodeId,
     ifindex: u32,
     loc_rib_handle: &LocRibHandle,
-    shutdown: oneshot::Receiver<oneshot::Sender<()>>,
+    shutdown_rx: oneshot::Receiver<oneshot::Sender<()>>,
 ) {
     tokio::select! {
         _ = dgp::listen_peer(local_id, &peer_id, ifindex, loc_rib_handle) => { },
-        _ = shutdown => { },
+        _ = shutdown_rx => { },
     }
 }
 
@@ -458,7 +458,7 @@ impl<'a> DirectPeerGuard<'a> {
 
         let _ = self.shutdown_tx.take().unwrap().send(shutdown_feedback_tx);
 
-        // This channel is always dropped without .send() on the other end.
+        // This channel is always dropped without .send() being called on the other end.
         shutdown_feedback_rx.await.unwrap_err();
     }
 }
