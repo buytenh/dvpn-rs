@@ -58,18 +58,18 @@ pub struct AttrSet {
 
 #[derive(Clone, Debug, Eq)]
 pub struct AttrKey {
-    pub attr_type: u64,
-    pub key: Option<Box<[u8]>>,
+    attr_type: u64,
+    key: Option<Box<[u8]>>,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct AttrValue {
-    pub is_signed: bool,
-    pub data: AttrData,
+    is_signed: bool,
+    data: AttrData,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
-pub enum AttrData {
+enum AttrData {
     Value(Box<[u8]>),
     Set(AttrSet),
 }
