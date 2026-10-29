@@ -95,7 +95,7 @@ fn lsa_add<T>(lsa_collection: &impl LsaCollection, lsa: &Arc<Lsa<Valid<T>>>) {
         lsa_name_with_fingerprint(lsa_collection, lsa.id()),
     );
 
-    for (key, value) in &lsa.root.attr_set {
+    for (key, value) in &**lsa {
         attr_add(lsa_collection, key, value);
     }
 
@@ -112,8 +112,8 @@ fn lsa_mod<T>(
         lsa_name_with_fingerprint(lsa_collection, old_lsa.id()),
     );
 
-    let mut old_attrs = old_lsa.root.attr_set.iter();
-    let mut new_attrs = new_lsa.root.attr_set.iter();
+    let mut old_attrs = old_lsa.iter();
+    let mut new_attrs = new_lsa.iter();
 
     let mut old_attr = old_attrs.next();
     let mut new_attr = new_attrs.next();
@@ -159,7 +159,7 @@ fn lsa_del<T>(lsa_collection: &impl LsaCollection, lsa: &Arc<Lsa<Valid<T>>>) {
         lsa_name_with_fingerprint(lsa_collection, lsa.id()),
     );
 
-    for (key, value) in &lsa.root.attr_set {
+    for (key, value) in &**lsa {
         attr_del(lsa_collection, key, value);
     }
 

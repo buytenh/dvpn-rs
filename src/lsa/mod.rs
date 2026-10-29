@@ -27,7 +27,10 @@ mod unverified;
 pub mod valid;
 mod wire;
 
-use std::{collections::BTreeMap, fmt::Debug};
+use std::{
+    collections::{BTreeMap, btree_map},
+    fmt::Debug,
+};
 
 pub use collection::LsaCollection;
 pub use deserialise::{deserialise, serialised_lsa_length};
@@ -41,8 +44,23 @@ use crate::NodeId;
 #[derive(Clone, Debug)]
 pub struct Lsa<STATE> {
     id: NodeId,
-    pub root: AttrSet,
+    root: AttrSet,
     state: STATE,
+}
+
+impl<'a, STATE> Lsa<STATE> {
+    pub fn iter(&'a self) -> btree_map::Iter<'a, AttrKey, AttrValue> {
+        self.root.attr_set.iter()
+    }
+}
+
+impl<'a, STATE> IntoIterator for &'a Lsa<STATE> {
+    type Item = (&'a AttrKey, &'a AttrValue);
+    type IntoIter = btree_map::Iter<'a, AttrKey, AttrValue>;
+
+    fn into_iter(self) -> Self::IntoIter {
+        self.iter()
+    }
 }
 
 impl<STATE> Lsa<STATE> {
@@ -53,7 +71,7 @@ impl<STATE> Lsa<STATE> {
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct AttrSet {
-    pub attr_set: BTreeMap<AttrKey, AttrValue>,
+    attr_set: BTreeMap<AttrKey, AttrValue>,
 }
 
 #[derive(Clone, Debug, Eq)]
