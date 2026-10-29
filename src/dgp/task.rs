@@ -19,17 +19,14 @@
 
 use std::{
     collections::BTreeMap,
-    net::{Ipv6Addr, SocketAddr, SocketAddrV6},
-    panic,
+    net::Ipv6Addr,
     pin::pin,
     sync::{Arc, Mutex},
 };
 
 use futures::StreamExt;
 use openssl::pkey::{PKey, Private};
-use socket2::{Domain, Socket, Type};
 use tokio::{
-    net::{TcpListener, TcpStream},
     sync::{mpsc, oneshot, watch},
     task::spawn,
     time::{Instant, timeout_at},
@@ -198,7 +195,7 @@ async fn dgp_task(
         &loc_rib_handle,
     ));
 
-    let mut dgp_monitor = pin!(dgp_monitor(&local_id, &loc_rib_handle));
+    let mut dgp_monitor = pin!(dgp::monitor(&local_id, &loc_rib_handle));
 
     let mut route_builder = pin!(route_builder(
         &local_id,
@@ -261,56 +258,6 @@ async fn dgp_local_lsa_updater(
 
         loc_rib_handle
             .update_local_lsa({ dgp_task_state_handle.inner.lock().unwrap().local_lsa.sign() });
-    }
-}
-
-async fn dgp_monitor(local_id: &NodeId, loc_rib_handle: &LocRibHandle) {
-    let socket = Socket::new(Domain::IPV6, Type::STREAM.cloexec().nonblocking(), None).unwrap();
-
-    let listening_addr = SocketAddr::V6(SocketAddrV6::new(local_id.to_orchid(), dgp::PORT, 0, 0));
-
-    socket.set_freebind_v4(true).unwrap();
-    socket.set_freebind_v6(true).unwrap();
-    socket.set_nonblocking(true).unwrap();
-    socket.set_reuse_address(true).unwrap();
-    socket.bind(&listening_addr.into()).unwrap();
-    socket.listen(1024).unwrap();
-
-    let listener = TcpListener::from_std(socket.into()).unwrap();
-
-    debug!(
-        ?local_id,
-        ?listening_addr,
-        "listening for DGP monitor connections"
-    );
-
-    let mut monitor_connections = FuturePool::new();
-
-    loop {
-        tokio::select! {
-            ret = listener.accept() => {
-                let (stream, addr) = ret.unwrap();
-
-                debug!(
-                    ?local_id,
-                    ?listening_addr,
-                    ?addr,
-                    "new DGP monitor connection"
-                );
-
-                monitor_connections.push(dgp_monitor_connection(stream, loc_rib_handle));
-            },
-            _ = monitor_connections.next() => { },
-        }
-    }
-}
-
-async fn dgp_monitor_connection(mut stream: TcpStream, loc_rib_handle: &LocRibHandle) {
-    let (mut read_half, mut write_half) = stream.split();
-
-    tokio::select! {
-        _ = dgp::reader_dummy(&mut read_half) => { },
-        _ = dgp::writer(&mut write_half, None, loc_rib_handle) => { },
     }
 }
 

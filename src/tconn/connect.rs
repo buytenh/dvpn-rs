@@ -21,7 +21,6 @@ use std::{
     ffi::CString,
     io::{Error, ErrorKind},
     os::fd::AsRawFd,
-    panic,
     pin::Pin,
     time::Duration,
 };
