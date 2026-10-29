@@ -19,6 +19,7 @@
 
 pub mod attr;
 mod cmp;
+mod collection;
 mod deserialise;
 mod invalid;
 mod serialise;
@@ -28,6 +29,7 @@ mod wire;
 
 use std::{collections::BTreeMap, fmt::Debug};
 
+pub use collection::LsaCollection;
 pub use deserialise::{deserialise, serialised_lsa_length};
 pub use invalid::Invalid;
 pub use serialise::serialise_withdrawal_into;

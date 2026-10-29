@@ -21,8 +21,8 @@ use std::{cell::Cell, collections::BTreeMap, io::Error};
 
 use dvpn::{
     Config, NodeId, dgp,
-    lsa::valid::Remote,
-    rib::{CspfCollection, LsaCollection, LsaSet},
+    lsa::{LsaCollection, valid::Remote},
+    rib::{CspfCollection, LsaSet},
 };
 use tokio::signal;
 

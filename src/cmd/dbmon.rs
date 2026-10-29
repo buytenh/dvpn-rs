@@ -22,14 +22,14 @@ use std::{cell::Cell, cmp::Ordering, io::Error, sync::Arc};
 use dvpn::{
     Config, NODE_ID_LEN, NodeId, dgp,
     lsa::{
-        AttrData, AttrKey, AttrValue, Lsa, Valid,
+        AttrData, AttrKey, AttrValue, Lsa, LsaCollection, Valid,
         attr::{
             ATTR_TYPE_ADV_PATH, ATTR_TYPE_NODE_NAME, ATTR_TYPE_PEER, ATTR_TYPE_PUBKEY,
             ATTR_TYPE_SIGNATURE, ATTR_TYPE_VERSION, PEER_ATTR_TYPE_FLAGS, PEER_ATTR_TYPE_METRIC,
         },
         valid::Remote,
     },
-    rib::{LsaCollection, LsaSet},
+    rib::LsaSet,
 };
 use time::{OffsetDateTime, format_description};
 use tokio::signal;

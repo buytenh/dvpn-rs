@@ -37,10 +37,10 @@ pub use version_filter::LsaVersionFilter;
 use crate::{
     MinHeap, NodeId,
     lsa::{
-        Lsa, Valid,
+        Lsa, LsaCollection, Valid,
         valid::{Remote, Rib},
     },
-    rib::{AdjRibInUpdate, LsaCollection},
+    rib::AdjRibInUpdate,
 };
 
 #[derive(Debug)]

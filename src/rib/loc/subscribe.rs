@@ -23,9 +23,9 @@ use tokio::sync::watch;
 
 use crate::{
     NodeId,
-    lsa::{Lsa, Valid, valid::Rib},
+    lsa::{Lsa, LsaCollection, Valid, valid::Rib},
     rib::{
-        LocRib, LsaCollection,
+        LocRib,
         loc::{IsLsaUpdate, LsaUpdateSet},
     },
 };

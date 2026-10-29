@@ -21,8 +21,8 @@ use std::{collections::BTreeMap, sync::Arc};
 
 use crate::{
     NodeId,
-    lsa::{Lsa, Valid, valid::Remote},
-    rib::{AdjRibInUpdate, LsaCollection},
+    lsa::{Lsa, LsaCollection, Valid, valid::Remote},
+    rib::AdjRibInUpdate,
 };
 
 #[derive(Clone, Debug)]
