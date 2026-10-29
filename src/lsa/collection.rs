@@ -17,7 +17,11 @@
  * Boston, MA 02110-1301, USA.
  */
 
-use std::sync::Arc;
+use std::{
+    fmt::{Display, Error, Formatter},
+    mem::replace,
+    sync::Arc,
+};
 
 use crate::{
     NODE_ID_LEN, NodeId,
@@ -55,111 +59,155 @@ pub trait LsaCollection {
         }
     }
 
-    fn format_key(&self, key: &AttrKey, value: &AttrValue) -> String {
-        if key.attr_type == ATTR_TYPE_ADV_PATH && key.key.is_none() {
-            format!("ADV_PATH")
-        } else if key.attr_type == ATTR_TYPE_PEER
-            && let Some(key) = key.key.as_deref()
-            && key.len() == NODE_ID_LEN
-        {
-            format!(
-                "PEER{}({})",
-                value_signed(value),
-                self.lsa_name_base32(<&NodeId>::from(
-                    TryInto::<&[u8; NODE_ID_LEN]>::try_into(&key[..]).unwrap()
-                ))
-            )
-        } else if key.attr_type == ATTR_TYPE_NODE_NAME && key.key.is_none() {
-            format!("NODE_NAME{}", value_signed(value))
-        } else if key.attr_type == ATTR_TYPE_VERSION && key.key.is_none() {
-            format!("VERSION{}", value_signed(value))
-        } else if key.attr_type == ATTR_TYPE_PUBKEY && key.key.is_none() {
-            format!("PUBKEY{}", value_signed(value))
-        } else if key.attr_type == ATTR_TYPE_SIGNATURE && key.key.is_none() {
-            format!("SIGNATURE{}", value_signed(value))
-        } else {
-            format!("{:?}", key)
+    fn key<'a>(&'a self, key: &'a AttrKey, value: &'a AttrValue) -> LsaCollectionKey<'a, Self> {
+        LsaCollectionKey {
+            lsa_collection: self,
+            key,
+            value,
         }
     }
 
-    fn format_value(&self, key: &AttrKey, value: &AttrValue) -> String {
-        if key.attr_type == ATTR_TYPE_ADV_PATH
-            && key.key.is_none()
-            && let AttrData::Value(val) = &value.data
+    fn value<'a>(&'a self, key: &'a AttrKey, value: &'a AttrValue) -> LsaCollectionValue<'a, Self> {
+        LsaCollectionValue {
+            lsa_collection: self,
+            key,
+            value,
+        }
+    }
+}
+
+pub struct LsaCollectionKey<'a, T: ?Sized> {
+    lsa_collection: &'a T,
+    key: &'a AttrKey,
+    value: &'a AttrValue,
+}
+
+impl<'a, T: LsaCollection> Display for LsaCollectionKey<'a, T> {
+    fn fmt(&self, f: &mut Formatter<'_>) -> Result<(), Error> {
+        if self.key.attr_type == ATTR_TYPE_ADV_PATH && self.key.key.is_none() {
+            write!(f, "ADV_PATH")
+        } else if self.key.attr_type == ATTR_TYPE_PEER
+            && let Some(key) = self.key.key.as_deref()
+            && key.len() == NODE_ID_LEN
+        {
+            write!(
+                f,
+                "PEER{}({})",
+                value_signed(self.value),
+                self.lsa_collection.lsa_name_base32(<&NodeId>::from(
+                    TryInto::<&[u8; NODE_ID_LEN]>::try_into(&key[..]).unwrap()
+                ))
+            )
+        } else if self.key.attr_type == ATTR_TYPE_NODE_NAME && self.key.key.is_none() {
+            write!(f, "NODE_NAME{}", value_signed(self.value))
+        } else if self.key.attr_type == ATTR_TYPE_VERSION && self.key.key.is_none() {
+            write!(f, "VERSION{}", value_signed(self.value))
+        } else if self.key.attr_type == ATTR_TYPE_PUBKEY && self.key.key.is_none() {
+            write!(f, "PUBKEY{}", value_signed(self.value))
+        } else if self.key.attr_type == ATTR_TYPE_SIGNATURE && self.key.key.is_none() {
+            write!(f, "SIGNATURE{}", value_signed(self.value))
+        } else {
+            write!(f, "{:?}", self.key)
+        }
+    }
+}
+
+pub struct LsaCollectionValue<'a, T: ?Sized> {
+    lsa_collection: &'a T,
+    key: &'a AttrKey,
+    value: &'a AttrValue,
+}
+
+impl<'a, T: LsaCollection> Display for LsaCollectionValue<'a, T> {
+    fn fmt(&self, f: &mut Formatter<'_>) -> Result<(), Error> {
+        if self.key.attr_type == ATTR_TYPE_ADV_PATH
+            && self.key.key.is_none()
+            && let AttrData::Value(val) = &self.value.data
             && let Some(val) = NodeId::slice_from_bytes(val)
         {
-            val.into_iter()
-                .map(|node_id| self.lsa_name_base32(node_id))
-                .collect::<Vec<String>>()
-                .join(" ")
-        } else if key.attr_type == ATTR_TYPE_PEER
-            && let Some(key) = key.key.as_deref()
-            && key.len() == NODE_ID_LEN
-            && let AttrData::Set(set) = &value.data
-        {
-            set.attr_set
-                .iter()
-                .map(|(key, value)| {
-                    if key.attr_type == PEER_ATTR_TYPE_METRIC
-                        && key.key.is_none()
-                        && let AttrData::Value(val) = &value.data
-                        && val.len() == size_of::<u16>()
-                    {
-                        format!(
-                            "metric{}={}",
-                            value_signed(value),
-                            u16::from_be_bytes(val[..].try_into().unwrap())
-                        )
-                    } else if key.attr_type == PEER_ATTR_TYPE_FLAGS
-                        && key.key.is_none()
-                        && let AttrData::Value(val) = &value.data
-                        && val.len() == size_of::<u8>()
-                    {
-                        let flags = val[0];
+            let mut need_space = false;
 
-                        format!(
-                            "metric{}={}",
-                            value_signed(value),
-                            match flags {
-                                0 => format!("epeer"),
-                                1 => format!("customer"),
-                                2 => format!("transit"),
-                                3 => format!("ipeer"),
-                                _ => format!("{:#04x}", flags),
-                            },
-                        )
-                    } else {
-                        format!("{:?}", value)
-                    }
-                })
-                .collect::<Vec<String>>()
-                .join(" ")
-        } else if key.attr_type == ATTR_TYPE_NODE_NAME
-            && key.key.is_none()
-            && let AttrData::Value(val) = &value.data
+            for node_id in val.into_iter() {
+                if replace(&mut need_space, true) {
+                    write!(f, " ")?;
+                }
+
+                write!(f, "{}", self.lsa_collection.lsa_name_base32(node_id))?;
+            }
+
+            Ok(())
+        } else if self.key.attr_type == ATTR_TYPE_PEER
+            && let Some(key) = self.key.key.as_deref()
+            && key.len() == NODE_ID_LEN
+            && let AttrData::Set(set) = &self.value.data
         {
-            String::from_utf8_lossy(val).into_owned()
-        } else if key.attr_type == ATTR_TYPE_VERSION
-            && key.key.is_none()
-            && let AttrData::Value(val) = &value.data
+            let mut need_space = false;
+
+            for (key, value) in &set.attr_set {
+                if replace(&mut need_space, true) {
+                    write!(f, " ")?;
+                }
+
+                if key.attr_type == PEER_ATTR_TYPE_METRIC
+                    && key.key.is_none()
+                    && let AttrData::Value(val) = &value.data
+                    && val.len() == size_of::<u16>()
+                {
+                    write!(
+                        f,
+                        "metric{}={}",
+                        value_signed(value),
+                        u16::from_be_bytes(val[..].try_into().unwrap())
+                    )?;
+                } else if key.attr_type == PEER_ATTR_TYPE_FLAGS
+                    && key.key.is_none()
+                    && let AttrData::Value(val) = &value.data
+                    && val.len() == size_of::<u8>()
+                {
+                    let flags = val[0];
+
+                    write!(f, "flags{}=", value_signed(value))?;
+
+                    match flags {
+                        0 => write!(f, "epeer")?,
+                        1 => write!(f, "customer")?,
+                        2 => write!(f, "transit")?,
+                        3 => write!(f, "ipeer")?,
+                        _ => write!(f, "{:#04x}", flags)?,
+                    }
+                } else {
+                    write!(f, "{:?}", value)?;
+                }
+            }
+
+            Ok(())
+        } else if self.key.attr_type == ATTR_TYPE_NODE_NAME
+            && self.key.key.is_none()
+            && let AttrData::Value(val) = &self.value.data
+        {
+            write!(f, "{}", String::from_utf8_lossy(val))
+        } else if self.key.attr_type == ATTR_TYPE_VERSION
+            && self.key.key.is_none()
+            && let AttrData::Value(val) = &self.value.data
             && val.len() == size_of::<u64>()
         {
-            format!(
+            write!(
+                f,
                 "{:02x}:{:02x}:{:02x}:{:02x}:{:02x}:{:02x}:{:02x}:{:02x}",
                 val[0], val[1], val[2], val[3], val[4], val[5], val[6], val[7]
             )
-        } else if key.attr_type == ATTR_TYPE_PUBKEY
-            && key.key.is_none()
-            && let AttrData::Value(_) = &value.data
+        } else if self.key.attr_type == ATTR_TYPE_PUBKEY
+            && self.key.key.is_none()
+            && let AttrData::Value(_) = &self.value.data
         {
-            format!("<pubkey>")
-        } else if key.attr_type == ATTR_TYPE_SIGNATURE
-            && key.key.is_none()
-            && let AttrData::Value(_) = &value.data
+            write!(f, "<pubkey>")
+        } else if self.key.attr_type == ATTR_TYPE_SIGNATURE
+            && self.key.key.is_none()
+            && let AttrData::Value(_) = &self.value.data
         {
-            format!("<signature>")
+            write!(f, "<signature>")
         } else {
-            format!("{:?}", value)
+            write!(f, "{:?}", self.value)
         }
     }
 }

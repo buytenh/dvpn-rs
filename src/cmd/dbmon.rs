@@ -179,8 +179,8 @@ fn lsa_name_with_fingerprint(lsa_collection: &impl LsaCollection, node_id: &Node
 fn attr_add(lsa_collection: &impl LsaCollection, key: &AttrKey, value: &AttrValue) {
     println!(
         "attr add: {} = [{}]",
-        lsa_collection.format_key(key, value),
-        lsa_collection.format_value(key, value)
+        lsa_collection.key(key, value),
+        lsa_collection.value(key, value)
     );
 }
 
@@ -190,11 +190,11 @@ fn attr_mod(
     old_value: &AttrValue,
     new_value: &AttrValue,
 ) {
-    let old_key = lsa_collection.format_key(key, old_value);
-    let old_value = lsa_collection.format_value(key, old_value);
+    let old_key = lsa_collection.key(key, old_value).to_string();
+    let old_value = lsa_collection.value(key, old_value);
 
-    let new_key = lsa_collection.format_key(key, new_value);
-    let new_value = lsa_collection.format_value(key, new_value);
+    let new_key = lsa_collection.key(key, new_value).to_string();
+    let new_value = lsa_collection.value(key, new_value);
 
     if old_key == new_key {
         println!("attr mod: {} = [{}] -> [{}]", old_key, old_value, new_value);
@@ -209,7 +209,7 @@ fn attr_mod(
 fn attr_del(lsa_collection: &impl LsaCollection, key: &AttrKey, value: &AttrValue) {
     println!(
         "attr del: {} = [{}]",
-        lsa_collection.format_key(key, value),
-        lsa_collection.format_value(key, value)
+        lsa_collection.key(key, value),
+        lsa_collection.value(key, value)
     );
 }
