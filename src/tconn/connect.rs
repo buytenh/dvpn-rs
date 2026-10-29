@@ -104,7 +104,9 @@ pub async fn connect(
                         let itf = tun::new("dvpn%d", 1448, &local_id)?;
 
                         let ifindex = unsafe { if_nametoindex(CString::new(itf.name())?.as_ptr()) };
-                        // TODO: check for zero ifindex
+
+                        // TODO: make this non-lethal
+                        assert_ne!(ifindex, 0);
 
                         debug!(
                             ?local_id,
