@@ -17,7 +17,12 @@
  * Boston, MA 02110-1301, USA.
  */
 
-use std::{collections::BTreeMap, io::Error, time::Duration};
+use std::{
+    collections::BTreeMap,
+    io::Error,
+    sync::{Arc, Mutex},
+    time::Duration,
+};
 
 use dvpn::{Config, dgp::DgpTask, tconn};
 use tokio::{signal, task::spawn, time::sleep};
@@ -33,7 +38,7 @@ pub async fn dvpn(config: Option<&str>) -> Result<(), Error> {
 
     let dgp_task = DgpTask::new(&config.local_id, pkey, config.node_name().as_deref());
 
-    let mut peer_tasks = BTreeMap::new();
+    let mut connect_tasks = BTreeMap::new();
 
     for (name, (hostname, peer_id)) in &config.connect_entries {
         debug!(name, hostname, ?peer_id, "starting peer connect task");
@@ -46,15 +51,42 @@ pub async fn dvpn(config: Option<&str>) -> Result<(), Error> {
             *peer_id,
         ));
 
-        peer_tasks.insert(name, join_handle);
+        connect_tasks.insert(name, join_handle);
+    }
+
+    let mut listen_tasks = BTreeMap::new();
+
+    for (local_addr, permitted_peer_ids) in &config.listen_entries {
+        debug!(?local_addr, "starting listen task");
+
+        let join_handle = spawn(tconn::listen(
+            config.local_id,
+            pkey.clone(),
+            dgp_task.clone(),
+            *local_addr,
+            Arc::new(Mutex::new(permitted_peer_ids.clone())),
+        ));
+
+        listen_tasks.insert(local_addr, join_handle);
     }
 
     signal::ctrl_c().await.unwrap();
 
     eprintln!("SIGINT received, shutting down");
 
-    for (name, join_handle) in peer_tasks {
+    for (name, join_handle) in connect_tasks {
         debug!(name, "shutting down peer connect task");
+
+        join_handle.abort();
+
+        match join_handle.await {
+            Ok(res) => res.unwrap(),
+            Err(err) => assert!(err.is_cancelled()),
+        }
+    }
+
+    for (local_addr, join_handle) in listen_tasks {
+        debug!(?local_addr, "shutting down listen task");
 
         join_handle.abort();
 
