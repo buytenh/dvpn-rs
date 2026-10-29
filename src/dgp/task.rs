@@ -417,16 +417,16 @@ pub struct DirectPeerGuard<'a> {
 }
 
 impl<'a> DirectPeerGuard<'a> {
-    pub fn update_rtt(&mut self, rtt: u16) -> u16 {
-        let metric = self.metric;
+    pub fn update_metric(&mut self, metric: u16) -> u16 {
+        let prev_metric = self.metric;
 
-        if metric != rtt {
+        if prev_metric != metric {
             let mut inner = self.dgp_task.dgp_task_state_handle.inner.lock().unwrap();
 
             inner.local_lsa.add_peer(
                 self.peer_id,
                 &PeerInfo {
-                    metric: rtt,
+                    metric,
                     is_customer: false,
                     is_transit: true,
                 },
@@ -434,10 +434,10 @@ impl<'a> DirectPeerGuard<'a> {
 
             self.dgp_task.schedule_local_lsa_update();
 
-            self.metric = rtt;
+            self.metric = metric;
         }
 
-        metric
+        prev_metric
     }
 
     pub async fn sync_stop_dgp(&mut self) {

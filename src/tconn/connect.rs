@@ -139,7 +139,7 @@ pub async fn connect(
                                 loop {
                                     let rtt = tcp_rtt(raw_fd).unwrap();
 
-                                    let previous_metric = peer_guard.update_rtt(rtt);
+                                    let previous_metric = peer_guard.update_metric(rtt);
 
                                     if previous_metric != rtt {
                                         debug!(
