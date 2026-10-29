@@ -1,6 +1,6 @@
 /*
  * dvpn, a multipoint vpn implementation
- * Copyright (C) 2024 Lennert Buytenhek
+ * Copyright (C) 2024, 2026 Lennert Buytenhek
  *
  * This library is free software; you can redistribute it and/or modify
  * it under the terms of the GNU Lesser General Public License version
@@ -43,28 +43,27 @@ pub async fn connect_peer(
     ifindex: u32,
     loc_rib_handle: &LocRibHandle,
 ) -> Result<(), Error> {
-    let local_dgp_addr = SocketAddr::V6(SocketAddrV6::new(
+    let local_addr = SocketAddr::V6(SocketAddrV6::new(
         local_id.to_link_local(),
         PORT,
         0,
         ifindex,
     ));
 
-    let remote_dgp_addr =
-        SocketAddr::V6(SocketAddrV6::new(peer_id.to_link_local(), PORT, 0, ifindex));
+    let remote_addr = SocketAddr::V6(SocketAddrV6::new(peer_id.to_link_local(), PORT, 0, ifindex));
 
     loop {
-        debug!(?local_id, ?remote_dgp_addr, ?peer_id, "connecting");
+        debug!(?local_id, ?remote_addr, ?peer_id, "connecting");
 
         let socket = TcpSocket::new_v6()?;
-        socket.bind(local_dgp_addr)?;
+        socket.bind(local_addr)?;
 
-        match timeout(CONNECT_TIMEOUT, socket.connect(remote_dgp_addr))
+        match timeout(CONNECT_TIMEOUT, socket.connect(remote_addr))
             .await
             .unwrap_or(Err(Error::from(ErrorKind::TimedOut)))
         {
             Ok(mut stream) => {
-                debug!(?local_id, ?remote_dgp_addr, ?peer_id, "connected");
+                debug!(?local_id, ?remote_addr, ?peer_id, "connected");
 
                 let (mut read_half, mut write_half) = stream.split();
 
@@ -81,20 +80,14 @@ pub async fn connect_peer(
 
                 debug!(
                     ?local_id,
-                    ?remote_dgp_addr,
+                    ?remote_addr,
                     ?peer_id,
                     ?err,
                     "connection terminating"
                 );
             }
             Err(err) => {
-                debug!(
-                    ?local_id,
-                    ?remote_dgp_addr,
-                    ?peer_id,
-                    ?err,
-                    "connection error"
-                );
+                debug!(?local_id, ?remote_addr, ?peer_id, ?err, "connection error");
             }
         }
 
@@ -106,17 +99,17 @@ pub async fn connect_monitor<F>(peer_id: &NodeId, mut update: F)
 where
     F: FnMut(Vec<AdjRibInUpdate>),
 {
-    let remote_dgp_addr = SocketAddr::new(IpAddr::V6(peer_id.to_orchid()), PORT);
+    let remote_addr = SocketAddr::new(IpAddr::V6(peer_id.to_orchid()), PORT);
 
     loop {
-        debug!(?remote_dgp_addr, ?peer_id, "connecting");
+        debug!(?remote_addr, ?peer_id, "connecting");
 
-        match timeout(CONNECT_TIMEOUT, TcpStream::connect(remote_dgp_addr))
+        match timeout(CONNECT_TIMEOUT, TcpStream::connect(remote_addr))
             .await
             .unwrap_or(Err(Error::from(ErrorKind::TimedOut)))
         {
             Ok(mut stream) => {
-                debug!(?remote_dgp_addr, ?peer_id, "connected");
+                debug!(?remote_addr, ?peer_id, "connected");
 
                 let (mut read_half, mut write_half) = stream.split();
 
@@ -129,10 +122,10 @@ where
                     ret = writer => { ret },
                 };
 
-                debug!(?remote_dgp_addr, ?peer_id, ?err, "connection terminating");
+                debug!(?remote_addr, ?peer_id, ?err, "connection terminating");
             }
             Err(err) => {
-                debug!(?remote_dgp_addr, ?peer_id, ?err, "connection error");
+                debug!(?remote_addr, ?peer_id, ?err, "connection error");
             }
         }
 
