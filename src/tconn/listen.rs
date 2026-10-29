@@ -47,6 +47,7 @@ use tracing::{debug, info, warn};
 
 use crate::{
     NodeId, cert,
+    config::PeerType,
     dgp::DgpTask,
     tconn::{HANDSHAKE_TIMEOUT, bridge_tun, tcp_rtt},
     tun,
@@ -57,7 +58,7 @@ pub async fn listen(
     pkey: PKey<Private>,
     dgp_task: DgpTask,
     local_addr: SocketAddr,
-    permitted_peer_ids: Arc<Mutex<BTreeMap<NodeId, String>>>,
+    configured_peers: Arc<Mutex<BTreeMap<NodeId, (String, PeerType)>>>,
 ) -> Result<(), Error> {
     let listener = TcpListener::bind(&local_addr).await?;
 
@@ -74,7 +75,7 @@ pub async fn listen(
                     local_addr,
                     stream,
                     remote_addr,
-                    permitted_peer_ids.clone(),
+                    configured_peers.clone(),
                 ));
             }
             Err(err) => {
@@ -96,19 +97,19 @@ async fn listen_connection(
     local_addr: SocketAddr,
     stream: TcpStream,
     remote_addr: SocketAddr,
-    permitted_peer_ids: Arc<Mutex<BTreeMap<NodeId, String>>>,
+    configured_peers: Arc<Mutex<BTreeMap<NodeId, (String, PeerType)>>>,
 ) -> Result<(), Error> {
     debug!(
         ?local_id,
         ?local_addr,
         ?remote_addr,
-        permitted_peer_ids = ?permitted_peer_ids.lock().unwrap(),
+        configured_peers = ?configured_peers.lock().unwrap(),
         "starting connection task"
     );
 
     let raw_fd = stream.as_raw_fd();
 
-    let ssl_ctx = server_ssl_context(&pkey, permitted_peer_ids)?;
+    let ssl_ctx = server_ssl_context(&pkey, configured_peers.clone())?;
     let ssl = Ssl::new(&ssl_ctx)?;
 
     let stream = BufReader::new(stream);
@@ -143,6 +144,29 @@ async fn listen_connection(
             )
             .unwrap();
 
+            let Some((section, peer_type)) =
+                configured_peers.lock().unwrap().get(&peer_id).cloned()
+            else {
+                info!(
+                    ?local_id,
+                    ?local_addr,
+                    ?remote_addr,
+                    ?peer_id,
+                    "can't find peer entry after TLS handshake complete"
+                );
+                return Ok(());
+            };
+
+            debug!(
+                ?local_id,
+                ?local_addr,
+                ?remote_addr,
+                ?peer_id,
+                section,
+                ?peer_type,
+                "TLS handshake complete",
+            );
+
             let itf = tun::new("dvpn%d", 1448, &local_id)?;
 
             let ifindex = unsafe { if_nametoindex(CString::new(itf.name())?.as_ptr()) };
@@ -160,7 +184,7 @@ async fn listen_connection(
             );
 
             let mut peer_guard = dgp_task
-                .new_direct_peer(false, &peer_id, itf.name(), ifindex, true, false)
+                .new_direct_peer(false, &peer_id, itf.name(), ifindex, peer_type)
                 .await;
 
             tokio::select! {
@@ -212,18 +236,18 @@ async fn listen_connection(
 
 fn server_ssl_context(
     key: &PKey<Private>,
-    permitted_peer_ids: Arc<Mutex<BTreeMap<NodeId, String>>>,
+    configured_peers: Arc<Mutex<BTreeMap<NodeId, (String, PeerType)>>>,
 ) -> Result<SslContext, Error> {
     let mut builder = SslContextBuilder::new(SslMethod::tls_server())?;
 
     builder.set_verify_callback(
         SslVerifyMode::PEER,
         move |_verify_ok, x509_store_context| {
-            let permitted_peer_ids = permitted_peer_ids.lock().unwrap();
+            let configured_peers = configured_peers.lock().unwrap();
 
             let Some(chain) = x509_store_context.chain() else {
                 info!(
-                    ?permitted_peer_ids,
+                    ?configured_peers,
                     "verification callback called with no certificate chain"
                 );
                 return false;
@@ -231,7 +255,7 @@ fn server_ssl_context(
 
             if chain.len() != 1 {
                 info!(
-                    ?permitted_peer_ids,
+                    ?configured_peers,
                     len = chain.len(),
                     "verification callback called with unexpected certificate count",
                 );
@@ -240,7 +264,7 @@ fn server_ssl_context(
 
             let Ok(public_key) = chain[0].public_key() else {
                 info!(
-                    ?permitted_peer_ids,
+                    ?configured_peers,
                     "peer presented certificate with no public key"
                 );
                 return false;
@@ -248,16 +272,16 @@ fn server_ssl_context(
 
             let Ok(peer_id) = NodeId::from_pkey(&public_key) else {
                 info!(
-                    ?permitted_peer_ids,
+                    ?configured_peers,
                     "peer presented public key that does not map to a NodeId"
                 );
                 return false;
             };
 
-            if !permitted_peer_ids.contains_key(&peer_id) {
+            if !configured_peers.contains_key(&peer_id) {
                 warn!(
                     ?peer_id,
-                    ?permitted_peer_ids,
+                    ?configured_peers,
                     "peer presented unexpected public key"
                 );
                 return false;

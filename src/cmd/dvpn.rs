@@ -40,7 +40,7 @@ pub async fn dvpn(config: Option<&str>) -> Result<(), Error> {
 
     let mut connect_tasks = BTreeMap::new();
 
-    for (name, (hostname, peer_id)) in &config.connect_entries {
+    for (name, (hostname, peer_id, peer_type)) in &config.connect_entries {
         debug!(name, hostname, ?peer_id, "starting peer connect task");
 
         let join_handle = spawn(tconn::connect(
@@ -49,6 +49,7 @@ pub async fn dvpn(config: Option<&str>) -> Result<(), Error> {
             dgp_task.clone(),
             hostname.to_string(),
             *peer_id,
+            *peer_type,
         ));
 
         connect_tasks.insert(name, join_handle);
@@ -56,7 +57,7 @@ pub async fn dvpn(config: Option<&str>) -> Result<(), Error> {
 
     let mut listen_tasks = BTreeMap::new();
 
-    for (local_addr, permitted_peer_ids) in &config.listen_entries {
+    for (local_addr, configured_peers) in &config.listen_entries {
         debug!(?local_addr, "starting listen task");
 
         let join_handle = spawn(tconn::listen(
@@ -64,7 +65,7 @@ pub async fn dvpn(config: Option<&str>) -> Result<(), Error> {
             pkey.clone(),
             dgp_task.clone(),
             *local_addr,
-            Arc::new(Mutex::new(permitted_peer_ids.clone())),
+            Arc::new(Mutex::new(configured_peers.clone())),
         ));
 
         listen_tasks.insert(local_addr, join_handle);

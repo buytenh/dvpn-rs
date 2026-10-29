@@ -39,8 +39,17 @@ pub struct Config {
     pub node_name: Option<String>,
     pub local_id: NodeId,
     pub private_key: Option<PKey<Private>>,
-    pub connect_entries: BTreeMap<String, (String, NodeId)>,
-    pub listen_entries: BTreeMap<SocketAddr, BTreeMap<NodeId, String>>,
+    pub connect_entries: BTreeMap<String, (String, NodeId, PeerType)>,
+    pub listen_entries: BTreeMap<SocketAddr, BTreeMap<NodeId, (String, PeerType)>>,
+}
+
+// TODO: add DbOnly
+#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
+pub enum PeerType {
+    Epeer,
+    Customer,
+    Transit,
+    Ipeer,
 }
 
 impl Config {
@@ -75,7 +84,8 @@ impl Config {
             .insert(0, Fingerprint::Local);
 
         let mut connect_entries = BTreeMap::new();
-        let mut listen_entries: BTreeMap<SocketAddr, BTreeMap<NodeId, String>> = BTreeMap::new();
+        let mut listen_entries: BTreeMap<SocketAddr, BTreeMap<NodeId, (String, PeerType)>> =
+            BTreeMap::new();
 
         for (fingerprint, mut entries) in state.fingerprints {
             if entries.len() > 1 {
@@ -88,17 +98,22 @@ impl Config {
 
             match entries.remove(0) {
                 Fingerprint::Local => {}
-                Fingerprint::Connect { section, connect } => {
-                    connect_entries.insert(section, (connect, fingerprint));
+                Fingerprint::Connect {
+                    section,
+                    connect,
+                    peer_type,
+                } => {
+                    connect_entries.insert(section, (connect, fingerprint, peer_type));
                 }
                 Fingerprint::Listen {
                     section,
                     listen_addr,
+                    peer_type,
                 } => {
                     listen_entries
                         .entry(listen_addr)
                         .or_default()
-                        .insert(fingerprint, section);
+                        .insert(fingerprint, (section, peer_type));
                 }
             }
         }
@@ -140,6 +155,7 @@ struct ConfigParseState {
     peer_connect: Option<String>,
     peer_listen: Option<SocketAddr>,
     peer_fingerprint: Option<NodeId>,
+    peer_type: Option<PeerType>,
 }
 
 #[allow(dead_code)]
@@ -149,10 +165,12 @@ enum Fingerprint {
     Connect {
         section: String,
         connect: String,
+        peer_type: PeerType,
     },
     Listen {
         section: String,
         listen_addr: SocketAddr,
+        peer_type: PeerType,
     },
 }
 
@@ -168,6 +186,7 @@ impl ConfigParseState {
             peer_connect: None,
             peer_listen: None,
             peer_fingerprint: None,
+            peer_type: None,
         }
     }
 
@@ -199,15 +218,19 @@ impl ConfigParseState {
 
             let entry = self.fingerprints.entry(peer_fingerprint).or_default();
 
+            let peer_type = self.peer_type.take();
+
             if let Some(peer_connect) = peer_connect {
                 entry.push(Fingerprint::Connect {
                     section: peer_section,
                     connect: peer_connect,
+                    peer_type: peer_type.unwrap_or(PeerType::Transit),
                 });
             } else if let Some(peer_listen) = peer_listen {
                 entry.push(Fingerprint::Listen {
                     section: peer_section,
                     listen_addr: peer_listen,
+                    peer_type: peer_type.unwrap_or(PeerType::Customer),
                 });
             }
         }
@@ -253,6 +276,18 @@ impl IniHandler for ConfigParseState {
                     }
                 } else if key.eq_ignore_ascii_case("PeerFingerprint") {
                     self.peer_fingerprint = Some(NodeId::from_str(value)?)
+                } else if key.eq_ignore_ascii_case("PeerType") {
+                    self.peer_type = Some(if value.eq_ignore_ascii_case("epeer") {
+                        PeerType::Epeer
+                    } else if value.eq_ignore_ascii_case("customer") {
+                        PeerType::Customer
+                    } else if value.eq_ignore_ascii_case("transit") {
+                        PeerType::Transit
+                    } else if value.eq_ignore_ascii_case("ipeer") {
+                        PeerType::Ipeer
+                    } else {
+                        return Err(Error::other(format!("Unable to parse PeerType={}", value)));
+                    });
                 } else {
                     return Err(Error::other(format!(
                         "Unknown option [{}] {}={}",

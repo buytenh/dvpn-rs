@@ -45,6 +45,7 @@ use tracing::{debug, info, warn};
 
 use crate::{
     NodeId, cert,
+    config::PeerType,
     dgp::DgpTask,
     tconn::{HANDSHAKE_TIMEOUT, bridge_tun, tcp_rtt},
     tun,
@@ -58,6 +59,7 @@ pub async fn connect(
     dgp_task: DgpTask,
     server: String,
     peer_id: NodeId,
+    peer_type: PeerType,
 ) -> Result<(), Error> {
     loop {
         debug!(?local_id, server, ?peer_id, "connecting");
@@ -115,7 +117,7 @@ pub async fn connect(
                         );
 
                         let mut peer_guard = dgp_task
-                            .new_direct_peer(true, &peer_id, itf.name(), ifindex, false, true)
+                            .new_direct_peer(true, &peer_id, itf.name(), ifindex, peer_type)
                             .await;
 
                         tokio::select! {

@@ -34,7 +34,9 @@ use tokio::{
 use tracing::{debug, info};
 
 use crate::{
-    FuturePool, NodeId, Tbf, dgp, itf,
+    FuturePool, NodeId, Tbf,
+    config::PeerType,
+    dgp, itf,
     lsa::{Lsa, PeerInfo, Valid, valid::Local},
     rib::{CspfCollection, LocRibHandle},
 };
@@ -93,10 +95,16 @@ impl DgpTask {
         peer_id: &'a NodeId,
         itf: &'a str,
         ifindex: u32,
-        is_customer: bool,
-        is_transit: bool,
+        peer_type: PeerType,
     ) -> DirectPeerGuard<'a> {
         let metric = 10000;
+
+        let (is_customer, is_transit) = match peer_type {
+            PeerType::Epeer => (false, false),
+            PeerType::Customer => (true, false),
+            PeerType::Transit => (false, true),
+            PeerType::Ipeer => (true, true),
+        };
 
         {
             let mut inner = self.dgp_task_state_handle.inner.lock().unwrap();
