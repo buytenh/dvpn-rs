@@ -51,27 +51,47 @@ pub async fn monitor(local_id: &NodeId, loc_rib_handle: &LocRibHandle) {
     loop {
         tokio::select! {
             ret = listener.accept() => {
-                let (stream, addr) = ret.unwrap();
+                let (stream, remote_addr) = ret.unwrap();
 
                 debug!(
                     ?local_id,
                     ?listening_addr,
-                    ?addr,
+                    ?remote_addr,
                     "new DGP monitor connection"
                 );
 
-                monitor_connections.push(monitor_connection(stream, loc_rib_handle));
+                monitor_connections.push(monitor_connection(
+                    local_id,
+                    &listening_addr,
+                    remote_addr,
+                    stream,
+                    loc_rib_handle,
+                ));
             },
             _ = monitor_connections.next() => { },
         }
     }
 }
 
-async fn monitor_connection(mut stream: TcpStream, loc_rib_handle: &LocRibHandle) {
+async fn monitor_connection(
+    local_id: &NodeId,
+    listening_addr: &SocketAddr,
+    remote_addr: SocketAddr,
+    mut stream: TcpStream,
+    loc_rib_handle: &LocRibHandle,
+) {
     let (mut read_half, mut write_half) = stream.split();
 
-    tokio::select! {
-        _ = dgp::reader_dummy(&mut read_half) => { },
-        _ = dgp::writer(&mut write_half, None, loc_rib_handle) => { },
-    }
+    let err = tokio::select! {
+        ret = dgp::reader_dummy(&mut read_half) => { ret },
+        ret = dgp::writer(&mut write_half, None, loc_rib_handle) => { ret },
+    };
+
+    debug!(
+        ?local_id,
+        ?listening_addr,
+        ?remote_addr,
+        ?err,
+        "DGP monitor connection terminating",
+    );
 }
