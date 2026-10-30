@@ -54,9 +54,13 @@ struct DgpTaskStateHandle {
 }
 
 struct DgpTaskState {
-    peer_itf: BTreeMap<NodeId, String>,
+    peer_state: BTreeMap<NodeId, DirectPeer>,
     local_lsa: Lsa<Valid<Local>>,
     routes_installed: BTreeMap<Ipv6Addr, String>,
+}
+
+struct DirectPeer {
+    itf: String,
 }
 
 impl DgpTask {
@@ -69,7 +73,7 @@ impl DgpTask {
 
         let dgp_task_state_handle = DgpTaskStateHandle {
             inner: Arc::new(Mutex::new(DgpTaskState {
-                peer_itf: BTreeMap::new(),
+                peer_state: BTreeMap::new(),
                 local_lsa,
                 routes_installed: BTreeMap::new(),
             })),
@@ -106,7 +110,12 @@ impl DgpTask {
 
             debug!(?peer_id, itf, "established new direct peer");
 
-            inner.peer_itf.insert(*peer_id, itf.to_owned());
+            inner.peer_state.insert(
+                *peer_id,
+                DirectPeer {
+                    itf: itf.to_owned(),
+                },
+            );
 
             inner.local_lsa.add_peer(
                 peer_id,
@@ -157,7 +166,7 @@ impl DgpTask {
 
         debug!(?peer_id, itf, "dropping direct peer");
 
-        inner.peer_itf.remove(peer_id);
+        inner.peer_state.remove(peer_id);
 
         inner.local_lsa.del_peer(peer_id);
         self.schedule_local_lsa_update();
@@ -370,9 +379,9 @@ async fn route_builder(
             .into_iter()
             .filter_map(|(node_id, nexthop)| {
                 inner
-                    .peer_itf
+                    .peer_state
                     .get(&nexthop)
-                    .map(|interface| (node_id.to_orchid(), interface.to_owned()))
+                    .map(|direct_peer| (node_id.to_orchid(), direct_peer.itf.to_owned()))
             })
             .collect::<BTreeMap<Ipv6Addr, String>>();
 
