@@ -319,7 +319,10 @@ async fn dgp_task(
         &loc_rib_handle,
     ));
 
-    loop {
+    let mut running = true;
+
+    // TODO: find a cleaner way to prevent: `async fn` resumed after completion
+    while running {
         tokio::select! {
             cmd = dgp_command_rx.recv() => {
                 let Some(cmd) = cmd else {
@@ -357,9 +360,9 @@ async fn dgp_task(
             },
             _ = connects.next() => { },
             _ = listens.next() => { },
-            _ = &mut dgp_local_lsa_updater => { },
-            _ = &mut dgp_monitor => { },
-            _ = &mut route_builder => { },
+            _ = &mut dgp_local_lsa_updater => { running = false; },
+            _ = &mut dgp_monitor => { running = false; },
+            _ = &mut route_builder => { running = false; },
         }
     }
 }
