@@ -98,13 +98,8 @@ impl DgpTask {
         peer_type: PeerType,
     ) -> DirectPeerGuard<'a> {
         let metric = 10000;
-
-        let (is_customer, is_transit) = match peer_type {
-            PeerType::Epeer => (false, false),
-            PeerType::Customer => (true, false),
-            PeerType::Transit => (false, true),
-            PeerType::Ipeer => (true, true),
-        };
+        let is_customer = peer_type.is_customer();
+        let is_transit = peer_type.is_transit();
 
         {
             let mut inner = self.dgp_task_state_handle.inner.lock().unwrap();

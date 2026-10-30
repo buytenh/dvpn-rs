@@ -52,6 +52,26 @@ pub enum PeerType {
     Ipeer,
 }
 
+impl PeerType {
+    pub fn is_customer(&self) -> bool {
+        match self {
+            PeerType::Epeer => false,
+            PeerType::Customer => true,
+            PeerType::Transit => false,
+            PeerType::Ipeer => true,
+        }
+    }
+
+    pub fn is_transit(&self) -> bool {
+        match self {
+            PeerType::Epeer => false,
+            PeerType::Customer => false,
+            PeerType::Transit => true,
+            PeerType::Ipeer => true,
+        }
+    }
+}
+
 impl Config {
     pub fn parse(file: Option<&str>) -> Config {
         Self::parse_file_internal(file.unwrap_or("/etc/dvpn.ini")).unwrap()
