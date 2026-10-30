@@ -107,7 +107,7 @@ impl DgpTask {
             itf,
             connect,
             ?peer_type,
-            "establishing new direct peer"
+            "establishing new direct peer",
         );
 
         let metric = 10000;
@@ -161,8 +161,26 @@ impl DgpTask {
             };
 
             match ret {
-                Ok(tconn_shutdown_rx) => break tconn_shutdown_rx,
+                Ok(tconn_shutdown_rx) => {
+                    debug!(
+                        ?peer_id,
+                        itf,
+                        connect,
+                        ?peer_type,
+                        "established new direct peer",
+                    );
+
+                    break tconn_shutdown_rx;
+                }
                 Err(old_direct_peer) => {
+                    info!(
+                        ?peer_id,
+                        itf,
+                        connect,
+                        ?peer_type,
+                        "killing old direct peer",
+                    );
+
                     // Kill the old tconn for this peer_id, which kills the old DGP session
                     // for this peer_id strictly before tconn_shutdown_feedback_tx is dropped.
 
@@ -175,6 +193,14 @@ impl DgpTask {
 
                     // This channel is always dropped without .send() being called on the other end.
                     tconn_shutdown_feedback_rx.await.unwrap_err();
+
+                    info!(
+                        ?peer_id,
+                        itf,
+                        connect,
+                        ?peer_type,
+                        "killed old direct peer",
+                    );
                 }
             }
         };
