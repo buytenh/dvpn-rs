@@ -61,6 +61,7 @@ struct DgpTaskState {
 
 struct DirectPeer {
     itf: String,
+    tconn_shutdown_tx: oneshot::Sender<oneshot::Sender<()>>,
 }
 
 impl DgpTask {
@@ -95,38 +96,88 @@ impl DgpTask {
 
     pub async fn new_direct_peer<'a>(
         &'a self,
-        connect: bool,
         peer_id: &'a NodeId,
         itf: &'a str,
         ifindex: u32,
+        connect: bool,
         peer_type: PeerType,
-    ) -> DirectPeerGuard<'a> {
+    ) -> (oneshot::Receiver<oneshot::Sender<()>>, DirectPeerGuard<'a>) {
+        debug!(
+            ?peer_id,
+            itf,
+            connect,
+            ?peer_type,
+            "establishing new direct peer"
+        );
+
         let metric = 10000;
         let is_customer = peer_type.is_customer();
         let is_transit = peer_type.is_transit();
 
-        {
-            let mut inner = self.dgp_task_state_handle.inner.lock().unwrap();
+        // We have to do a weird control flow dance here, as Rust insists that the
+        // following (cleaner) variant holds the MutexGuard across the await:
+        //
+        // loop {
+        //     let mut inner = self.dgp_task_state_handle.inner.lock().unwrap();
+        //
+        //     if let Some(old_direct_peer) = inner.peer_state.remove(peer_id) {
+        //         drop(inner);
+        //         old_direct_peer.kill().await;
+        //         continue;
+        //     }
+        //
+        //     [...]
+        // }
 
-            debug!(?peer_id, itf, "established new direct peer");
+        let tconn_shutdown_rx = loop {
+            let ret = {
+                let mut inner = self.dgp_task_state_handle.inner.lock().unwrap();
 
-            inner.peer_state.insert(
-                *peer_id,
-                DirectPeer {
-                    itf: itf.to_owned(),
-                },
-            );
+                match inner.peer_state.remove(peer_id) {
+                    None => {
+                        let (tconn_shutdown_tx, tconn_shutdown_rx) = oneshot::channel();
 
-            inner.local_lsa.add_peer(
-                peer_id,
-                &PeerInfo {
-                    metric,
-                    is_customer,
-                    is_transit,
-                },
-            );
-            self.schedule_local_lsa_update();
-        }
+                        let direct_peer = DirectPeer {
+                            itf: itf.to_owned(),
+                            tconn_shutdown_tx,
+                        };
+
+                        assert!(inner.peer_state.insert(*peer_id, direct_peer).is_none());
+
+                        inner.local_lsa.add_peer(
+                            peer_id,
+                            &PeerInfo {
+                                metric,
+                                is_customer,
+                                is_transit,
+                            },
+                        );
+                        self.schedule_local_lsa_update();
+
+                        Ok(tconn_shutdown_rx)
+                    }
+                    Some(old_direct_peer) => Err(old_direct_peer),
+                }
+            };
+
+            match ret {
+                Ok(tconn_shutdown_rx) => break tconn_shutdown_rx,
+                Err(old_direct_peer) => {
+                    // Kill the old tconn for this peer_id, which kills the old DGP session
+                    // for this peer_id strictly before tconn_shutdown_feedback_tx is dropped.
+
+                    let (tconn_shutdown_feedback_tx, tconn_shutdown_feedback_rx) =
+                        oneshot::channel();
+
+                    let _ = old_direct_peer
+                        .tconn_shutdown_tx
+                        .send(tconn_shutdown_feedback_tx);
+
+                    // This channel is always dropped without .send() being called on the other end.
+                    tconn_shutdown_feedback_rx.await.unwrap_err();
+                }
+            }
+        };
 
         let (dgp_shutdown_tx, dgp_shutdown_rx) = oneshot::channel();
 
@@ -150,7 +201,7 @@ impl DgpTask {
                 .unwrap();
         }
 
-        DirectPeerGuard {
+        let peer_guard = DirectPeerGuard {
             dgp_task: self,
             dgp_shutdown_tx: Some(dgp_shutdown_tx),
             peer_id,
@@ -158,7 +209,9 @@ impl DgpTask {
             metric,
             is_customer,
             is_transit,
-        }
+        };
+
+        (tconn_shutdown_rx, peer_guard)
     }
 
     pub fn drop_direct_peer(&self, peer_id: &NodeId, itf: &str) {

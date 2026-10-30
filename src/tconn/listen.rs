@@ -187,11 +187,20 @@ async fn listen_connection(
                 "TLS handshake complete"
             );
 
-            let mut peer_guard = dgp_task
-                .new_direct_peer(false, &peer_id, itf.name(), ifindex, peer_type)
+            // This must be declared before peer_guard, so that peer_guard
+            // is dropped first in case this Future is cancelled.
+            let mut tconn_shutdown_feedback_tx = None;
+
+            // tconn_shutdown_rx must be declared before peer_guard, so that
+            // peer_guard is dropped first in case this Future is cancelled.
+            let (tconn_shutdown_rx, mut peer_guard) = dgp_task
+                .new_direct_peer(&peer_id, itf.name(), ifindex, false, peer_type)
                 .await;
 
             tokio::select! {
+                ret = tconn_shutdown_rx => {
+                    tconn_shutdown_feedback_tx = Some(ret);
+                },
                 ret = bridge_tun(tls_stream, &itf) => {
                     if let Err(err) = ret {
                         debug!(
@@ -232,6 +241,10 @@ async fn listen_connection(
             }
 
             peer_guard.sync_stop_dgp().await;
+
+            // If we terminate this connection normally, we don't want tconn_shutdown_feedback_tx
+            // dropped until after peer_guard.sync_stop_dgp() completes.
+            drop(tconn_shutdown_feedback_tx);
         }
     }
 
