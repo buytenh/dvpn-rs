@@ -161,16 +161,6 @@ async fn listen_connection(
                 return Ok(());
             };
 
-            debug!(
-                ?local_id,
-                ?local_addr,
-                ?remote_addr,
-                ?peer_id,
-                section,
-                ?peer_type,
-                "TLS handshake complete",
-            );
-
             let itf = tun::new("dvpn%d", 1448, &local_id)?;
 
             let ifindex = unsafe { if_nametoindex(CString::new(itf.name())?.as_ptr()) };
@@ -183,8 +173,10 @@ async fn listen_connection(
                 ?local_addr,
                 ?remote_addr,
                 ?peer_id,
+                section,
+                ?peer_type,
                 itf = itf.name(),
-                "TLS handshake complete"
+                "TLS handshake complete",
             );
 
             // This must be declared before peer_guard, so that peer_guard
