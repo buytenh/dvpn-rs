@@ -29,7 +29,7 @@ use crate::{
 
 #[derive(Debug)]
 pub struct LocRibHandle {
-    // `inner` is only ever accessed from a single thread, but we can't use
+    // TODO: `inner` is only ever accessed from a single task, but we can't use
     // RefCell<> here because that makes the dgp_task() Future !Send.
     pub inner: Mutex<LocRib>,
 }
