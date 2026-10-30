@@ -119,14 +119,14 @@ impl DgpTask {
             self.schedule_local_lsa_update();
         }
 
-        let (shutdown_tx, shutdown_rx) = oneshot::channel();
+        let (dgp_shutdown_tx, dgp_shutdown_rx) = oneshot::channel();
 
         if connect {
             self.dgp_command_tx
                 .send(DgpCommand::Connect {
                     peer_id: *peer_id,
                     ifindex,
-                    shutdown_rx,
+                    dgp_shutdown_rx,
                 })
                 .await
                 .unwrap();
@@ -135,7 +135,7 @@ impl DgpTask {
                 .send(DgpCommand::Listen {
                     peer_id: *peer_id,
                     ifindex,
-                    shutdown_rx,
+                    dgp_shutdown_rx,
                 })
                 .await
                 .unwrap();
@@ -143,7 +143,7 @@ impl DgpTask {
 
         DirectPeerGuard {
             dgp_task: self,
-            shutdown_tx: Some(shutdown_tx),
+            dgp_shutdown_tx: Some(dgp_shutdown_tx),
             peer_id,
             itf,
             metric,
@@ -190,12 +190,12 @@ enum DgpCommand {
     Connect {
         peer_id: NodeId,
         ifindex: u32,
-        shutdown_rx: oneshot::Receiver<oneshot::Sender<()>>,
+        dgp_shutdown_rx: oneshot::Receiver<oneshot::Sender<()>>,
     },
     Listen {
         peer_id: NodeId,
         ifindex: u32,
-        shutdown_rx: oneshot::Receiver<oneshot::Sender<()>>,
+        dgp_shutdown_rx: oneshot::Receiver<oneshot::Sender<()>>,
     },
 }
 
@@ -240,27 +240,27 @@ async fn dgp_task(
                     DgpCommand::Connect {
                         peer_id,
                         ifindex,
-                        shutdown_rx,
+                        dgp_shutdown_rx,
                     } => {
                         connects.push(peer_connect(
                             &local_id,
                             peer_id,
                             ifindex,
                             &loc_rib_handle,
-                            shutdown_rx,
+                            dgp_shutdown_rx,
                         ));
                     }
                     DgpCommand::Listen {
                         peer_id,
                         ifindex,
-                        shutdown_rx,
+                        dgp_shutdown_rx,
                     } => {
                         listens.push(peer_listen(
                             &local_id,
                             peer_id,
                             ifindex,
                             &loc_rib_handle,
-                            shutdown_rx,
+                            dgp_shutdown_rx,
                         ));
                     }
                 }
@@ -387,11 +387,11 @@ async fn peer_connect(
     peer_id: NodeId,
     ifindex: u32,
     loc_rib_handle: &LocRibHandle,
-    shutdown_rx: oneshot::Receiver<oneshot::Sender<()>>,
+    dgp_shutdown_rx: oneshot::Receiver<oneshot::Sender<()>>,
 ) {
     tokio::select! {
         _ = dgp::connect_peer(local_id, &peer_id, ifindex, loc_rib_handle) => { },
-        _ = shutdown_rx => { },
+        _ = dgp_shutdown_rx => { },
     }
 }
 
@@ -400,17 +400,17 @@ async fn peer_listen(
     peer_id: NodeId,
     ifindex: u32,
     loc_rib_handle: &LocRibHandle,
-    shutdown_rx: oneshot::Receiver<oneshot::Sender<()>>,
+    dgp_shutdown_rx: oneshot::Receiver<oneshot::Sender<()>>,
 ) {
     tokio::select! {
         _ = dgp::listen_peer(local_id, &peer_id, ifindex, loc_rib_handle) => { },
-        _ = shutdown_rx => { },
+        _ = dgp_shutdown_rx => { },
     }
 }
 
 pub struct DirectPeerGuard<'a> {
     dgp_task: &'a DgpTask,
-    shutdown_tx: Option<oneshot::Sender<oneshot::Sender<()>>>,
+    dgp_shutdown_tx: Option<oneshot::Sender<oneshot::Sender<()>>>,
     peer_id: &'a NodeId,
     itf: &'a str,
     metric: u16,
@@ -449,12 +449,16 @@ impl<'a> DirectPeerGuard<'a> {
             "shutting down DGP for peer"
         );
 
-        let (shutdown_feedback_tx, shutdown_feedback_rx) = oneshot::channel();
+        let (dgp_shutdown_feedback_tx, dgp_shutdown_feedback_rx) = oneshot::channel();
 
-        let _ = self.shutdown_tx.take().unwrap().send(shutdown_feedback_tx);
+        let _ = self
+            .dgp_shutdown_tx
+            .take()
+            .unwrap()
+            .send(dgp_shutdown_feedback_tx);
 
         // This channel is always dropped without .send() being called on the other end.
-        shutdown_feedback_rx.await.unwrap_err();
+        dgp_shutdown_feedback_rx.await.unwrap_err();
     }
 }
 
