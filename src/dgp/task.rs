@@ -175,6 +175,7 @@ impl DgpTask {
                 Err(old_direct_peer) => {
                     info!(
                         ?peer_id,
+                        old_itf = old_direct_peer.itf,
                         itf,
                         connect,
                         ?peer_type,
@@ -196,6 +197,7 @@ impl DgpTask {
 
                     info!(
                         ?peer_id,
+                        old_itf = old_direct_peer.itf,
                         itf,
                         connect,
                         ?peer_type,
