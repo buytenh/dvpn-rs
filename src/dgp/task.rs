@@ -274,6 +274,32 @@ async fn dgp_task(
     }
 }
 
+async fn peer_connect(
+    local_id: &NodeId,
+    peer_id: NodeId,
+    ifindex: u32,
+    loc_rib_handle: &LocRibHandle,
+    dgp_shutdown_rx: oneshot::Receiver<oneshot::Sender<()>>,
+) {
+    tokio::select! {
+        _ = dgp::connect_peer(local_id, &peer_id, ifindex, loc_rib_handle) => { },
+        _ = dgp_shutdown_rx => { },
+    }
+}
+
+async fn peer_listen(
+    local_id: &NodeId,
+    peer_id: NodeId,
+    ifindex: u32,
+    loc_rib_handle: &LocRibHandle,
+    dgp_shutdown_rx: oneshot::Receiver<oneshot::Sender<()>>,
+) {
+    tokio::select! {
+        _ = dgp::listen_peer(local_id, &peer_id, ifindex, loc_rib_handle) => { },
+        _ = dgp_shutdown_rx => { },
+    }
+}
+
 async fn dgp_local_lsa_updater(
     mut local_lsa_update_rx: watch::Receiver<()>,
     dgp_task_state_handle: &DgpTaskStateHandle,
@@ -379,32 +405,6 @@ async fn route_builder(
 
             inner.routes_installed.insert(addr, itf);
         }
-    }
-}
-
-async fn peer_connect(
-    local_id: &NodeId,
-    peer_id: NodeId,
-    ifindex: u32,
-    loc_rib_handle: &LocRibHandle,
-    dgp_shutdown_rx: oneshot::Receiver<oneshot::Sender<()>>,
-) {
-    tokio::select! {
-        _ = dgp::connect_peer(local_id, &peer_id, ifindex, loc_rib_handle) => { },
-        _ = dgp_shutdown_rx => { },
-    }
-}
-
-async fn peer_listen(
-    local_id: &NodeId,
-    peer_id: NodeId,
-    ifindex: u32,
-    loc_rib_handle: &LocRibHandle,
-    dgp_shutdown_rx: oneshot::Receiver<oneshot::Sender<()>>,
-) {
-    tokio::select! {
-        _ = dgp::listen_peer(local_id, &peer_id, ifindex, loc_rib_handle) => { },
-        _ = dgp_shutdown_rx => { },
     }
 }
 
