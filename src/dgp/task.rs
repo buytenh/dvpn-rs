@@ -31,7 +31,7 @@ use tokio::{
     task::spawn,
     time::{Instant, timeout_at},
 };
-use tracing::{debug, info};
+use tracing::{debug, info, trace};
 
 use crate::{
     FuturePool, NodeId, Tbf,
@@ -114,7 +114,7 @@ impl DgpTask {
         let is_customer = peer_type.is_customer();
         let is_transit = peer_type.is_transit();
 
-        // We have to do a weird control flow dance here, as Rust insists that the
+        // We have to do a weird control flow dance here, as rustc insists that the
         // following (cleaner) variant holds the MutexGuard across the await:
         //
         // loop {
@@ -135,6 +135,14 @@ impl DgpTask {
 
                 match inner.peer_state.remove(peer_id) {
                     None => {
+                        debug!(
+                            ?peer_id,
+                            itf,
+                            connect,
+                            ?peer_type,
+                            "established new direct peer",
+                        );
+
                         let (tconn_shutdown_tx, tconn_shutdown_rx) = oneshot::channel();
 
                         let direct_peer = DirectPeer {
@@ -156,32 +164,26 @@ impl DgpTask {
 
                         Ok(tconn_shutdown_rx)
                     }
-                    Some(old_direct_peer) => Err(old_direct_peer),
+                    Some(old_direct_peer) => {
+                        info!(
+                            ?peer_id,
+                            old_itf = old_direct_peer.itf,
+                            itf,
+                            connect,
+                            ?peer_type,
+                            "killing old direct peer",
+                        );
+
+                        Err(old_direct_peer)
+                    }
                 }
             };
 
             match ret {
                 Ok(tconn_shutdown_rx) => {
-                    debug!(
-                        ?peer_id,
-                        itf,
-                        connect,
-                        ?peer_type,
-                        "established new direct peer",
-                    );
-
                     break tconn_shutdown_rx;
                 }
                 Err(old_direct_peer) => {
-                    info!(
-                        ?peer_id,
-                        old_itf = old_direct_peer.itf,
-                        itf,
-                        connect,
-                        ?peer_type,
-                        "killing old direct peer",
-                    );
-
                     // Kill the old tconn for this peer_id, which kills the old DGP session
                     // for this peer_id strictly before tconn_shutdown_feedback_tx is dropped.
 
@@ -271,6 +273,8 @@ impl DgpTask {
     }
 
     fn schedule_local_lsa_update(&self) {
+        trace!("scheduling local LSA update");
+
         self.local_lsa_update_tx.send(()).unwrap();
     }
 }
