@@ -106,6 +106,8 @@ pub async fn connect(
                         );
                     }
                     Ok(_) => {
+                        debug!(?local_id, server, ?peer_id, "TLS handshake complete");
+
                         let itf = tun::new("dvpn%d", 1448, &local_id)?;
 
                         let ifindex = unsafe { if_nametoindex(CString::new(itf.name())?.as_ptr()) };
@@ -118,7 +120,8 @@ pub async fn connect(
                             server,
                             ?peer_id,
                             itf = itf.name(),
-                            "TLS handshake complete"
+                            ifindex,
+                            "created tun interface"
                         );
 
                         // This must be declared before peer_guard, so that peer_guard
