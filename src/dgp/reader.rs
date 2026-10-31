@@ -35,7 +35,7 @@ use crate::{
     rib::{AdjRibIn, AdjRibInUpdate},
 };
 
-const BATCH_TIME: Duration = Duration::from_millis(10);
+const BATCH_TIME: Duration = Duration::from_millis(100);
 
 pub async fn reader<T, F>(
     stream: &mut T,
