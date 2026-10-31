@@ -94,7 +94,7 @@ where
                     ?local_id,
                     id = ?lsa.id(),
                     ?lsa,
-                    "received invalid local LSA"
+                    "rejecting local node LSA received from peer"
                 );
                 self.lsas.insert(*lsa.id(), AdjRibInLsa::Local(lsa));
                 return;
@@ -108,7 +108,7 @@ where
                         id = ?lsa.id(),
                         first_validation_error = lsa.first_validation_error(),
                         ?lsa,
-                        "received invalid LSA"
+                        "rejecting invalid received LSA"
                     );
 
                     if let Some(old_lsa) =
