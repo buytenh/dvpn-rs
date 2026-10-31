@@ -111,6 +111,8 @@ async fn listen_connection(
         "starting connection task"
     );
 
+    stream.set_nodelay(true)?;
+
     let raw_fd = stream.as_raw_fd();
 
     let ssl_ctx = server_ssl_context(&pkey, &x509_certificate, configured_peers.clone())?;

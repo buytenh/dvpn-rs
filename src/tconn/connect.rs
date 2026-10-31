@@ -77,6 +77,8 @@ pub async fn connect(
             Ok(stream) => {
                 debug!(?local_id, server, ?peer_id, "connected");
 
+                stream.set_nodelay(true)?;
+
                 let raw_fd = stream.as_raw_fd();
 
                 let ssl_ctx = client_ssl_context(&pkey, &x509_certificate, peer_id)?;
