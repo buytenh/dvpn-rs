@@ -17,7 +17,11 @@
  * Boston, MA 02110-1301, USA.
  */
 
-use std::{io::Error, sync::Arc, time::Duration};
+use std::{
+    io::{Error, ErrorKind},
+    sync::Arc,
+    time::Duration,
+};
 
 use tokio::{
     io::{AsyncWrite, AsyncWriteExt},
@@ -32,6 +36,8 @@ use crate::{
     rib::LocRibHandle,
 };
 
+const DAMPEN_TIME: Duration = Duration::from_millis(100);
+
 pub async fn writer<T>(
     stream: &mut T,
     peer_id: Option<&NodeId>,
@@ -45,23 +51,34 @@ where
     let mut send_keepalive_at = Instant::now() + Duration::from_millis(10);
 
     loop {
-        let keepalive_timer_expired = timeout_at(send_keepalive_at, rx.changed()).await.is_err();
-
         let mut update_packet = Vec::new();
 
-        if !keepalive_timer_expired {
-            let mut update_set = update_set.lock().unwrap();
+        let send_packet = match timeout_at(send_keepalive_at, rx.changed()).await {
+            Ok(ret) => {
+                ret.map_err(|_| Error::from(ErrorKind::UnexpectedEof))?;
 
-            while let Some(update) = update_set.pop_first() {
-                if let Some(lsa) = map_lsa(update.new_lsa, peer_id) {
-                    lsa.serialise_into(&mut update_packet);
-                } else if let Some(lsa) = map_lsa(update.old_lsa, peer_id) {
-                    serialise_withdrawal_into(&mut update_packet, lsa.id());
+                let dampen_until = (Instant::now() + DAMPEN_TIME).min(send_keepalive_at);
+
+                while let Ok(ret) = timeout_at(dampen_until, rx.changed()).await {
+                    ret.map_err(|_| Error::from(ErrorKind::UnexpectedEof))?;
                 }
-            }
-        }
 
-        if keepalive_timer_expired || !update_packet.is_empty() {
+                let mut update_set = update_set.lock().unwrap();
+
+                while let Some(update) = update_set.pop_first() {
+                    if let Some(lsa) = map_lsa(update.new_lsa, peer_id) {
+                        lsa.serialise_into(&mut update_packet);
+                    } else if let Some(lsa) = map_lsa(update.old_lsa, peer_id) {
+                        serialise_withdrawal_into(&mut update_packet, lsa.id());
+                    }
+                }
+
+                !update_packet.is_empty() || (Instant::now() >= send_keepalive_at)
+            }
+            Err(_) => true,
+        };
+
+        if send_packet {
             update_packet.push(0);
             stream.write_all(&update_packet[..]).await?;
 
