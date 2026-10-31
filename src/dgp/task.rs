@@ -413,7 +413,7 @@ async fn dgp_local_lsa_updater(
             }
         }
 
-        debug!("triggering local LSA update");
+        debug!("updating local LSA");
 
         loc_rib_handle
             .update_local_lsa({ dgp_task_state_handle.inner.lock().unwrap().local_lsa.sign() });
@@ -442,7 +442,7 @@ async fn route_builder(
             }
         }
 
-        debug!("triggering routing table update");
+        debug!("recomputing routing table");
 
         let mut inner = dgp_task_state_handle.inner.lock().unwrap();
 
