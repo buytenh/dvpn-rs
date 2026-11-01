@@ -417,10 +417,14 @@ async fn dgp_local_lsa_updater(
             }
         }
 
-        debug!("updating local LSA");
+        let local_lsa = dgp_task_state_handle.inner.lock().unwrap().local_lsa.sign();
 
-        loc_rib_handle
-            .update_local_lsa({ dgp_task_state_handle.inner.lock().unwrap().local_lsa.sign() });
+        debug!(
+            version = format_args!("{:#018x}", local_lsa.version()),
+            "updating local LSA"
+        );
+
+        loc_rib_handle.update_local_lsa(local_lsa);
     }
 }
 
