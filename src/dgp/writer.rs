@@ -94,17 +94,13 @@ fn map_lsa(
     lsa: Option<Arc<Lsa<Valid<Rib>>>>,
     peer_id: Option<&NodeId>,
 ) -> Option<Arc<Lsa<Valid<Rib>>>> {
-    match peer_id {
-        None => lsa,
-        Some(peer_id) => {
-            if let Some(lsa_ref) = lsa.as_ref()
-                && !lsa_ref.adv_path_contains(peer_id)
-            {
-                lsa
-            } else {
-                None
-            }
-        }
+    if let Some(lsa_ref) = lsa.as_ref()
+        && let Some(peer_id) = peer_id
+        && lsa_ref.adv_path_contains(peer_id)
+    {
+        None
+    } else {
+        lsa
     }
 }
 
