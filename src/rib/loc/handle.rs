@@ -27,7 +27,7 @@ use crate::{
         Lsa, Valid,
         valid::{Remote, Rib},
     },
-    rib::{LocRibUpdate, LsaUpdate, LsaUpdateSet, loc::LocRib},
+    rib::{LsaUpdate, LsaUpdateSet, loc::LocRib},
 };
 
 #[derive(Debug)]
@@ -48,7 +48,7 @@ impl LocRibHandle {
         self.inner.lock().unwrap().subscribe_notifications()
     }
 
-    pub fn subscribe_updates(&self) -> (Receiver<()>, Arc<Mutex<LsaUpdateSet<LocRibUpdate>>>) {
+    pub fn subscribe_updates(&self) -> (Receiver<()>, Arc<Mutex<LsaUpdateSet<Rib>>>) {
         self.inner.lock().unwrap().subscribe_updates()
     }
 

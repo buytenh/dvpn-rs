@@ -22,7 +22,7 @@ use crate::{
     lsa::{AttrSet, Lsa, valid::Valid},
 };
 
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub struct Rib {
     serialised: Box<[u8]>,
 }

@@ -22,12 +22,8 @@ use std::sync::{Arc, Mutex};
 use tokio::sync::watch;
 
 use crate::{
-    NodeId,
-    lsa::{Lsa, LsaCollection, Valid, valid::Rib},
-    rib::{
-        LocRib,
-        loc::{IsLsaUpdate, LsaUpdateSet},
-    },
+    lsa::{LsaCollection, valid::Rib},
+    rib::{LocRib, LsaUpdate, LsaUpdateSet},
 };
 
 impl LocRib {
@@ -46,19 +42,14 @@ impl LocRib {
         rx
     }
 
-    pub fn subscribe_updates(
-        &mut self,
-    ) -> (watch::Receiver<()>, Arc<Mutex<LsaUpdateSet<LocRibUpdate>>>) {
+    pub fn subscribe_updates(&mut self) -> (watch::Receiver<()>, Arc<Mutex<LsaUpdateSet<Rib>>>) {
         let (tx, rx) = watch::channel(());
 
         let mut update_set = LsaUpdateSet::new();
 
         for node_id in self.lsas.keys() {
             if let Some(best_lsa) = self.best_lsa(node_id) {
-                update_set.insert(LocRibUpdate {
-                    old_lsa: None,
-                    new_lsa: Some(best_lsa.clone()),
-                });
+                update_set.insert(LsaUpdate::new(None, Some(best_lsa.clone())).unwrap());
             }
         }
 
@@ -71,32 +62,5 @@ impl LocRib {
         self.subscribers.push((tx, Some(update_set.clone())));
 
         (rx, update_set)
-    }
-}
-
-#[derive(Clone, Debug)]
-pub struct LocRibUpdate {
-    pub old_lsa: Option<Arc<Lsa<Valid<Rib>>>>,
-    pub new_lsa: Option<Arc<Lsa<Valid<Rib>>>>,
-}
-
-impl IsLsaUpdate for LocRibUpdate {
-    fn node_id(&self) -> &NodeId {
-        if let Some(old_lsa) = self.old_lsa.as_ref() {
-            old_lsa.id()
-        } else {
-            self.new_lsa.as_ref().unwrap().id()
-        }
-    }
-
-    fn combine(self, subsequent: Self) -> Option<Self> {
-        if self.old_lsa.is_some() || subsequent.new_lsa.is_some() {
-            Some(LocRibUpdate {
-                old_lsa: self.old_lsa,
-                new_lsa: subsequent.new_lsa,
-            })
-        } else {
-            None
-        }
     }
 }

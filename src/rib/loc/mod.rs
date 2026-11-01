@@ -20,7 +20,6 @@
 mod handle;
 mod lsa;
 mod subscribe;
-mod update_set;
 mod version_filter;
 
 use std::{
@@ -30,8 +29,6 @@ use std::{
 
 pub use handle::LocRibHandle;
 pub use lsa::LocRibLsa;
-pub use subscribe::LocRibUpdate;
-pub use update_set::{IsLsaUpdate, LsaUpdateSet};
 pub use version_filter::LsaVersionFilter;
 
 use crate::{
@@ -40,7 +37,7 @@ use crate::{
         Lsa, LsaCollection, Valid,
         valid::{Remote, Rib},
     },
-    rib::LsaUpdate,
+    rib::{LsaUpdate, LsaUpdateSet},
 };
 
 #[derive(Debug)]
@@ -52,7 +49,7 @@ pub struct LocRib {
     #[allow(clippy::type_complexity)]
     pub subscribers: Vec<(
         tokio::sync::watch::Sender<()>,
-        Option<Arc<Mutex<LsaUpdateSet<LocRibUpdate>>>>,
+        Option<Arc<Mutex<LsaUpdateSet<Rib>>>>,
     )>,
 }
 
@@ -79,7 +76,7 @@ impl LocRib {
             LocRibLsa::Valid(Arc::new(lsa)),
         );
 
-        let mut updates_out = Vec::<LocRibUpdate>::new();
+        let mut updates_out = Vec::<LsaUpdate<Rib>>::new();
 
         self.check_if_best_lsa_changed(&mut updates_out, &self.local_id, previous_best);
 
@@ -101,7 +98,7 @@ impl LocRib {
 
     fn check_if_best_lsa_changed(
         &self,
-        updates_out: &mut Vec<LocRibUpdate>,
+        updates_out: &mut Vec<LsaUpdate<Rib>>,
         node_id: &NodeId,
         previous_best: Option<Arc<Lsa<Valid<Rib>>>>,
     ) {
@@ -110,26 +107,18 @@ impl LocRib {
         if let Some(previous_best) = previous_best {
             if let Some(best) = best {
                 if !Arc::ptr_eq(&previous_best, best) {
-                    updates_out.push(LocRibUpdate {
-                        old_lsa: Some(previous_best),
-                        new_lsa: Some(best.clone()),
-                    });
+                    updates_out
+                        .push(LsaUpdate::new(Some(previous_best), Some(best.clone())).unwrap());
                 }
             } else {
-                updates_out.push(LocRibUpdate {
-                    old_lsa: Some(previous_best),
-                    new_lsa: None,
-                });
+                updates_out.push(LsaUpdate::new(Some(previous_best), None).unwrap());
             }
         } else if let Some(best) = best {
-            updates_out.push(LocRibUpdate {
-                old_lsa: None,
-                new_lsa: Some(best.clone()),
-            });
+            updates_out.push(LsaUpdate::new(None, Some(best.clone())).unwrap());
         }
     }
 
-    fn broadcast(&mut self, updates_out: Vec<LocRibUpdate>) {
+    fn broadcast(&mut self, updates_out: Vec<LsaUpdate<Rib>>) {
         if !updates_out.is_empty() {
             self.subscribers.retain(|(tx, update_set)| {
                 if let Some(update_set) = update_set {
@@ -146,7 +135,7 @@ impl LocRib {
     }
 
     pub fn update_remote(&mut self, peer_id: &NodeId, updates_in: Vec<LsaUpdate<Remote>>) {
-        let mut updates_out = Vec::<LocRibUpdate>::new();
+        let mut updates_out = Vec::<LsaUpdate<Rib>>::new();
 
         for update in updates_in {
             let node_id = update.node_id();
