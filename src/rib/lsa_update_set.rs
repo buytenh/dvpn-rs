@@ -47,50 +47,57 @@ impl<T: Debug> LsaUpdateSet<T> {
     }
 
     pub fn insert(&mut self, update: LsaUpdate<T>) {
+        let node_id = *update.node_id();
+
+        let old_version = update.old_lsa.as_ref().map(|lsa| lsa.version());
+        let new_version = update.new_lsa.as_ref().map(|lsa| lsa.version());
+
         let seq = self.next_seq;
         self.next_seq += 1;
 
-        let combined_update =
-            if let Some(prev_seq) = self.nodeid_to_update_seq.remove(update.node_id()) {
-                let prev_update = self.seq_to_update.remove(&prev_seq).unwrap();
+        if let Some(prev_seq) = self.nodeid_to_update_seq.remove(&node_id) {
+            let prev_update = self.seq_to_update.remove(&prev_seq).unwrap();
 
-                let old_version = prev_update.old_lsa.as_ref().map(|lsa| lsa.version());
-                let new_version = prev_update.new_lsa.as_ref().map(|lsa| lsa.version());
-                let newer_version = update.new_lsa.as_ref().map(|lsa| lsa.version());
+            let intermediate_version = old_version;
+            let old_version = prev_update.old_lsa.as_ref().map(|lsa| lsa.version());
 
+            if let Some(combined_update) = prev_update.combine(update).unwrap() {
+                debug!(
+                    self.name,
+                    prev_seq,
+                    seq,
+                    ?node_id,
+                    old_version = format_args!("{:016x?}", old_version),
+                    intermediate_version = format_args!("{:016x?}", intermediate_version),
+                    new_version = format_args!("{:016x?}", new_version),
+                    "merging new update with previous update"
+                );
+
+                assert!(self.nodeid_to_update_seq.insert(node_id, seq).is_none());
+
+                assert!(self.seq_to_update.insert(seq, combined_update).is_none());
+            } else {
                 debug!(
                     self.name,
                     seq,
-                    node_id = ?update.node_id(),
+                    ?node_id,
                     old_version = format_args!("{:016x?}", old_version),
+                    intermediate_version = format_args!("{:016x?}", intermediate_version),
                     new_version = format_args!("{:016x?}", new_version),
-                    newer_version = format_args!("{:016x?}", newer_version),
-                    "coalescing updates"
+                    "new update obsoletes previous update"
                 );
-
-                prev_update.combine(update).unwrap()
-            } else {
-                Some(update)
-            };
-
-        if let Some(update) = combined_update {
-            let old_version = update.old_lsa.as_ref().map(|lsa| lsa.version());
-            let new_version = update.new_lsa.as_ref().map(|lsa| lsa.version());
-
+            }
+        } else {
             debug!(
                 self.name,
                 seq,
-                node_id = ?update.node_id(),
+                ?node_id,
                 old_version = format_args!("{:016x?}", old_version),
                 new_version = format_args!("{:016x?}", new_version),
                 "inserting update"
             );
 
-            assert!(
-                self.nodeid_to_update_seq
-                    .insert(*update.node_id(), seq)
-                    .is_none()
-            );
+            assert!(self.nodeid_to_update_seq.insert(node_id, seq).is_none());
 
             assert!(self.seq_to_update.insert(seq, update).is_none());
         }
@@ -111,7 +118,17 @@ impl<T: Debug> LsaUpdateSet<T> {
                 );
             }
 
-            debug!(self.name, seq, node_id = ?update.node_id(), "dequeuing update");
+            let old_version = update.old_lsa.as_ref().map(|lsa| lsa.version());
+            let new_version = update.new_lsa.as_ref().map(|lsa| lsa.version());
+
+            debug!(
+                self.name,
+                seq,
+                node_id = ?update.node_id(),
+                old_version = format_args!("{:016x?}", old_version),
+                new_version = format_args!("{:016x?}", new_version),
+                "dequeuing update"
+            );
 
             update
         })
