@@ -46,7 +46,10 @@ pub async fn writer<T>(
 where
     T: AsyncWrite + Unpin,
 {
-    let (mut rx, update_set) = loc_rib_handle.subscribe_updates();
+    let (mut rx, update_set) = loc_rib_handle.subscribe_updates(match peer_id {
+        None => "DGP-writer".to_owned(),
+        Some(peer_id) => format!("DGP-writer({})", peer_id),
+    });
 
     let mut send_keepalive_at = Instant::now() + Duration::from_millis(10);
 

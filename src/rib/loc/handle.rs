@@ -48,8 +48,8 @@ impl LocRibHandle {
         self.inner.lock().unwrap().subscribe_notifications()
     }
 
-    pub fn subscribe_updates(&self) -> (Receiver<()>, Arc<Mutex<LsaUpdateSet<Rib>>>) {
-        self.inner.lock().unwrap().subscribe_updates()
+    pub fn subscribe_updates(&self, name: String) -> (Receiver<()>, Arc<Mutex<LsaUpdateSet<Rib>>>) {
+        self.inner.lock().unwrap().subscribe_updates(name)
     }
 
     pub fn update_local_lsa(&self, lsa: Lsa<Valid<Rib>>) {

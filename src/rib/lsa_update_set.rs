@@ -22,18 +22,24 @@ use std::{
     fmt::Debug,
 };
 
+use tracing::debug;
+
 use crate::{NodeId, rib::LsaUpdate};
 
 #[derive(Debug)]
 pub struct LsaUpdateSet<T> {
+    // For debugging purposes.
+    name: String,
+
     next_seq: u64,
     nodeid_to_update_seq: HashMap<NodeId, u64>,
     seq_to_update: BTreeMap<u64, LsaUpdate<T>>,
 }
 
 impl<T: Debug> LsaUpdateSet<T> {
-    pub fn new() -> LsaUpdateSet<T> {
+    pub fn new(name: String) -> LsaUpdateSet<T> {
         LsaUpdateSet {
+            name,
             next_seq: 0,
             nodeid_to_update_seq: HashMap::new(),
             seq_to_update: BTreeMap::new(),
@@ -46,16 +52,40 @@ impl<T: Debug> LsaUpdateSet<T> {
 
         let combined_update =
             if let Some(prev_seq) = self.nodeid_to_update_seq.remove(update.node_id()) {
-                self.seq_to_update
-                    .remove(&prev_seq)
-                    .unwrap()
-                    .combine(update)
-                    .unwrap()
+                let prev_update = self.seq_to_update.remove(&prev_seq).unwrap();
+
+                let old_version = prev_update.old_lsa.as_ref().map(|lsa| lsa.version());
+                let new_version = prev_update.new_lsa.as_ref().map(|lsa| lsa.version());
+                let newer_version = update.new_lsa.as_ref().map(|lsa| lsa.version());
+
+                debug!(
+                    self.name,
+                    seq,
+                    node_id = ?update.node_id(),
+                    old_version = format_args!("{:016x?}", old_version),
+                    new_version = format_args!("{:016x?}", new_version),
+                    newer_version = format_args!("{:016x?}", newer_version),
+                    "coalescing updates"
+                );
+
+                prev_update.combine(update).unwrap()
             } else {
                 Some(update)
             };
 
         if let Some(update) = combined_update {
+            let old_version = update.old_lsa.as_ref().map(|lsa| lsa.version());
+            let new_version = update.new_lsa.as_ref().map(|lsa| lsa.version());
+
+            debug!(
+                self.name,
+                seq,
+                node_id = ?update.node_id(),
+                old_version = format_args!("{:016x?}", old_version),
+                new_version = format_args!("{:016x?}", new_version),
+                "inserting update"
+            );
+
             assert!(
                 self.nodeid_to_update_seq
                     .insert(*update.node_id(), seq)
@@ -81,14 +111,10 @@ impl<T: Debug> LsaUpdateSet<T> {
                 );
             }
 
+            debug!(self.name, seq, node_id = ?update.node_id(), "dequeuing update");
+
             update
         })
-    }
-}
-
-impl<T: Debug> Default for LsaUpdateSet<T> {
-    fn default() -> Self {
-        Self::new()
     }
 }
 

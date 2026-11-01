@@ -42,10 +42,13 @@ impl LocRib {
         rx
     }
 
-    pub fn subscribe_updates(&mut self) -> (watch::Receiver<()>, Arc<Mutex<LsaUpdateSet<Rib>>>) {
+    pub fn subscribe_updates(
+        &mut self,
+        name: String,
+    ) -> (watch::Receiver<()>, Arc<Mutex<LsaUpdateSet<Rib>>>) {
         let (tx, rx) = watch::channel(());
 
-        let mut update_set = LsaUpdateSet::new();
+        let mut update_set = LsaUpdateSet::new(name);
 
         for node_id in self.lsas.keys() {
             if let Some(best_lsa) = self.best_lsa(node_id) {
