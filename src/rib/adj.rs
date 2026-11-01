@@ -1,6 +1,6 @@
 /*
  * dvpn, a multipoint vpn implementation
- * Copyright (C) 2023, 2024 Lennert Buytenhek
+ * Copyright (C) 2023, 2024, 2026 Lennert Buytenhek
  *
  * This library is free software; you can redistribute it and/or modify
  * it under the terms of the GNU Lesser General Public License version
@@ -24,12 +24,13 @@ use tracing::info;
 use crate::{
     NodeId,
     lsa::{Invalid, Lsa, Unverified, Valid, valid::Remote},
+    rib::LsaUpdate,
 };
 
 #[derive(Debug)]
 pub struct AdjRibIn<'a, F>
 where
-    F: FnMut(Vec<AdjRibInUpdate>),
+    F: FnMut(Vec<LsaUpdate<Remote>>),
 {
     // For debug messages.
     instance_name: String,
@@ -53,14 +54,9 @@ enum AdjRibInLsa {
     InvalidRemote(Lsa<Invalid>),
 }
 
-pub struct AdjRibInUpdate {
-    pub old_lsa: Option<Arc<Lsa<Valid<Remote>>>>,
-    pub new_lsa: Option<Arc<Lsa<Valid<Remote>>>>,
-}
-
 impl<'a, F> AdjRibIn<'a, F>
 where
-    F: FnMut(Vec<AdjRibInUpdate>),
+    F: FnMut(Vec<LsaUpdate<Remote>>),
 {
     pub fn new(instance_name: String, local_id: Option<&'a NodeId>, update: F) -> AdjRibIn<'a, F> {
         AdjRibIn {
@@ -73,7 +69,7 @@ where
     }
 
     pub fn update(&mut self, lsas: Vec<Lsa<Unverified>>) {
-        let mut updates = Vec::<AdjRibInUpdate>::new();
+        let mut updates = Vec::<LsaUpdate<Remote>>::new();
 
         for lsa in lsas {
             self.update_single(&mut updates, lsa);
@@ -84,7 +80,7 @@ where
         }
     }
 
-    fn update_single(&mut self, updates: &mut Vec<AdjRibInUpdate>, lsa: Lsa<Unverified>) {
+    fn update_single(&mut self, updates: &mut Vec<LsaUpdate<Remote>>, lsa: Lsa<Unverified>) {
         if !lsa.is_withdrawal() {
             if let Some(local_id) = self.local_id
                 && *local_id == *lsa.id()
@@ -114,10 +110,7 @@ where
                     if let Some(old_lsa) =
                         Self::if_valid(self.lsas.insert(*lsa.id(), AdjRibInLsa::InvalidRemote(lsa)))
                     {
-                        updates.push(AdjRibInUpdate {
-                            old_lsa: Some(old_lsa),
-                            new_lsa: None,
-                        });
+                        updates.push(LsaUpdate::new(Some(old_lsa), None).unwrap());
                     }
                 }
                 Ok(lsa) => {
@@ -127,18 +120,12 @@ where
                         .lsas
                         .insert(*lsa.id(), AdjRibInLsa::ValidRemote(lsa.clone()));
 
-                    updates.push(AdjRibInUpdate {
-                        old_lsa: Self::if_valid(old_lsa),
-                        new_lsa: Some(lsa),
-                    });
+                    updates.push(LsaUpdate::new(Self::if_valid(old_lsa), Some(lsa)).unwrap());
                 }
             }
         } else if let Some(old_lsa) = self.lsas.remove(lsa.id()) {
             if let Some(old_lsa) = Self::if_valid(Some(old_lsa)) {
-                updates.push(AdjRibInUpdate {
-                    old_lsa: Some(old_lsa),
-                    new_lsa: None,
-                });
+                updates.push(LsaUpdate::new(Some(old_lsa), None).unwrap());
             }
         } else {
             info!(
@@ -151,14 +138,11 @@ where
     }
 
     fn truncate(&mut self) {
-        let mut updates = Vec::<AdjRibInUpdate>::new();
+        let mut updates = Vec::<LsaUpdate<Remote>>::new();
 
         for lsa in take(&mut self.lsas).into_values() {
             if let Some(lsa) = Self::if_valid(Some(lsa)) {
-                updates.push(AdjRibInUpdate {
-                    old_lsa: Some(lsa),
-                    new_lsa: None,
-                });
+                updates.push(LsaUpdate::new(Some(lsa), None).unwrap());
             }
         }
 
@@ -178,19 +162,9 @@ where
 
 impl<'a, F> Drop for AdjRibIn<'a, F>
 where
-    F: FnMut(Vec<AdjRibInUpdate>),
+    F: FnMut(Vec<LsaUpdate<Remote>>),
 {
     fn drop(&mut self) {
         self.truncate();
-    }
-}
-
-impl AdjRibInUpdate {
-    pub fn node_id(&self) -> &NodeId {
-        if let Some(old_lsa) = self.old_lsa.as_ref() {
-            old_lsa.id()
-        } else {
-            self.new_lsa.as_ref().unwrap().id()
-        }
     }
 }

@@ -21,8 +21,10 @@ mod adj;
 mod cspf;
 mod loc;
 mod lsa_set;
+mod lsa_update;
 
-pub use adj::{AdjRibIn, AdjRibInUpdate};
+pub use adj::AdjRibIn;
 pub use cspf::{CspfCollection, LsaCspfTree, NodePlane};
 pub use loc::{LocRib, LocRibHandle, LocRibUpdate, LsaUpdateSet, LsaVersionFilter};
 pub use lsa_set::LsaSet;
+pub use lsa_update::LsaUpdate;

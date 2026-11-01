@@ -34,7 +34,8 @@ use tracing::debug;
 use crate::{
     NodeId, dgp,
     dgp::{CONNECT_TIMEOUT, PORT, reader_writer},
-    rib::{AdjRibInUpdate, LocRibHandle},
+    lsa::valid::Remote,
+    rib::{LocRibHandle, LsaUpdate},
 };
 
 pub async fn connect_peer(
@@ -94,7 +95,7 @@ pub async fn connect_peer(
 
 pub async fn connect_monitor<F>(peer_id: &NodeId, mut update: F)
 where
-    F: FnMut(Vec<AdjRibInUpdate>),
+    F: FnMut(Vec<LsaUpdate<Remote>>),
 {
     let remote_addr = SocketAddr::new(IpAddr::V6(peer_id.to_orchid()), PORT);
 

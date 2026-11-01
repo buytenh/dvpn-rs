@@ -22,7 +22,7 @@ use std::{collections::BTreeMap, sync::Arc};
 use crate::{
     NodeId,
     lsa::{Lsa, LsaCollection, Valid, valid::Remote},
-    rib::AdjRibInUpdate,
+    rib::LsaUpdate,
 };
 
 #[derive(Clone, Debug)]
@@ -39,7 +39,7 @@ impl<T> LsaSet<T> {
 }
 
 impl LsaSet<Remote> {
-    pub fn update_adj_rib(&mut self, updates: &[AdjRibInUpdate]) {
+    pub fn update_adj_rib(&mut self, updates: &[LsaUpdate<Remote>]) {
         for update in updates {
             if let Some(new_lsa) = &update.new_lsa {
                 if update.old_lsa.is_some() {

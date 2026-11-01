@@ -40,7 +40,7 @@ use crate::{
         Lsa, LsaCollection, Valid,
         valid::{Remote, Rib},
     },
-    rib::AdjRibInUpdate,
+    rib::LsaUpdate,
 };
 
 #[derive(Debug)]
@@ -145,7 +145,7 @@ impl LocRib {
         }
     }
 
-    pub fn update_remote(&mut self, peer_id: &NodeId, updates_in: Vec<AdjRibInUpdate>) {
+    pub fn update_remote(&mut self, peer_id: &NodeId, updates_in: Vec<LsaUpdate<Remote>>) {
         let mut updates_out = Vec::<LocRibUpdate>::new();
 
         for update in updates_in {

@@ -32,7 +32,8 @@ use tracing::{debug, info};
 use crate::{
     NodeId,
     dgp::{KEEPALIVE_TIMEOUT, LsaReader},
-    rib::{AdjRibIn, AdjRibInUpdate},
+    lsa::valid::Remote,
+    rib::{AdjRibIn, LsaUpdate},
 };
 
 const BATCH_TIME: Duration = Duration::from_millis(100);
@@ -45,7 +46,7 @@ pub async fn reader<T, F>(
 ) -> Result<(), Error>
 where
     T: AsyncRead + Unpin,
-    F: FnMut(Vec<AdjRibInUpdate>),
+    F: FnMut(Vec<LsaUpdate<Remote>>),
 {
     let mut lsa_reader = LsaReader::new(stream);
 

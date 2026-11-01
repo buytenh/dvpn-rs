@@ -23,8 +23,11 @@ use tokio::sync::watch::Receiver;
 
 use crate::{
     NodeId,
-    lsa::{Lsa, Valid, valid::Rib},
-    rib::{AdjRibInUpdate, LocRibUpdate, LsaUpdateSet, loc::LocRib},
+    lsa::{
+        Lsa, Valid,
+        valid::{Remote, Rib},
+    },
+    rib::{LocRibUpdate, LsaUpdate, LsaUpdateSet, loc::LocRib},
 };
 
 #[derive(Debug)]
@@ -53,7 +56,7 @@ impl LocRibHandle {
         self.inner.lock().unwrap().update_local_lsa(lsa);
     }
 
-    pub fn update_remote(&self, peer_id: &NodeId, updates: Vec<AdjRibInUpdate>) {
+    pub fn update_remote(&self, peer_id: &NodeId, updates: Vec<LsaUpdate<Remote>>) {
         if !updates.is_empty() {
             self.inner.lock().unwrap().update_remote(peer_id, updates);
         }
