@@ -134,7 +134,7 @@ mod test {
 
         let lsa_rib = Arc::new(lsa_local.sign());
 
-        let mut q = LsaUpdateSet::new();
+        let mut q = LsaUpdateSet::new("test_add".to_owned());
 
         assert!(q.is_empty());
 
@@ -157,7 +157,7 @@ mod test {
 
         let lsa_rib = Arc::new(lsa_local.sign());
 
-        let mut q = LsaUpdateSet::new();
+        let mut q = LsaUpdateSet::new("test_add_del".to_owned());
 
         assert!(q.is_empty());
 
@@ -180,7 +180,7 @@ mod test {
 
         assert!(!Arc::ptr_eq(&lsa_rib, &lsa_rib2));
 
-        let mut q = LsaUpdateSet::new();
+        let mut q = LsaUpdateSet::new("test_combine_add".to_owned());
 
         assert!(q.is_empty());
 
@@ -213,7 +213,7 @@ mod test {
         assert!(!Arc::ptr_eq(&lsa_rib, &lsa_rib3));
         assert!(!Arc::ptr_eq(&lsa_rib2, &lsa_rib3));
 
-        let mut q = LsaUpdateSet::new();
+        let mut q = LsaUpdateSet::new("test_combine_mod".to_owned());
 
         assert!(q.is_empty());
 
@@ -247,7 +247,7 @@ mod test {
 
         let lsa2_rib = Arc::new(lsa2_local.sign());
 
-        let mut q = LsaUpdateSet::new();
+        let mut q = LsaUpdateSet::new("test_order".to_owned());
 
         q.insert(LsaUpdate::new(Some(lsa_rib.clone()), Some(lsa_rib2.clone())).unwrap());
 
