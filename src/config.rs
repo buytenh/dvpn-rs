@@ -229,11 +229,34 @@ impl ConfigParseState {
                 )));
             };
 
-            let Some(peer_fingerprint) = self.peer_fingerprint.take() else {
-                return Err(Error::other(format!(
-                    "Peer section {} has no PeerFingerprint= clause",
-                    peer_section,
-                )));
+            let peer_connect_fingerprint = peer_connect
+                .as_ref()
+                .and_then(|peer_connect| peer_connect.strip_prefix("z2bq"))
+                .and_then(|fingerprint| fingerprint.split_at_checked(52))
+                .and_then(|(fingerprint, _rest)| NodeId::from_str(fingerprint).ok());
+
+            let peer_fingerprint = match self.peer_fingerprint.take() {
+                None => match peer_connect_fingerprint {
+                    None => {
+                        return Err(Error::other(format!(
+                            "Peer section {} has no PeerFingerprint= clause",
+                            peer_section,
+                        )));
+                    }
+                    Some(peer_connect_fingerprint) => peer_connect_fingerprint,
+                },
+                Some(peer_fingerprint) => {
+                    if let Some(peer_connect_fingerprint) = peer_connect_fingerprint
+                        && peer_fingerprint != peer_connect_fingerprint
+                    {
+                        return Err(Error::other(format!(
+                            "Peer section {} has PeerFingerprint={} but implicit fingerprint {}",
+                            peer_section, peer_fingerprint, peer_connect_fingerprint,
+                        )));
+                    }
+
+                    peer_fingerprint
+                }
             };
 
             let entry = self.fingerprints.entry(peer_fingerprint).or_default();
