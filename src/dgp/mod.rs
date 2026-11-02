@@ -34,7 +34,7 @@ pub use lsa_reader::LsaReader;
 pub use monitor::monitor;
 pub use reader::{reader, reader_dummy};
 pub use reader_writer::reader_writer;
-pub use task::DgpTask;
+pub use task::{DgpTask, DirectPeerGuard};
 pub use writer::{writer, writer_dummy};
 
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);

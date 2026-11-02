@@ -25,6 +25,6 @@ mod rtt;
 pub use bridge_tun::bridge_tun;
 pub use connect::connect;
 pub use listen::listen;
-pub use rtt::tcp_rtt;
+pub use rtt::rtt_monitor;
 
 const HANDSHAKE_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(15);

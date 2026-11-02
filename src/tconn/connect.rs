@@ -36,12 +36,7 @@ use openssl::{
     x509::X509,
 };
 use rand::Rng;
-use tokio::{
-    io::BufReader,
-    net::TcpStream,
-    time,
-    time::{sleep, timeout},
-};
+use tokio::{io::BufReader, net::TcpStream, time, time::timeout};
 use tokio_openssl::SslStream;
 use tracing::{debug, info, warn};
 
@@ -49,7 +44,7 @@ use crate::{
     NodeId,
     config::PeerType,
     dgp::DgpTask,
-    tconn::{HANDSHAKE_TIMEOUT, bridge_tun, tcp_rtt},
+    tconn::{HANDSHAKE_TIMEOUT, bridge_tun, rtt_monitor},
     tun,
 };
 
@@ -94,8 +89,6 @@ pub async fn connect(
                 debug!(?local_id, name, hostname, ?peer_id, ?peer_type, "connected");
 
                 stream.set_nodelay(true)?;
-
-                let raw_fd = stream.as_raw_fd();
 
                 let ssl_ctx = client_ssl_context(&pkey, &x509_certificate, peer_id)?;
                 let ssl = Ssl::new(&ssl_ctx)?;
@@ -161,6 +154,8 @@ pub async fn connect(
                             .new_direct_peer(&name, &peer_id, itf.name(), ifindex, true, peer_type)
                             .await;
 
+                        let raw_fd = tls_stream.get_ref().get_ref().as_raw_fd();
+
                         tokio::select! {
                             ret = tconn_shutdown_rx => {
                                 tconn_shutdown_feedback_tx = Some(ret);
@@ -179,31 +174,19 @@ pub async fn connect(
                                     );
                                 }
                             },
-                            _ = async {
-                                sleep(Duration::from_secs(5)).await;
-
-                                loop {
-                                    let rtt = tcp_rtt(raw_fd).unwrap();
-
-                                    let previous_metric = peer_guard.update_metric(rtt);
-
-                                    if previous_metric != rtt {
-                                        info!(
-                                            ?local_id,
-                                            name,
-                                            hostname,
-                                            ?peer_id,
-                                            ?peer_type,
-                                            itf = itf.name(),
-                                            previous_metric,
-                                            rtt,
-                                            "updating peer RTT"
-                                        );
-                                    }
-
-                                    sleep(Duration::from_secs(60)).await;
-                                }
-                            } => { },
+                            _ = rtt_monitor(raw_fd, &mut peer_guard, |previous_metric, rtt| {
+                                info!(
+                                    ?local_id,
+                                    name,
+                                    hostname,
+                                    ?peer_id,
+                                    ?peer_type,
+                                    itf = itf.name(),
+                                    previous_metric,
+                                    rtt,
+                                    "updating peer RTT"
+                                );
+                            }) => { },
                         }
 
                         peer_guard.sync_stop_dgp().await;

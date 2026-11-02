@@ -17,9 +17,35 @@
  * Boston, MA 02110-1301, USA.
  */
 
-use std::{io::Error, mem, os::fd::RawFd};
+use std::{io::Error, mem, os::fd::RawFd, time::Duration};
 
-pub fn tcp_rtt(raw_fd: RawFd) -> Result<u16, Error> {
+use tokio::time::sleep;
+
+use crate::dgp::DirectPeerGuard;
+
+pub async fn rtt_monitor<'a, F>(
+    raw_fd: RawFd,
+    peer_guard: &mut DirectPeerGuard<'a>,
+    log_metric_change: F,
+) where
+    F: Fn(u16, u16),
+{
+    sleep(Duration::from_secs(5)).await;
+
+    loop {
+        let rtt = tcp_rtt(raw_fd).unwrap();
+
+        let previous_metric = peer_guard.update_metric(rtt);
+
+        if previous_metric != rtt {
+            log_metric_change(previous_metric, rtt);
+        }
+
+        sleep(Duration::from_secs(60)).await;
+    }
+}
+
+fn tcp_rtt(raw_fd: RawFd) -> Result<u16, Error> {
     // SAFETY: libc::tcp_info contains only u{8,16,32,64} members
     let mut info: libc::tcp_info = unsafe { mem::zeroed() };
 

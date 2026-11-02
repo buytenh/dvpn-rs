@@ -25,7 +25,6 @@ use std::{
     os::fd::AsRawFd,
     pin::Pin,
     sync::{Arc, Mutex},
-    time::Duration,
 };
 
 use libc::if_nametoindex;
@@ -41,7 +40,7 @@ use tokio::{
     io::BufReader,
     net::{TcpListener, TcpStream},
     spawn,
-    time::{sleep, timeout},
+    time::timeout,
 };
 use tokio_openssl::SslStream;
 use tracing::{debug, info, warn};
@@ -50,7 +49,7 @@ use crate::{
     NodeId,
     config::PeerType,
     dgp::DgpTask,
-    tconn::{HANDSHAKE_TIMEOUT, bridge_tun, tcp_rtt},
+    tconn::{HANDSHAKE_TIMEOUT, bridge_tun, rtt_monitor},
     tun,
 };
 
@@ -112,8 +111,6 @@ async fn listen_connection(
     );
 
     stream.set_nodelay(true)?;
-
-    let raw_fd = stream.as_raw_fd();
 
     let ssl_ctx = server_ssl_context(&pkey, &x509_certificate, configured_peers.clone())?;
     let ssl = Ssl::new(&ssl_ctx)?;
@@ -190,6 +187,8 @@ async fn listen_connection(
                 .new_direct_peer(&name, &peer_id, itf.name(), ifindex, false, peer_type)
                 .await;
 
+            let raw_fd = tls_stream.get_ref().get_ref().as_raw_fd();
+
             tokio::select! {
                 ret = tconn_shutdown_rx => {
                     tconn_shutdown_feedback_tx = Some(ret);
@@ -209,32 +208,20 @@ async fn listen_connection(
                         );
                     }
                 },
-                _ = async {
-                    sleep(Duration::from_secs(5)).await;
-
-                    loop {
-                        let rtt = tcp_rtt(raw_fd).unwrap();
-
-                        let previous_metric = peer_guard.update_metric(rtt);
-
-                        if previous_metric != rtt {
-                            info!(
-                                ?local_id,
-                                ?listen_addr,
-                                ?remote_addr,
-                                name,
-                                ?peer_id,
-                                ?peer_type,
-                                itf = itf.name(),
-                                previous_metric,
-                                rtt,
-                                "updating peer RTT"
-                            );
-                        }
-
-                        sleep(Duration::from_secs(60)).await;
-                    }
-                } => { },
+                _ = rtt_monitor(raw_fd, &mut peer_guard, |previous_metric, rtt| {
+                    info!(
+                        ?local_id,
+                        ?listen_addr,
+                        ?remote_addr,
+                        name,
+                        ?peer_id,
+                        ?peer_type,
+                        itf = itf.name(),
+                        previous_metric,
+                        rtt,
+                        "updating peer RTT"
+                    );
+                }) => { },
             }
 
             peer_guard.sync_stop_dgp().await;
