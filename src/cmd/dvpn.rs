@@ -53,6 +53,7 @@ pub async fn dvpn(config: Option<&str>) -> Result<(), Error> {
             pkey.clone(),
             x509_certificate.clone(),
             dgp_task.clone(),
+            name.to_string(),
             hostname.to_string(),
             *peer_id,
             *peer_type,

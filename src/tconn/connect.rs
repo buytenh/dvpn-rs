@@ -60,22 +60,38 @@ pub async fn connect(
     pkey: Arc<PKey<Private>>,
     x509_certificate: Arc<X509>,
     dgp_task: DgpTask,
+    name: String,
     hostname: String,
     peer_id: NodeId,
     peer_type: PeerType,
 ) -> Result<(), Error> {
     loop {
-        debug!(?local_id, hostname, ?peer_id, "connecting");
+        debug!(
+            ?local_id,
+            name,
+            hostname,
+            ?peer_id,
+            ?peer_type,
+            "connecting"
+        );
 
         match timeout(CONNECT_TIMEOUT, TcpStream::connect(&hostname))
             .await
             .unwrap_or(Err(Error::from(ErrorKind::TimedOut)))
         {
             Err(err) => {
-                debug!(?local_id, hostname, ?peer_id, ?err, "connection error");
+                debug!(
+                    ?local_id,
+                    name,
+                    hostname,
+                    ?peer_id,
+                    ?peer_type,
+                    ?err,
+                    "connection error"
+                );
             }
             Ok(stream) => {
-                debug!(?local_id, hostname, ?peer_id, "connected");
+                debug!(?local_id, name, hostname, ?peer_id, ?peer_type, "connected");
 
                 stream.set_nodelay(true)?;
 
@@ -99,14 +115,23 @@ pub async fn connect(
                     Err(err) => {
                         debug!(
                             ?local_id,
+                            name,
                             hostname,
                             ?peer_id,
+                            ?peer_type,
                             ?err,
                             "error performing TLS handshake"
                         );
                     }
                     Ok(_) => {
-                        debug!(?local_id, hostname, ?peer_id, "TLS handshake complete");
+                        debug!(
+                            ?local_id,
+                            name,
+                            hostname,
+                            ?peer_id,
+                            ?peer_type,
+                            "TLS handshake complete"
+                        );
 
                         let itf = tun::new("dvpn%d", 1448, &local_id)?;
 
@@ -117,8 +142,10 @@ pub async fn connect(
 
                         debug!(
                             ?local_id,
+                            name,
                             hostname,
                             ?peer_id,
+                            ?peer_type,
                             itf = itf.name(),
                             ifindex,
                             "created tun interface"
@@ -142,8 +169,10 @@ pub async fn connect(
                                 if let Err(err) = ret {
                                     debug!(
                                         ?local_id,
+                                        name,
                                         hostname,
                                         ?peer_id,
+                                        ?peer_type,
                                         itf = itf.name(),
                                         ?err,
                                         "tun bridging error"
@@ -161,8 +190,10 @@ pub async fn connect(
                                     if previous_metric != rtt {
                                         info!(
                                             ?local_id,
+                                            name,
                                             hostname,
                                             ?peer_id,
+                                            ?peer_type,
                                             itf = itf.name(),
                                             previous_metric,
                                             rtt,
