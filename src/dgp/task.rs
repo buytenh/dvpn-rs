@@ -61,6 +61,7 @@ struct DgpTaskState {
 }
 
 struct DirectPeer {
+    name: String,
     itf: String,
     tconn_shutdown_tx: oneshot::Sender<oneshot::Sender<()>>,
 }
@@ -153,6 +154,7 @@ impl DgpTask {
                         let (tconn_shutdown_tx, tconn_shutdown_rx) = oneshot::channel();
 
                         let direct_peer = DirectPeer {
+                            name: name.to_owned(),
                             itf: itf.to_owned(),
                             tconn_shutdown_tx,
                         };
@@ -174,6 +176,7 @@ impl DgpTask {
                     Some(old_direct_peer) => {
                         info!(
                             local_id = ?self.local_id,
+                            old_name = old_direct_peer.name,
                             old_itf = old_direct_peer.itf,
                             name,
                             ?peer_id,
