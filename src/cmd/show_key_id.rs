@@ -22,7 +22,7 @@ use std::{fs::read, io::Error};
 use dvpn::NodeId;
 use openssl::pkey::PKey;
 
-pub fn show_key_id(file: &str) -> Result<(), Error> {
+pub fn show_key_id_base32(file: &str) -> Result<(), Error> {
     let key = read(file).unwrap();
 
     if let Ok(key) = PKey::public_key_from_pem(&key) {
@@ -36,7 +36,7 @@ pub fn show_key_id(file: &str) -> Result<(), Error> {
     Ok(())
 }
 
-pub fn show_key_id_base32(file: &str) -> Result<(), Error> {
+pub fn show_key_id_hex(file: &str) -> Result<(), Error> {
     let key = read(file).unwrap();
 
     if let Ok(key) = PKey::public_key_from_pem(&key) {

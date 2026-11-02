@@ -39,7 +39,7 @@ pub trait LsaCollection {
 
     fn best_lsa(&self, node_id: &NodeId) -> Option<&Arc<Lsa<Valid<Self::T>>>>;
 
-    fn lsa_name(&self, node_id: &NodeId) -> String {
+    fn lsa_name_base32(&self, node_id: &NodeId) -> String {
         if let Some(lsa) = self.best_lsa(node_id)
             && let Some(node_name) = lsa.node_name()
         {
@@ -49,7 +49,7 @@ pub trait LsaCollection {
         }
     }
 
-    fn lsa_name_base32(&self, node_id: &NodeId) -> String {
+    fn lsa_name_hex(&self, node_id: &NodeId) -> String {
         if let Some(lsa) = self.best_lsa(node_id)
             && let Some(node_name) = lsa.node_name()
         {

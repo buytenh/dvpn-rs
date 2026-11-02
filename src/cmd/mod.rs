@@ -37,4 +37,4 @@ pub use mkgraph::mkgraph;
 pub use mkhosts::mkhosts;
 pub use rtmon::rtmon;
 pub use rttree::rttree;
-pub use show_key_id::{show_key_id, show_key_id_base32};
+pub use show_key_id::{show_key_id_base32, show_key_id_hex};

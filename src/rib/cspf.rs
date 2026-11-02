@@ -178,8 +178,8 @@ impl LsaCspfTree {
         for (node, nexthop) in &self.nexthop {
             println!(
                 "{} via {}",
-                lsa_collection.lsa_name(node),
-                lsa_collection.lsa_name(nexthop)
+                lsa_collection.lsa_name_base32(node),
+                lsa_collection.lsa_name_base32(nexthop)
             );
         }
     }
@@ -199,7 +199,11 @@ impl LsaCspfTree {
         for _ in 0..level {
             print!("    ");
         }
-        println!("{} (cost {})", lsa_collection.lsa_name(node_id), cost);
+        println!(
+            "{} (cost {})",
+            lsa_collection.lsa_name_base32(node_id),
+            cost
+        );
 
         if let Some(successors) = self.node_successors.get(node_id) {
             for (successor, cost) in successors {

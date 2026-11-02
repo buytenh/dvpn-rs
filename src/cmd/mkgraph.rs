@@ -119,12 +119,12 @@ fn write_graph(
     writeln!(graph, "\trankdir = RL;")?;
 
     match lsas.lsas.get(origin_id) {
-        Some(lsa) => writeln!(graph, "\t\"{}\" [ color=yellow ]", lsa_name(lsa))?,
+        Some(lsa) => writeln!(graph, "\t\"{}\" [ color=yellow ]", lsa_name_base32(lsa))?,
         None => writeln!(graph, "\t\"{}\" [ color=yellow ]", origin_id)?,
     };
 
     for (from_id, from_lsa) in &lsas.lsas {
-        let from_name = lsa_name(from_lsa);
+        let from_name = lsa_name_base32(from_lsa);
 
         for (to_id, forward) in from_lsa.peers() {
             match lsas.lsas.get(to_id) {
@@ -147,7 +147,7 @@ fn write_graph(
     Ok(graph)
 }
 
-fn lsa_name<T>(lsa: &Arc<Lsa<Valid<T>>>) -> String {
+fn lsa_name_base32<T>(lsa: &Arc<Lsa<Valid<T>>>) -> String {
     lsa.node_name()
         .map(|name| name.to_owned())
         .unwrap_or_else(|| format!("{}", lsa.id()))
@@ -179,7 +179,7 @@ fn write_edge(
     forward: &PeerInfo,
     to_lsa: &Arc<Lsa<Valid<Remote>>>,
 ) -> Result<(), Error> {
-    let to_name = lsa_name(to_lsa);
+    let to_name = lsa_name_base32(to_lsa);
 
     match to_lsa.peer_info(from_id) {
         None => {

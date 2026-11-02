@@ -91,7 +91,7 @@ pub async fn dbmon(config: Option<&str>) -> Result<(), Error> {
 
 fn lsa_add<T>(lsa_collection: &impl LsaCollection, lsa: &Arc<Lsa<Valid<T>>>) {
     println!(
-        "lsa add: [{:#}]",
+        "lsa add: [{}]",
         lsa_name_with_fingerprint(lsa_collection, lsa.id()),
     );
 
@@ -108,7 +108,7 @@ fn lsa_mod<T>(
     new_lsa: &Arc<Lsa<Valid<T>>>,
 ) {
     println!(
-        "lsa mod: [{:#}]",
+        "lsa mod: [{}]",
         lsa_name_with_fingerprint(lsa_collection, old_lsa.id()),
     );
 
@@ -155,7 +155,7 @@ fn lsa_mod<T>(
 
 fn lsa_del<T>(lsa_collection: &impl LsaCollection, lsa: &Arc<Lsa<Valid<T>>>) {
     println!(
-        "lsa del: [{:#}]",
+        "lsa del: [{}]",
         lsa_name_with_fingerprint(lsa_collection, lsa.id()),
     );
 
@@ -170,9 +170,9 @@ fn lsa_name_with_fingerprint(lsa_collection: &impl LsaCollection, node_id: &Node
     if let Some(lsa) = lsa_collection.best_lsa(node_id)
         && let Some(node_name) = lsa.node_name()
     {
-        format!("{}({:#})", node_name, node_id)
+        format!("{}({})", node_name, node_id)
     } else {
-        format!("{:#}", node_id)
+        format!("{}", node_id)
     }
 }
 

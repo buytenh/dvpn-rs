@@ -42,17 +42,22 @@ pub async fn rtmon(config: Option<&str>) -> Result<(), Error> {
 
             routes.retain(|dest, nh| {
                 let addr = dest.to_orchid();
-                let destname = lsas.lsa_name(dest);
+                let destname = lsas.lsa_name_base32(dest);
 
                 match routes_computed.remove(dest) {
                     None => {
-                        println!("-{}({}) via {}", addr, destname, lsas.lsa_name(nh));
+                        println!("-{}({}) via {}", addr, destname, lsas.lsa_name_base32(nh));
                         false
                     }
                     Some(nh_new) => {
                         if *nh != nh_new {
-                            println!("-{}({}) via {}", addr, destname, lsas.lsa_name(nh));
-                            println!("+{}({}) via {}", addr, destname, lsas.lsa_name(&nh_new));
+                            println!("-{}({}) via {}", addr, destname, lsas.lsa_name_base32(nh));
+                            println!(
+                                "+{}({}) via {}",
+                                addr,
+                                destname,
+                                lsas.lsa_name_base32(&nh_new)
+                            );
                         }
                         true
                     }
@@ -61,9 +66,9 @@ pub async fn rtmon(config: Option<&str>) -> Result<(), Error> {
 
             for (dest, nh) in routes_computed {
                 let addr = dest.to_orchid();
-                let destname = lsas.lsa_name(&dest);
+                let destname = lsas.lsa_name_base32(&dest);
 
-                println!("+{}({}) via {}", addr, destname, lsas.lsa_name(&nh));
+                println!("+{}({}) via {}", addr, destname, lsas.lsa_name_base32(&nh));
 
                 routes.insert(dest, nh);
             }
