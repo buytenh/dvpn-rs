@@ -248,6 +248,7 @@ impl DgpTask {
         let peer_guard = DirectPeerGuard {
             dgp_task: self,
             dgp_shutdown_tx: Some(dgp_shutdown_tx),
+            name,
             peer_id,
             itf,
             metric,
@@ -258,10 +259,10 @@ impl DgpTask {
         (tconn_shutdown_rx, peer_guard)
     }
 
-    pub fn drop_direct_peer(&self, peer_id: &NodeId, itf: &str) {
+    pub fn drop_direct_peer(&self, name: &str, peer_id: &NodeId, itf: &str) {
         let mut inner = self.dgp_task_state_handle.inner.lock().unwrap();
 
-        debug!(local_id = ?self.local_id, ?peer_id, itf, "dropping direct peer");
+        debug!(local_id = ?self.local_id, name, ?peer_id, itf, "dropping direct peer");
 
         inner.peer_state.remove(peer_id);
 
@@ -273,6 +274,7 @@ impl DgpTask {
                 debug!(
                     local_id = ?self.local_id,
                     ?addr,
+                    name,
                     ?peer_id,
                     itf,
                     "deleting route due to peer being dropped"
@@ -527,6 +529,7 @@ async fn route_builder(
 pub struct DirectPeerGuard<'a> {
     dgp_task: &'a DgpTask,
     dgp_shutdown_tx: Option<oneshot::Sender<oneshot::Sender<()>>>,
+    name: &'a str,
     peer_id: &'a NodeId,
     itf: &'a str,
     metric: u16,
@@ -581,6 +584,7 @@ impl<'a> DirectPeerGuard<'a> {
 // don't have async Drop :(
 impl<'a> Drop for DirectPeerGuard<'a> {
     fn drop(&mut self) {
-        self.dgp_task.drop_direct_peer(self.peer_id, self.itf);
+        self.dgp_task
+            .drop_direct_peer(self.name, self.peer_id, self.itf);
     }
 }
