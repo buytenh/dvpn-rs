@@ -119,21 +119,21 @@ impl Config {
             match entries.remove(0) {
                 Fingerprint::Local => {}
                 Fingerprint::Connect {
-                    section,
-                    connect,
+                    name,
+                    hostname,
                     peer_type,
                 } => {
-                    connect_entries.insert(section, (connect, fingerprint, peer_type));
+                    connect_entries.insert(name, (hostname, fingerprint, peer_type));
                 }
                 Fingerprint::Listen {
-                    section,
+                    name,
                     listen_addr,
                     peer_type,
                 } => {
                     listen_entries
                         .entry(listen_addr)
                         .or_default()
-                        .insert(fingerprint, (section, peer_type));
+                        .insert(fingerprint, (name, peer_type));
                 }
             }
         }
@@ -183,12 +183,12 @@ struct ConfigParseState {
 enum Fingerprint {
     Local,
     Connect {
-        section: String,
-        connect: String,
+        name: String,
+        hostname: String,
         peer_type: PeerType,
     },
     Listen {
-        section: String,
+        name: String,
         listen_addr: SocketAddr,
         peer_type: PeerType,
     },
@@ -265,13 +265,13 @@ impl ConfigParseState {
 
             if let Some(peer_connect) = peer_connect {
                 entry.push(Fingerprint::Connect {
-                    section: peer_section,
-                    connect: peer_connect,
+                    name: peer_section,
+                    hostname: peer_connect,
                     peer_type: peer_type.unwrap_or(PeerType::Transit),
                 });
             } else if let Some(peer_listen) = peer_listen {
                 entry.push(Fingerprint::Listen {
-                    section: peer_section,
+                    name: peer_section,
                     listen_addr: peer_listen,
                     peer_type: peer_type.unwrap_or(PeerType::Customer),
                 });

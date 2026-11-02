@@ -150,8 +150,7 @@ async fn listen_connection(
             )
             .unwrap();
 
-            let Some((section, peer_type)) =
-                configured_peers.lock().unwrap().get(&peer_id).cloned()
+            let Some((name, peer_type)) = configured_peers.lock().unwrap().get(&peer_id).cloned()
             else {
                 info!(
                     ?local_id,
@@ -175,7 +174,7 @@ async fn listen_connection(
                 ?listen_addr,
                 ?remote_addr,
                 ?peer_id,
-                section,
+                name,
                 ?peer_type,
                 itf = itf.name(),
                 "TLS handshake complete",
