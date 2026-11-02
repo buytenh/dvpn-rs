@@ -59,12 +59,12 @@ pub async fn listen(
     pkey: Arc<PKey<Private>>,
     x509_certificate: Arc<X509>,
     dgp_task: DgpTask,
-    local_addr: SocketAddr,
+    listen_addr: SocketAddr,
     configured_peers: Arc<Mutex<BTreeMap<NodeId, (String, PeerType)>>>,
 ) -> Result<(), Error> {
-    let listener = TcpListener::bind(&local_addr).await?;
+    let listener = TcpListener::bind(&listen_addr).await?;
 
-    debug!(?local_id, ?local_addr, "listening for tconn connections");
+    debug!(?local_id, ?listen_addr, "listening for tconn connections");
 
     loop {
         match listener.accept().await {
@@ -75,7 +75,7 @@ pub async fn listen(
                     pkey.clone(),
                     x509_certificate.clone(),
                     dgp_task.clone(),
-                    local_addr,
+                    listen_addr,
                     stream,
                     remote_addr,
                     configured_peers.clone(),
@@ -84,7 +84,7 @@ pub async fn listen(
             Err(err) => {
                 info!(
                     ?local_id,
-                    ?local_addr,
+                    ?listen_addr,
                     ?err,
                     "error accepting tconn connection"
                 );
@@ -98,14 +98,14 @@ async fn listen_connection(
     pkey: Arc<PKey<Private>>,
     x509_certificate: Arc<X509>,
     dgp_task: DgpTask,
-    local_addr: SocketAddr,
+    listen_addr: SocketAddr,
     stream: TcpStream,
     remote_addr: SocketAddr,
     configured_peers: Arc<Mutex<BTreeMap<NodeId, (String, PeerType)>>>,
 ) -> Result<(), Error> {
     debug!(
         ?local_id,
-        ?local_addr,
+        ?listen_addr,
         ?remote_addr,
         configured_peers = ?configured_peers.lock().unwrap(),
         "starting connection task"
@@ -133,7 +133,7 @@ async fn listen_connection(
         Err(err) => {
             debug!(
                 ?local_id,
-                ?local_addr,
+                ?listen_addr,
                 ?remote_addr,
                 ?err,
                 "error performing TLS handshake"
@@ -155,7 +155,7 @@ async fn listen_connection(
             else {
                 info!(
                     ?local_id,
-                    ?local_addr,
+                    ?listen_addr,
                     ?remote_addr,
                     ?peer_id,
                     "can't find peer entry after TLS handshake complete"
@@ -172,7 +172,7 @@ async fn listen_connection(
 
             debug!(
                 ?local_id,
-                ?local_addr,
+                ?listen_addr,
                 ?remote_addr,
                 ?peer_id,
                 section,
@@ -199,7 +199,7 @@ async fn listen_connection(
                     if let Err(err) = ret {
                         debug!(
                             ?local_id,
-                            ?local_addr,
+                            ?listen_addr,
                             ?remote_addr,
                             ?peer_id,
                             itf = itf.name(),
@@ -219,7 +219,7 @@ async fn listen_connection(
                         if previous_metric != rtt {
                             info!(
                                 ?local_id,
-                                ?local_addr,
+                                ?listen_addr,
                                 ?remote_addr,
                                 ?peer_id,
                                 itf = itf.name(),

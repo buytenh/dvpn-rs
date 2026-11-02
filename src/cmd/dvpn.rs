@@ -63,19 +63,19 @@ pub async fn dvpn(config: Option<&str>) -> Result<(), Error> {
 
     let mut listen_tasks = BTreeMap::new();
 
-    for (local_addr, configured_peers) in &config.listen_entries {
-        debug!(?local_addr, "starting listen task");
+    for (listen_addr, configured_peers) in &config.listen_entries {
+        debug!(?listen_addr, "starting listen task");
 
         let join_handle = spawn(tconn::listen(
             config.local_id,
             pkey.clone(),
             x509_certificate.clone(),
             dgp_task.clone(),
-            *local_addr,
+            *listen_addr,
             Arc::new(Mutex::new(configured_peers.clone())),
         ));
 
-        listen_tasks.insert(local_addr, join_handle);
+        listen_tasks.insert(listen_addr, join_handle);
     }
 
     signal::ctrl_c().await.unwrap();
@@ -93,8 +93,8 @@ pub async fn dvpn(config: Option<&str>) -> Result<(), Error> {
         }
     }
 
-    for (local_addr, join_handle) in listen_tasks {
-        debug!(?local_addr, "shutting down listen task");
+    for (listen_addr, join_handle) in listen_tasks {
+        debug!(?listen_addr, "shutting down listen task");
 
         join_handle.abort();
 
