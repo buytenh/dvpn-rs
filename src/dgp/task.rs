@@ -43,6 +43,7 @@ use crate::{
 
 #[derive(Clone)]
 pub struct DgpTask {
+    local_id: NodeId,
     dgp_command_tx: mpsc::Sender<DgpCommand>,
     local_lsa_update_tx: watch::Sender<()>,
     dgp_task_state_handle: DgpTaskStateHandle,
@@ -66,28 +67,29 @@ struct DirectPeer {
 
 impl DgpTask {
     pub fn new(local_id: &NodeId, pkey: &PKey<Private>, node_name: Option<&str>) -> Self {
+        let local_id = *local_id;
+
         let (dgp_command_tx, dgp_command_rx) = mpsc::channel(1);
 
         let (local_lsa_update_tx, local_lsa_update_rx) = watch::channel(());
 
-        let local_lsa = Lsa::<Valid<Local>>::new(pkey.clone(), node_name);
-
         let dgp_task_state_handle = DgpTaskStateHandle {
             inner: Arc::new(Mutex::new(DgpTaskState {
                 peer_state: BTreeMap::new(),
-                local_lsa,
+                local_lsa: Lsa::<Valid<Local>>::new(pkey.clone(), node_name),
                 routes_installed: BTreeMap::new(),
             })),
         };
 
         spawn(dgp_task(
-            *local_id,
+            local_id,
             dgp_command_rx,
             local_lsa_update_rx,
             dgp_task_state_handle.clone(),
         ));
 
         DgpTask {
+            local_id,
             dgp_command_tx,
             local_lsa_update_tx,
             dgp_task_state_handle,
@@ -103,6 +105,7 @@ impl DgpTask {
         peer_type: PeerType,
     ) -> (oneshot::Receiver<oneshot::Sender<()>>, DirectPeerGuard<'a>) {
         debug!(
+            local_id = ?self.local_id,
             ?peer_id,
             itf,
             connect,
@@ -136,6 +139,7 @@ impl DgpTask {
                 match inner.peer_state.remove(peer_id) {
                     None => {
                         debug!(
+                            local_id = ?self.local_id,
                             ?peer_id,
                             itf,
                             connect,
@@ -166,8 +170,9 @@ impl DgpTask {
                     }
                     Some(old_direct_peer) => {
                         info!(
-                            ?peer_id,
+                            local_id = ?self.local_id,
                             old_itf = old_direct_peer.itf,
+                            ?peer_id,
                             itf,
                             connect,
                             ?peer_type,
@@ -198,6 +203,7 @@ impl DgpTask {
                     tconn_shutdown_feedback_rx.await.unwrap_err();
 
                     info!(
+                        local_id = ?self.local_id,
                         ?peer_id,
                         old_itf = old_direct_peer.itf,
                         itf,
@@ -247,7 +253,7 @@ impl DgpTask {
     pub fn drop_direct_peer(&self, peer_id: &NodeId, itf: &str) {
         let mut inner = self.dgp_task_state_handle.inner.lock().unwrap();
 
-        debug!(?peer_id, itf, "dropping direct peer");
+        debug!(local_id = ?self.local_id, ?peer_id, itf, "dropping direct peer");
 
         inner.peer_state.remove(peer_id);
 
@@ -257,6 +263,7 @@ impl DgpTask {
         inner.routes_installed.retain(|addr, itf_installed| {
             if itf == itf_installed {
                 debug!(
+                    local_id = ?self.local_id,
                     ?addr,
                     ?peer_id,
                     itf,
@@ -273,7 +280,7 @@ impl DgpTask {
     }
 
     fn schedule_local_lsa_update(&self) {
-        trace!("scheduling local LSA update");
+        trace!(local_id = ?self.local_id, "scheduling local LSA update");
 
         self.local_lsa_update_tx.send(()).unwrap();
     }
