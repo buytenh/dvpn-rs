@@ -41,6 +41,7 @@ const BATCH_TIME: Duration = Duration::from_millis(100);
 pub async fn reader<T, F>(
     stream: &mut T,
     local_id: Option<&NodeId>,
+    name: Option<&str>,
     peer_id: &NodeId,
     update: F,
 ) -> Result<(), Error>
@@ -50,7 +51,12 @@ where
 {
     let mut lsa_reader = LsaReader::new(stream);
 
-    let mut adj_rib_in = AdjRibIn::new(format!("{}", peer_id), local_id, update);
+    let mut adj_rib_in = AdjRibIn::new(
+        name.map(|name| name.to_string())
+            .unwrap_or_else(|| format!("{}", peer_id)),
+        local_id,
+        update,
+    );
 
     let mut updates = Vec::new();
 
@@ -59,13 +65,14 @@ where
 
         match timeout(KEEPALIVE_TIMEOUT, lsa_reader.read()).await {
             Ok(Ok(None)) => {
-                trace!(?local_id, ?peer_id, "received keepalive");
+                trace!(?local_id, name, ?peer_id, "received keepalive");
 
                 continue;
             }
             Ok(Ok(Some(lsa))) => {
                 debug!(
                     ?local_id,
+                    name,
                     ?peer_id,
                     id = ?lsa.id(),
                     version = format_args!("{:010x?}", lsa.version()),
@@ -75,12 +82,12 @@ where
                 updates.push(lsa);
             }
             Ok(Err(err)) => {
-                info!(?local_id, ?peer_id, ?err, "receive error");
+                info!(?local_id, name, ?peer_id, ?err, "receive error");
 
                 return Err(err);
             }
             Err(_) => {
-                debug!(?local_id, ?peer_id, "keepalive timeout");
+                debug!(?local_id, name, ?peer_id, "keepalive timeout");
 
                 return Err(Error::from(ErrorKind::TimedOut));
             }
@@ -91,13 +98,14 @@ where
         loop {
             match timeout_at(batch_until, lsa_reader.read()).await {
                 Ok(Ok(None)) => {
-                    debug!(?local_id, ?peer_id, "end of batch");
+                    debug!(?local_id, name, ?peer_id, "end of batch");
 
                     break;
                 }
                 Ok(Ok(Some(lsa))) => {
                     debug!(
                         ?local_id,
+                        name,
                         ?peer_id,
                         id = ?lsa.id(),
                         version = format_args!("{:010x?}", lsa.version()),
@@ -110,7 +118,7 @@ where
                 }
                 Ok(Err(err)) => return Err(err),
                 Err(_) => {
-                    info!(?local_id, ?peer_id, "batch read timeout");
+                    info!(?local_id, name, ?peer_id, "batch read timeout");
 
                     break;
                 }

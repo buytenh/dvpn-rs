@@ -41,15 +41,16 @@ const DAMPEN_TIME: Duration = Duration::from_millis(100);
 
 pub async fn writer<T>(
     stream: &mut T,
+    name: Option<&str>,
     peer_id: Option<&NodeId>,
     loc_rib_handle: &LocRibHandle,
 ) -> Result<(), Error>
 where
     T: AsyncWrite + Unpin,
 {
-    let (mut rx, update_set) = loc_rib_handle.subscribe_updates(match peer_id {
+    let (mut rx, update_set) = loc_rib_handle.subscribe_updates(match name {
         None => "DGP-writer".to_owned(),
-        Some(peer_id) => format!("DGP-writer({})", peer_id),
+        Some(name) => format!("DGP-writer({})", name),
     });
 
     let mut send_keepalive_at = Instant::now() + Duration::from_millis(10);
@@ -64,6 +65,7 @@ where
                 let dampen_until = (Instant::now() + DAMPEN_TIME).min(send_keepalive_at);
 
                 debug!(
+                    name,
                     ?peer_id,
                     wait = ?dampen_until.duration_since(Instant::now()),
                     "entering dampening period"
@@ -73,7 +75,7 @@ where
                     ret.map_err(|_| Error::from(ErrorKind::UnexpectedEof))?;
                 }
 
-                debug!(?peer_id, "dampening period over");
+                debug!(name, ?peer_id, "dampening period over");
 
                 let mut update_set = update_set.lock().unwrap();
 

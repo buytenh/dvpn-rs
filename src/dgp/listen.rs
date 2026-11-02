@@ -103,7 +103,7 @@ pub async fn listen_peer(
             "accepted connection from peer"
         );
 
-        let reader_writer = reader_writer(stream, local_id, peer_id, loc_rib_handle);
+        let reader_writer = reader_writer(stream, local_id, name, peer_id, loc_rib_handle);
 
         let err = tokio::select! {
             ret = incoming_connections.next() => {

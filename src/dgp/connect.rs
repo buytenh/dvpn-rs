@@ -81,7 +81,7 @@ pub async fn connect_peer(
                     "connected"
                 );
 
-                let err = reader_writer(stream, local_id, peer_id, loc_rib_handle).await;
+                let err = reader_writer(stream, local_id, name, peer_id, loc_rib_handle).await;
 
                 debug!(
                     ?local_id,
@@ -128,7 +128,8 @@ where
 
                 let (mut read_half, mut write_half) = stream.split();
 
-                let reader = dgp::reader(&mut read_half, None, peer_id, &mut update);
+                let reader =
+                    dgp::reader(&mut read_half, None, Some("monitor"), peer_id, &mut update);
 
                 let writer = dgp::writer_dummy(&mut write_half);
 

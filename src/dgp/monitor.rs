@@ -80,11 +80,13 @@ async fn monitor_connection(
     mut stream: TcpStream,
     loc_rib_handle: &LocRibHandle,
 ) {
+    let name = format!("monitor:{}", remote_addr);
+
     let (mut read_half, mut write_half) = stream.split();
 
     let err = tokio::select! {
         ret = dgp::reader_dummy(&mut read_half) => { ret },
-        ret = dgp::writer(&mut write_half, None, loc_rib_handle) => { ret },
+        ret = dgp::writer(&mut write_half, Some(&name), None, loc_rib_handle) => { ret },
     };
 
     debug!(
