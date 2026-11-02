@@ -40,6 +40,7 @@ use crate::{
 
 pub async fn connect_peer(
     local_id: &NodeId,
+    name: &str,
     peer_id: &NodeId,
     ifindex: u32,
     loc_rib_handle: &LocRibHandle,
@@ -54,7 +55,14 @@ pub async fn connect_peer(
     let remote_addr = SocketAddr::V6(SocketAddrV6::new(peer_id.to_link_local(), PORT, 0, ifindex));
 
     loop {
-        debug!(?local_id, ?local_addr, ?remote_addr, ?peer_id, "connecting");
+        debug!(
+            ?local_id,
+            ?local_addr,
+            name,
+            ?remote_addr,
+            ?peer_id,
+            "connecting"
+        );
 
         let socket = TcpSocket::new_v6()?;
         socket.bind(local_addr)?;
@@ -64,13 +72,21 @@ pub async fn connect_peer(
             .unwrap_or(Err(Error::from(ErrorKind::TimedOut)))
         {
             Ok(stream) => {
-                debug!(?local_id, ?local_addr, ?remote_addr, ?peer_id, "connected");
+                debug!(
+                    ?local_id,
+                    ?local_addr,
+                    name,
+                    ?remote_addr,
+                    ?peer_id,
+                    "connected"
+                );
 
                 let err = reader_writer(stream, local_id, peer_id, loc_rib_handle).await;
 
                 debug!(
                     ?local_id,
                     ?local_addr,
+                    name,
                     ?remote_addr,
                     ?peer_id,
                     ?err,
@@ -81,6 +97,7 @@ pub async fn connect_peer(
                 debug!(
                     ?local_id,
                     ?local_addr,
+                    name,
                     ?remote_addr,
                     ?peer_id,
                     ?err,

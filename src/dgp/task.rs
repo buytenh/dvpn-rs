@@ -228,6 +228,7 @@ impl DgpTask {
         if connect {
             self.dgp_command_tx
                 .send(DgpCommand::Connect {
+                    name: name.to_owned(),
                     peer_id: *peer_id,
                     ifindex,
                     dgp_shutdown_rx,
@@ -299,6 +300,7 @@ impl DgpTask {
 #[derive(Debug)]
 enum DgpCommand {
     Connect {
+        name: String,
         peer_id: NodeId,
         ifindex: u32,
         dgp_shutdown_rx: oneshot::Receiver<oneshot::Sender<()>>,
@@ -352,12 +354,14 @@ async fn dgp_task(
 
                 match cmd {
                     DgpCommand::Connect {
+                        name,
                         peer_id,
                         ifindex,
                         dgp_shutdown_rx,
                     } => {
                         connects.push(peer_connect(
                             &local_id,
+                            name,
                             peer_id,
                             ifindex,
                             &loc_rib_handle,
@@ -390,13 +394,14 @@ async fn dgp_task(
 
 async fn peer_connect(
     local_id: &NodeId,
+    name: String,
     peer_id: NodeId,
     ifindex: u32,
     loc_rib_handle: &LocRibHandle,
     dgp_shutdown_rx: oneshot::Receiver<oneshot::Sender<()>>,
 ) {
     tokio::select! {
-        _ = dgp::connect_peer(local_id, &peer_id, ifindex, loc_rib_handle) => { },
+        _ = dgp::connect_peer(local_id, &name, &peer_id, ifindex, loc_rib_handle) => { },
         _ = dgp_shutdown_rx => { },
     }
 }
