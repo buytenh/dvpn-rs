@@ -420,7 +420,7 @@ async fn dgp_local_lsa_updater(
         let local_lsa = dgp_task_state_handle.inner.lock().unwrap().local_lsa.sign();
 
         debug!(
-            version = format_args!("{:#018x}", local_lsa.version()),
+            version = format_args!("{:#012x}", local_lsa.version()),
             "updating local LSA"
         );
 

@@ -49,8 +49,8 @@ impl LsaVersionFilter {
 
                     debug!(
                         node_id = ?lsa.id(),
-                        old_version = format_args!("{:#018x}", old_version),
-                        version = format_args!("{:#018x}", lsa.version()),
+                        old_version = format_args!("{:#012x}", old_version),
+                        version = format_args!("{:#012x}", lsa.version()),
                         "updating highest LSA version seen"
                     );
                 }
@@ -60,7 +60,7 @@ impl LsaVersionFilter {
 
                 debug!(
                     node_id = ?lsa.id(),
-                    version = format_args!("{:#018x}", lsa.version()),
+                    version = format_args!("{:#012x}", lsa.version()),
                     "updating highest LSA version seen"
                 );
             }
@@ -73,8 +73,8 @@ impl LsaVersionFilter {
         match lsa.version().cmp(version) {
             Ordering::Less => {
                 warn!(
-                    seen_version = format_args!("{:#018x}", version),
-                    lsa_version = format_args!("{:#018x}", lsa.version()),
+                    seen_version = format_args!("{:#012x}", version),
+                    lsa_version = format_args!("{:#012x}", lsa.version()),
                     "rejecting older LSA"
                 );
 

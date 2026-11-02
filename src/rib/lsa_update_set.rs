@@ -69,9 +69,9 @@ impl<T: Debug> LsaUpdateSet<T> {
                     prev_seq,
                     seq,
                     ?node_id,
-                    old_version = format_args!("{:016x?}", old_version),
-                    intermediate_version = format_args!("{:016x?}", intermediate_version),
-                    new_version = format_args!("{:016x?}", new_version),
+                    old_version = format_args!("{:010x?}", old_version),
+                    intermediate_version = format_args!("{:010x?}", intermediate_version),
+                    new_version = format_args!("{:010x?}", new_version),
                     "merging new update with previous update"
                 );
 
@@ -83,9 +83,9 @@ impl<T: Debug> LsaUpdateSet<T> {
                     self.name,
                     seq,
                     ?node_id,
-                    old_version = format_args!("{:016x?}", old_version),
-                    intermediate_version = format_args!("{:016x?}", intermediate_version),
-                    new_version = format_args!("{:016x?}", new_version),
+                    old_version = format_args!("{:010x?}", old_version),
+                    intermediate_version = format_args!("{:010x?}", intermediate_version),
+                    new_version = format_args!("{:010x?}", new_version),
                     "new update obsoletes previous update"
                 );
             }
@@ -94,8 +94,8 @@ impl<T: Debug> LsaUpdateSet<T> {
                 self.name,
                 seq,
                 ?node_id,
-                old_version = format_args!("{:016x?}", old_version),
-                new_version = format_args!("{:016x?}", new_version),
+                old_version = format_args!("{:010x?}", old_version),
+                new_version = format_args!("{:010x?}", new_version),
                 "inserting update"
             );
 
@@ -127,8 +127,8 @@ impl<T: Debug> LsaUpdateSet<T> {
                 self.name,
                 seq,
                 node_id = ?update.node_id(),
-                old_version = format_args!("{:016x?}", old_version),
-                new_version = format_args!("{:016x?}", new_version),
+                old_version = format_args!("{:010x?}", old_version),
+                new_version = format_args!("{:010x?}", new_version),
                 "dequeuing update"
             );
 
