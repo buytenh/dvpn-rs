@@ -36,6 +36,7 @@ use crate::{
 
 pub async fn listen_peer(
     local_id: &NodeId,
+    name: &str,
     peer_id: &NodeId,
     ifindex: u32,
     loc_rib_handle: &LocRibHandle,
@@ -52,6 +53,16 @@ pub async fn listen_peer(
     let expected_remote_addr =
         SocketAddr::V6(SocketAddrV6::new(peer_id.to_link_local(), PORT, 0, ifindex));
 
+    debug!(
+        ?local_id,
+        name,
+        ?local_addr,
+        ifindex,
+        ?peer_id,
+        ?expected_remote_addr,
+        "listening for connections"
+    );
+
     let mut incoming_connections = pin!(stream! {
         loop {
             let (stream, remote_addr) = listening_socket.accept().await?;
@@ -59,6 +70,7 @@ pub async fn listen_peer(
             if remote_addr != expected_remote_addr {
                 info!(
                     ?local_id,
+                    name,
                     ?local_addr,
                     ifindex,
                     ?peer_id,
@@ -73,15 +85,6 @@ pub async fn listen_peer(
         }
     });
 
-    debug!(
-        ?local_id,
-        ?local_addr,
-        ifindex,
-        ?peer_id,
-        ?expected_remote_addr,
-        "listening for connections"
-    );
-
     let mut new_connection = None;
 
     loop {
@@ -92,6 +95,7 @@ pub async fn listen_peer(
 
         debug!(
             ?local_id,
+            name,
             ?local_addr,
             ifindex,
             ?peer_id,
@@ -112,6 +116,7 @@ pub async fn listen_peer(
 
         debug!(
             ?local_id,
+            name,
             ?local_addr,
             ifindex,
             ?peer_id,

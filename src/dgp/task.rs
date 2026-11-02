@@ -238,6 +238,7 @@ impl DgpTask {
         } else {
             self.dgp_command_tx
                 .send(DgpCommand::Listen {
+                    name: name.to_owned(),
                     peer_id: *peer_id,
                     ifindex,
                     dgp_shutdown_rx,
@@ -306,6 +307,7 @@ enum DgpCommand {
         dgp_shutdown_rx: oneshot::Receiver<oneshot::Sender<()>>,
     },
     Listen {
+        name: String,
         peer_id: NodeId,
         ifindex: u32,
         dgp_shutdown_rx: oneshot::Receiver<oneshot::Sender<()>>,
@@ -369,12 +371,14 @@ async fn dgp_task(
                         ));
                     }
                     DgpCommand::Listen {
+                        name,
                         peer_id,
                         ifindex,
                         dgp_shutdown_rx,
                     } => {
                         listens.push(peer_listen(
                             &local_id,
+                            name,
                             peer_id,
                             ifindex,
                             &loc_rib_handle,
@@ -408,13 +412,14 @@ async fn peer_connect(
 
 async fn peer_listen(
     local_id: &NodeId,
+    name: String,
     peer_id: NodeId,
     ifindex: u32,
     loc_rib_handle: &LocRibHandle,
     dgp_shutdown_rx: oneshot::Receiver<oneshot::Sender<()>>,
 ) {
     tokio::select! {
-        _ = dgp::listen_peer(local_id, &peer_id, ifindex, loc_rib_handle) => { },
+        _ = dgp::listen_peer(local_id, &name, &peer_id, ifindex, loc_rib_handle) => { },
         _ = dgp_shutdown_rx => { },
     }
 }
