@@ -17,7 +17,7 @@
  * Boston, MA 02110-1301, USA.
  */
 
-use crate::lsa::Lsa;
+use crate::lsa::{AttrData, AttrKey, Lsa, attr::ATTR_TYPE_VERSION};
 
 #[derive(Debug)]
 pub struct Unverified;
@@ -25,5 +25,24 @@ pub struct Unverified;
 impl Lsa<Unverified> {
     pub fn is_withdrawal(&self) -> bool {
         self.root.attr_set.is_empty()
+    }
+
+    // For debugging purposes.
+    // This has to perform all the sanity checks, as the LSA is unverified.
+    pub fn version(&self) -> Option<u64> {
+        let key = AttrKey {
+            attr_type: ATTR_TYPE_VERSION,
+            key: None,
+        };
+
+        if let Some(val) = self.root.attr_set.get(&key)
+            && val.is_signed
+            && let AttrData::Value(val) = &val.data
+            && val.len() == size_of::<u64>()
+        {
+            Some(u64::from_be_bytes(val[..].try_into().unwrap()))
+        } else {
+            None
+        }
     }
 }

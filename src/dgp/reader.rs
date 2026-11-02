@@ -27,7 +27,7 @@ use tokio::{
     io::AsyncRead,
     time::{Instant, timeout, timeout_at},
 };
-use tracing::{debug, info};
+use tracing::{debug, info, trace};
 
 use crate::{
     NodeId,
@@ -58,11 +58,30 @@ where
         debug_assert_eq!(updates.len(), 0);
 
         match timeout(KEEPALIVE_TIMEOUT, lsa_reader.read()).await {
-            Ok(Ok(None)) => continue,
-            Ok(Ok(Some(lsa))) => updates.push(lsa),
-            Ok(Err(err)) => return Err(err),
+            Ok(Ok(None)) => {
+                trace!(?local_id, ?peer_id, "received keepalive");
+
+                continue;
+            }
+            Ok(Ok(Some(lsa))) => {
+                debug!(
+                    ?local_id,
+                    ?peer_id,
+                    id = ?lsa.id(),
+                    version = format_args!("{:010x?}", lsa.version()),
+                    "received LSA"
+                );
+
+                updates.push(lsa);
+            }
+            Ok(Err(err)) => {
+                info!(?local_id, ?peer_id, ?err, "receive error");
+
+                return Err(err);
+            }
             Err(_) => {
                 debug!(?local_id, ?peer_id, "keepalive timeout");
+
                 return Err(Error::from(ErrorKind::TimedOut));
             }
         }
@@ -71,14 +90,28 @@ where
 
         loop {
             match timeout_at(batch_until, lsa_reader.read()).await {
-                Ok(Ok(None)) => break,
+                Ok(Ok(None)) => {
+                    debug!(?local_id, ?peer_id, "end of batch");
+
+                    break;
+                }
                 Ok(Ok(Some(lsa))) => {
+                    debug!(
+                        ?local_id,
+                        ?peer_id,
+                        id = ?lsa.id(),
+                        version = format_args!("{:010x?}", lsa.version()),
+                        "received follow-up LSA"
+                    );
+
                     updates.push(lsa);
+
                     continue;
                 }
                 Ok(Err(err)) => return Err(err),
                 Err(_) => {
                     info!(?local_id, ?peer_id, "batch read timeout");
+
                     break;
                 }
             }
