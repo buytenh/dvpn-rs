@@ -231,9 +231,7 @@ impl ConfigParseState {
 
             let peer_connect_fingerprint = peer_connect
                 .as_ref()
-                .and_then(|peer_connect| peer_connect.strip_prefix("z2bq"))
-                .and_then(|fingerprint| fingerprint.split_at_checked(52))
-                .and_then(|(fingerprint, _rest)| NodeId::from_str(fingerprint).ok());
+                .and_then(|hostname| NodeId::from_hostname(hostname));
 
             let peer_fingerprint = match self.peer_fingerprint.take() {
                 None => match peer_connect_fingerprint {

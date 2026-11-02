@@ -101,6 +101,24 @@ impl NodeId {
 
         Ok(())
     }
+
+    pub fn from_hostname(hostname: &str) -> Option<NodeId> {
+        const FINGERPRINT_HOSTNAME_PREFIX: &str = "z2bq";
+
+        let mut host = hostname;
+
+        if let Some((host_part, _domain_part)) = hostname.split_once('.') {
+            host = host_part;
+        }
+
+        if let Some((prefix, nodeid)) = host.split_at_checked(FINGERPRINT_HOSTNAME_PREFIX.len())
+            && prefix.eq_ignore_ascii_case(FINGERPRINT_HOSTNAME_PREFIX)
+        {
+            NodeId::from_str(nodeid).ok()
+        } else {
+            None
+        }
+    }
 }
 
 impl Debug for NodeId {
@@ -165,6 +183,11 @@ fn test_base32() {
     assert_eq!(fmt, "0804j1j05j1g0441bs2sj6s1h04219d2n85dkc03tj6q1gn3ys70");
 
     assert_eq!(NodeId::from_str(&fmt).unwrap(), node_id);
+
+    assert_eq!(
+        NodeId::from_str("0804J1J05J1G0441BS2SJ6S1H04219D2N85DKC03TJ6Q1GN3YS70").unwrap(),
+        node_id
+    );
 }
 
 #[test]
@@ -206,5 +229,38 @@ fn test_hex_narrow() {
         NodeId::from_str(&"0:1:2:3:4:5:6:7:8:9:a:b:c:d:e:f:0:1:2:3:4:5:6:7:8:9:a:b:c:d:e:f")
             .unwrap(),
         node_id
+    );
+}
+
+#[test]
+fn test_hostname() {
+    let node_id = NodeId::new(&[
+        0x00, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08, 0x09, 0x0a, 0x0b, 0x0c, 0x0d, 0x0e,
+        0x0f, 0x10, 0x11, 0x12, 0x13, 0x14, 0x15, 0x16, 0x17, 0x18, 0x19, 0x1a, 0x1b, 0x1c, 0x1d,
+        0x1e, 0x1f,
+    ]);
+
+    assert_eq!(
+        NodeId::from_hostname("z2bq0804j1j05j1g0441bs2sj6s1h04219d2n85dkc03tj6q1gn3ys70"),
+        Some(node_id),
+    );
+
+    assert_eq!(
+        NodeId::from_hostname(
+            "z2bq0804j1j05j1g0441bs2sj6s1h04219d2n85dkc03tj6q1gn3ys70.example.com"
+        ),
+        Some(node_id),
+    );
+
+    assert_eq!(
+        NodeId::from_hostname(
+            "Z2BQ0804J1J05J1G0441BS2SJ6S1H04219D2N85DKC03TJ6Q1GN3YS70.EXAMPLE.COM"
+        ),
+        Some(node_id),
+    );
+
+    assert_eq!(
+        NodeId::from_hostname("z3bq0804j1j05j1g0441bs2sj6s1h04219d2n85dkc03tj6q1gn3ys70"),
+        None,
     );
 }
