@@ -98,6 +98,7 @@ impl DgpTask {
 
     pub async fn new_direct_peer<'a>(
         &'a self,
+        name: &'a str,
         peer_id: &'a NodeId,
         itf: &'a str,
         ifindex: u32,
@@ -106,6 +107,7 @@ impl DgpTask {
     ) -> (oneshot::Receiver<oneshot::Sender<()>>, DirectPeerGuard<'a>) {
         debug!(
             local_id = ?self.local_id,
+            name,
             ?peer_id,
             itf,
             connect,
@@ -140,6 +142,7 @@ impl DgpTask {
                     None => {
                         debug!(
                             local_id = ?self.local_id,
+                            name,
                             ?peer_id,
                             itf,
                             connect,
@@ -172,6 +175,7 @@ impl DgpTask {
                         info!(
                             local_id = ?self.local_id,
                             old_itf = old_direct_peer.itf,
+                            name,
                             ?peer_id,
                             itf,
                             connect,
@@ -204,6 +208,7 @@ impl DgpTask {
 
                     info!(
                         local_id = ?self.local_id,
+                        name,
                         ?peer_id,
                         old_itf = old_direct_peer.itf,
                         itf,

@@ -187,7 +187,7 @@ async fn listen_connection(
             // tconn_shutdown_rx must be declared before peer_guard, so that
             // peer_guard is dropped first in case this Future is cancelled.
             let (tconn_shutdown_rx, mut peer_guard) = dgp_task
-                .new_direct_peer(&peer_id, itf.name(), ifindex, false, peer_type)
+                .new_direct_peer(&name, &peer_id, itf.name(), ifindex, false, peer_type)
                 .await;
 
             tokio::select! {
