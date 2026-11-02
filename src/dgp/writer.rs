@@ -28,6 +28,7 @@ use tokio::{
     time,
     time::{Instant, timeout_at},
 };
+use tracing::debug;
 
 use crate::{
     NodeId,
@@ -62,9 +63,17 @@ where
 
                 let dampen_until = (Instant::now() + DAMPEN_TIME).min(send_keepalive_at);
 
+                debug!(
+                    ?peer_id,
+                    wait = ?dampen_until.duration_since(Instant::now()),
+                    "entering dampening period"
+                );
+
                 while let Ok(ret) = timeout_at(dampen_until, rx.changed()).await {
                     ret.map_err(|_| Error::from(ErrorKind::UnexpectedEof))?;
                 }
+
+                debug!(?peer_id, "dampening period over");
 
                 let mut update_set = update_set.lock().unwrap();
 
