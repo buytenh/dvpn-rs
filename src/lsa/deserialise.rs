@@ -93,12 +93,7 @@ impl<'a> LsaDeserialiseBuf<'a> {
             )
         })?;
 
-        let attr_set = lsa_buf.deserialise_attr_set().ok_or_else(|| {
-            Error::new(
-                ErrorKind::InvalidData,
-                "LSA parsing error: truncated AttrSet",
-            )
-        })?;
+        let attr_set = lsa_buf.deserialise_attr_set()?;
 
         Ok(Some(Lsa {
             id: NodeId::new(id),
@@ -173,34 +168,72 @@ impl<'a> LsaDeserialiseBuf<'a> {
         }
     }
 
-    fn deserialise_attr_set(&mut self) -> Option<AttrSet> {
+    fn deserialise_attr_set(&mut self) -> Result<AttrSet, Error> {
         let mut attr_set = BTreeMap::new();
 
         while !self.buf.is_empty() {
-            let attr_type = self.deserialise_integer().ok()?;
+            let attr_type = self.deserialise_integer()?;
 
-            let flags = self.deserialise_integer().ok()?;
+            let flags = self.deserialise_integer()?;
 
             let key = AttrKey {
                 attr_type,
                 key: if (flags & LSA_ATTR_FLAG_HAS_KEY) != 0 {
-                    let keylen = usize::try_from(self.deserialise_integer().ok()?).ok()?;
-                    Some((*self.take_bytes(keylen)?).into())
+                    let keylen = self.deserialise_integer()?;
+
+                    let keylen = usize::try_from(keylen).map_err(|err| {
+                        Error::new(
+                            ErrorKind::InvalidData,
+                            format!("LSA AttrSet parsing error: {}", err),
+                        )
+                    })?;
+
+                    let keybytes = self.take_bytes(keylen).ok_or_else(|| {
+                        Error::new(
+                            ErrorKind::InvalidData,
+                            "LSA parsing error: truncated key in AttrSet",
+                        )
+                    })?;
+
+                    Some((*keybytes).into())
                 } else {
                     None
                 },
             };
 
-            let valuelen = usize::try_from(self.deserialise_integer().ok()?).ok()?;
-            let value = self.take_bytes(valuelen)?;
+            if attr_set.contains_key(&key) {
+                return Err(Error::new(
+                    ErrorKind::InvalidData,
+                    format!(
+                        "LSA parsing error: attribute set contains duplicate key {:?}",
+                        key
+                    ),
+                ));
+            }
+
+            let valuelen = self.deserialise_integer()?;
+
+            let valuelen = usize::try_from(valuelen).map_err(|err| {
+                Error::new(
+                    ErrorKind::InvalidData,
+                    format!("LSA AttrSet parsing error: {}", err),
+                )
+            })?;
+
+            let valuebytes = self.take_bytes(valuelen).ok_or_else(|| {
+                Error::new(
+                    ErrorKind::InvalidData,
+                    "LSA parsing error: truncated value in AttrSet",
+                )
+            })?;
 
             let data = if (flags & LSA_ATTR_FLAG_DATA_IS_TLV) != 0 {
-                let mut value_parse_buf = LsaDeserialiseBuf { buf: value };
+                let mut value_parse_buf = LsaDeserialiseBuf { buf: valuebytes };
                 let value_attr_set = value_parse_buf.deserialise_attr_set()?;
 
                 AttrData::Set(value_attr_set)
             } else {
-                AttrData::Value((*value).into())
+                AttrData::Value((*valuebytes).into())
             };
 
             let value = AttrValue {
@@ -211,7 +244,7 @@ impl<'a> LsaDeserialiseBuf<'a> {
             attr_set.insert(key, value);
         }
 
-        Some(AttrSet { attr_set })
+        Ok(AttrSet { attr_set })
     }
 }
 
@@ -340,4 +373,26 @@ fn test_simple() {
     assert_eq!(value.data, AttrData::Value(Box::new([0xaa])));
 
     assert!(lsa.root.attr_set.is_empty());
+}
+
+#[test]
+fn test_duplicate_key() {
+    LsaDeserialiseBuf {
+        buf: &[
+            0x28, // LSA length
+            0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa,
+            0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa,
+            0xaa, 0xaa, 0xaa, 0xaa, // node ID
+            0x01, // attr_type
+            0x00, // flags
+            0x01, // value length
+            0xaa, // value
+            0x01, // attr_type
+            0x00, // flags
+            0x01, // value length
+            0xaa, // value
+        ],
+    }
+    .deserialise()
+    .unwrap_err();
 }
