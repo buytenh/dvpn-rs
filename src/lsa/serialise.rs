@@ -112,3 +112,53 @@ pub fn serialise_withdrawal_into(out: &mut Vec<u8>, node_id: &NodeId) {
 
     serialise_byte_slice(out, &temp);
 }
+
+#[cfg(test)]
+mod test {
+    use std::collections::BTreeMap;
+
+    use crate::{
+        NodeId,
+        lsa::{AttrData, AttrKey, AttrSet, AttrValue, Lsa},
+    };
+
+    #[test]
+    fn test_serialise() {
+        let lsa = Lsa {
+            id: NodeId::new(&[
+                0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa,
+                0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa,
+                0xaa, 0xaa, 0xaa, 0xaa,
+            ]),
+            root: AttrSet {
+                attr_set: BTreeMap::from([(
+                    AttrKey {
+                        attr_type: 1,
+                        key: None,
+                    },
+                    AttrValue {
+                        is_signed: false,
+                        data: AttrData::Value(Box::new([0xaa])),
+                    },
+                )]),
+            },
+            state: 0,
+        };
+
+        let bytes = lsa.serialise_internal(false);
+
+        assert_eq!(
+            *bytes,
+            [
+                0x24, // LSA length
+                0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa,
+                0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa,
+                0xaa, 0xaa, 0xaa, 0xaa, // node ID
+                0x01, // attr_type
+                0x00, // flags
+                0x01, // value length
+                0xaa, // value
+            ],
+        );
+    }
+}
