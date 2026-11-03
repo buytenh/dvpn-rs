@@ -17,11 +17,15 @@
  * Boston, MA 02110-1301, USA.
  */
 
-use std::{io::Error, mem, os::fd::RawFd, time::Duration};
+use std::{collections::VecDeque, io::Error, mem, os::fd::RawFd, time::Duration};
 
 use tokio::time::sleep;
+use tracing::trace;
 
 use crate::dgp::DirectPeerGuard;
+
+const SAMPLE_INTERVAL: Duration = Duration::from_secs(1);
+const NUM_SAMPLES: usize = 300;
 
 pub async fn rtt_monitor<'a, F>(
     raw_fd: RawFd,
@@ -30,18 +34,25 @@ pub async fn rtt_monitor<'a, F>(
 ) where
     F: Fn(u16, u16),
 {
-    sleep(Duration::from_secs(5)).await;
+    let mut rtts = VecDeque::new();
 
     loop {
-        let rtt = tcp_rtt(raw_fd).unwrap();
+        sleep(SAMPLE_INTERVAL).await;
 
-        let previous_metric = peer_guard.update_metric(rtt);
-
-        if previous_metric != rtt {
-            log_metric_change(previous_metric, rtt);
+        if rtts.len() >= NUM_SAMPLES {
+            rtts.pop_front();
         }
+        rtts.push_back(tcp_rtt(raw_fd).unwrap());
 
-        sleep(Duration::from_secs(60)).await;
+        let metric = rtts.iter().min().copied().unwrap_or(10000);
+
+        trace!(raw_fd, metric, ?rtts, "new RTT sample");
+
+        let previous_metric = peer_guard.update_metric(metric);
+
+        if previous_metric != metric {
+            log_metric_change(previous_metric, metric);
+        }
     }
 }
 
