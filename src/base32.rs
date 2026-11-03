@@ -19,6 +19,7 @@
 
 use std::io::{Error, ErrorKind};
 
+// DNSCurve Base-32 alphabet from draft-dempsky-dnscurve-01
 const BASE32: [u8; 32] = *b"0123456789bcdfghjklmnpqrstuvwxyz";
 
 const _: () = {
