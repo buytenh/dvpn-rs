@@ -1,6 +1,6 @@
 /*
  * dvpn, a multipoint vpn implementation
- * Copyright (C) 2023, 2024 Lennert Buytenhek
+ * Copyright (C) 2023, 2024, 2026 Lennert Buytenhek
  *
  * This library is free software; you can redistribute it and/or modify
  * it under the terms of the GNU Lesser General Public License version
@@ -99,13 +99,6 @@ impl<'a> LsaDeserialiseBuf<'a> {
                 "LSA parsing error: truncated AttrSet",
             )
         })?;
-
-        if !lsa_buf.buf.is_empty() {
-            return Err(Error::new(
-                ErrorKind::InvalidData,
-                "LSA parsing error: excess data",
-            ));
-        }
 
         Ok(Some(Lsa {
             id: NodeId::new(id),
@@ -229,7 +222,7 @@ impl<'a> LsaDeserialiseBuf<'a> {
 }
 
 #[test]
-fn test() {
+fn test_integer() {
     assert_eq!(
         LsaDeserialiseBuf { buf: &[0x00] }
             .deserialise_integer()
@@ -267,4 +260,90 @@ fn test() {
         .deserialise_integer()
         .is_err()
     );
+}
+
+#[test]
+fn test_empty() {
+    LsaDeserialiseBuf { buf: &[] }.deserialise().unwrap_err();
+}
+
+#[test]
+fn test_keepalive() {
+    assert!(
+        LsaDeserialiseBuf { buf: &[0x00] }
+            .deserialise()
+            .unwrap()
+            .is_none(),
+    );
+}
+
+#[test]
+fn test_truncated() {
+    LsaDeserialiseBuf { buf: &[0x20] }
+        .deserialise()
+        .unwrap_err();
+}
+
+#[test]
+fn test_withdraw() {
+    let lsa: Lsa<Unverified> = LsaDeserialiseBuf {
+        buf: &[
+            0x20, // LSA length
+            0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa,
+            0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa,
+            0xaa, 0xaa, 0xaa, 0xaa, // node ID
+        ],
+    }
+    .deserialise()
+    .unwrap()
+    .unwrap();
+
+    assert_eq!(
+        lsa.id(),
+        &NodeId::new(&[
+            0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa,
+            0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa,
+            0xaa, 0xaa, 0xaa, 0xaa
+        ])
+    );
+
+    assert!(lsa.root.attr_set.is_empty());
+}
+
+#[test]
+fn test_simple() {
+    let mut lsa: Lsa<Unverified> = LsaDeserialiseBuf {
+        buf: &[
+            0x24, // LSA length
+            0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa,
+            0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa,
+            0xaa, 0xaa, 0xaa, 0xaa, // node ID
+            0x01, // attr_type
+            0x00, // flags
+            0x01, // value length
+            0xaa, // value
+        ],
+    }
+    .deserialise()
+    .unwrap()
+    .unwrap();
+
+    assert_eq!(
+        lsa.id(),
+        &NodeId::new(&[
+            0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa,
+            0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa,
+            0xaa, 0xaa, 0xaa, 0xaa
+        ])
+    );
+
+    let (key, value) = lsa.root.attr_set.pop_first().unwrap();
+
+    assert_eq!(key.attr_type, 1);
+    assert!(key.key.is_none());
+
+    assert_eq!(value.is_signed, false);
+    assert_eq!(value.data, AttrData::Value(Box::new([0xaa])));
+
+    assert!(lsa.root.attr_set.is_empty());
 }
