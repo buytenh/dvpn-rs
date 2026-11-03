@@ -52,3 +52,98 @@ impl PartialOrd for AttrKey {
         Some(self.cmp(other))
     }
 }
+
+#[test]
+fn test_cmp_key() {
+    let a = AttrKey {
+        attr_type: 1,
+        key: None,
+    };
+
+    let b = AttrKey {
+        attr_type: 2,
+        key: None,
+    };
+
+    assert!(a < b);
+    assert!(a == a);
+    assert!(b > a);
+}
+
+#[test]
+fn test_cmp_key_nokey() {
+    let a = AttrKey {
+        attr_type: 1,
+        key: None,
+    };
+
+    let b = AttrKey {
+        attr_type: 1,
+        key: Some(Box::from([0x00])),
+    };
+
+    assert!(a < b);
+    assert!(a == a);
+}
+
+#[test]
+fn test_cmp_keys() {
+    let a = AttrKey {
+        attr_type: 1,
+        key: Some(Box::from([0x00])),
+    };
+
+    let b = AttrKey {
+        attr_type: 1,
+        key: Some(Box::from([0x01])),
+    };
+
+    assert!(a < b);
+    assert!(a == a);
+}
+
+#[test]
+fn test_cmp_prefix() {
+    let a = AttrKey {
+        attr_type: 1,
+        key: Some(Box::from([0x00, 0x00])),
+    };
+
+    let b = AttrKey {
+        attr_type: 1,
+        key: Some(Box::from([0x01])),
+    };
+
+    assert!(a < b);
+    assert!(a == a);
+}
+
+#[test]
+fn test_cmp_prefix2() {
+    let a = AttrKey {
+        attr_type: 1,
+        key: Some(Box::from([0x00])),
+    };
+
+    let b = AttrKey {
+        attr_type: 1,
+        key: Some(Box::from([0x01, 0x00])),
+    };
+
+    assert!(a < b);
+}
+
+#[test]
+fn test_cmp_length() {
+    let a = AttrKey {
+        attr_type: 1,
+        key: Some(Box::from([0x00])),
+    };
+
+    let b = AttrKey {
+        attr_type: 1,
+        key: Some(Box::from([0x00, 0x00])),
+    };
+
+    assert!(a < b);
+}
