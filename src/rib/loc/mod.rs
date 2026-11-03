@@ -25,6 +25,7 @@ mod version_filter;
 use std::{
     collections::BTreeMap,
     sync::{Arc, Mutex},
+    time::Instant,
 };
 
 pub use handle::LocRibHandle;
@@ -73,7 +74,7 @@ impl LocRib {
         Self::lsa_insert(
             &mut self.lsas,
             &self.local_id,
-            LocRibLsa::Valid(Arc::new(lsa)),
+            LocRibLsa::Valid(Arc::new(lsa), Instant::now()),
         );
 
         let mut updates_out = Vec::<LsaUpdate<Rib>>::new();
@@ -89,7 +90,7 @@ impl LocRib {
         lsa: LocRibLsa,
     ) {
         let node_id = match &lsa {
-            LocRibLsa::Valid(lsa) => lsa.id(),
+            LocRibLsa::Valid(lsa, _) => lsa.id(),
             LocRibLsa::Invalid(lsa, _) => lsa.id(),
         };
 
@@ -169,7 +170,10 @@ impl LocRib {
                     Self::lsa_insert(
                         &mut self.lsas,
                         peer_id,
-                        LocRibLsa::Valid(Arc::new((*lsa).clone().rib(&self.local_id))),
+                        LocRibLsa::Valid(
+                            Arc::new((*lsa).clone().rib(&self.local_id)),
+                            Instant::now(),
+                        ),
                     );
 
                     self.check_if_best_lsa_changed(&mut updates_out, node_id, previous_best);
@@ -226,7 +230,7 @@ impl LsaCollection for LocRib {
         let mut best: Option<&Arc<Lsa<Valid<Rib>>>> = None;
 
         if let Some(node_heap) = self.lsas.get(node_id)
-            && let Some((_peer_id, LocRibLsa::Valid(lsa))) = node_heap.peek_first()
+            && let Some((_peer_id, LocRibLsa::Valid(lsa, _insertion_time))) = node_heap.peek_first()
             && self.version_filter.check(lsa).is_ok()
         {
             best = Some(lsa);

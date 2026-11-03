@@ -17,7 +17,7 @@
  * Boston, MA 02110-1301, USA.
  */
 
-use std::{cmp::Ordering, sync::Arc};
+use std::{cmp::Ordering, sync::Arc, time::Instant};
 
 use crate::lsa::{
     Lsa, Valid,
@@ -26,30 +26,37 @@ use crate::lsa::{
 
 #[derive(Debug)]
 pub enum LocRibLsa {
-    Valid(Arc<Lsa<Valid<Rib>>>),
+    Valid(Arc<Lsa<Valid<Rib>>>, Instant),
     Invalid(Arc<Lsa<Valid<Remote>>>, String),
 }
 
 impl Eq for LocRibLsa {}
 
+// Sorting rules for LOC-RIB LSAs:
+// 1. Prefer valid LSAs over invalid LSAs
+// 2. Prefer higher LSA version number
+// 3. Prefer shorter LSA ADV-PATH
+// 4. Prefer earlier LOC-RIB insertion time
+// 5. Use Arc pointer as tie-breaker
 impl Ord for LocRibLsa {
     fn cmp(&self, other: &Self) -> Ordering {
         match self {
-            LocRibLsa::Valid(a) => match other {
-                LocRibLsa::Valid(b) => b.version().cmp(&a.version()).then_with(|| {
-                    a.adv_path_len()
-                        .cmp(&b.adv_path_len())
-                        .then_with(|| Arc::as_ptr(a).cmp(&Arc::as_ptr(b)))
-                }),
+            LocRibLsa::Valid(a, atime) => match other {
+                LocRibLsa::Valid(b, btime) => b
+                    .version()
+                    .cmp(&a.version())
+                    .then_with(|| a.adv_path_len().cmp(&b.adv_path_len()))
+                    .then_with(|| atime.cmp(&btime))
+                    .then_with(|| Arc::as_ptr(a).cmp(&Arc::as_ptr(b))),
                 LocRibLsa::Invalid(_, _) => Ordering::Less,
             },
             LocRibLsa::Invalid(a, _) => match other {
-                LocRibLsa::Valid(_) => Ordering::Greater,
-                LocRibLsa::Invalid(b, _) => b.version().cmp(&a.version()).then_with(|| {
-                    a.adv_path_len()
-                        .cmp(&b.adv_path_len())
-                        .then_with(|| Arc::as_ptr(a).cmp(&Arc::as_ptr(b)))
-                }),
+                LocRibLsa::Valid(_, _) => Ordering::Greater,
+                LocRibLsa::Invalid(b, _) => b
+                    .version()
+                    .cmp(&a.version())
+                    .then_with(|| a.adv_path_len().cmp(&b.adv_path_len()))
+                    .then_with(|| Arc::as_ptr(a).cmp(&Arc::as_ptr(b))),
             },
         }
     }
