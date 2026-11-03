@@ -30,3 +30,15 @@ pub fn generate_self_signed(key: &PKey<Private>) -> Result<X509, Error> {
 
     Ok(x509builder.build())
 }
+
+#[cfg(test)]
+mod test {
+    use openssl::{pkey::PKey, rsa::Rsa};
+
+    use super::generate_self_signed;
+
+    #[test]
+    fn test_generate() {
+        generate_self_signed(&PKey::from_rsa(Rsa::generate(512).unwrap()).unwrap()).unwrap();
+    }
+}
