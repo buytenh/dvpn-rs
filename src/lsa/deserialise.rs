@@ -181,40 +181,34 @@ impl<'a> LsaDeserialiseBuf<'a> {
 
             let flags = self.deserialise_integer().ok()?;
 
-            let key: Option<Box<[u8]>> = if (flags & LSA_ATTR_FLAG_HAS_KEY) != 0 {
-                let keylen = self.deserialise_integer().ok()?;
-                let keylen = usize::try_from(keylen).ok()?;
-                Some((*self.take_bytes(keylen)?).into())
-            } else {
-                None
+            let key = AttrKey {
+                attr_type,
+                key: if (flags & LSA_ATTR_FLAG_HAS_KEY) != 0 {
+                    let keylen = usize::try_from(self.deserialise_integer().ok()?).ok()?;
+                    Some((*self.take_bytes(keylen)?).into())
+                } else {
+                    None
+                },
             };
 
-            let is_signed: bool = (flags & LSA_ATTR_FLAG_SIGNED) != 0;
-
-            let valuelen = self.deserialise_integer().ok()?;
-            let valuelen = usize::try_from(valuelen).ok()?;
+            let valuelen = usize::try_from(self.deserialise_integer().ok()?).ok()?;
             let value = self.take_bytes(valuelen)?;
 
-            if (flags & LSA_ATTR_FLAG_DATA_IS_TLV) != 0 {
+            let data = if (flags & LSA_ATTR_FLAG_DATA_IS_TLV) != 0 {
                 let mut value_parse_buf = LsaDeserialiseBuf { buf: value };
                 let value_attr_set = value_parse_buf.deserialise_attr_set()?;
 
-                attr_set.insert(
-                    AttrKey { attr_type, key },
-                    AttrValue {
-                        is_signed,
-                        data: AttrData::Set(value_attr_set),
-                    },
-                );
+                AttrData::Set(value_attr_set)
             } else {
-                attr_set.insert(
-                    AttrKey { attr_type, key },
-                    AttrValue {
-                        is_signed,
-                        data: AttrData::Value((*value).into()),
-                    },
-                );
-            }
+                AttrData::Value((*value).into())
+            };
+
+            let value = AttrValue {
+                is_signed: (flags & LSA_ATTR_FLAG_SIGNED) != 0,
+                data,
+            };
+
+            attr_set.insert(key, value);
         }
 
         Some(AttrSet { attr_set })
