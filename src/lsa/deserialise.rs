@@ -64,20 +64,23 @@ struct LsaDeserialiseBuf<'a> {
 
 impl<'a> LsaDeserialiseBuf<'a> {
     fn deserialise(&mut self) -> Result<Option<Lsa<Unverified>>, Error> {
-        let lsa_length = self.deserialise_integer()?;
+        let serialised_length = self.deserialise_integer()?;
 
-        if lsa_length == 0 {
+        if serialised_length == 0 {
             return Ok(None);
         }
 
-        let Ok(lsa_length) = usize::try_from(lsa_length) else {
+        let Ok(serialised_length) = usize::try_from(serialised_length) else {
             return Err(Error::new(
                 ErrorKind::InvalidData,
-                format!("LSA parsing error: oversized LSA of {} bytes", lsa_length),
+                format!(
+                    "LSA parsing error: oversized LSA of {} bytes",
+                    serialised_length
+                ),
             ));
         };
 
-        let lsa_bytes = self.take_bytes(lsa_length).ok_or_else(|| {
+        let lsa_bytes = self.take_bytes(serialised_length).ok_or_else(|| {
             Error::new(
                 ErrorKind::InvalidData,
                 "LSA parsing error: incomplete packet",
