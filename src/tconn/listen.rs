@@ -301,7 +301,10 @@ fn server_ssl_context(
     );
 
     builder.set_options(
-        (SslOptions::ALL | SslOptions::NO_COMPRESSION | SslOptions::NO_SSL_MASK)
+        (SslOptions::ALL
+            | SslOptions::NO_COMPRESSION
+            | SslOptions::NO_SSL_MASK
+            | SslOptions::NO_RENEGOTIATION)
             & !SslOptions::NO_TLSV1_3,
     );
 
