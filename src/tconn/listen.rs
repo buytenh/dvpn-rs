@@ -243,7 +243,7 @@ fn server_ssl_context(
     let mut builder = SslContextBuilder::new(SslMethod::tls_server())?;
 
     builder.set_verify_callback(
-        SslVerifyMode::PEER,
+        SslVerifyMode::PEER | SslVerifyMode::FAIL_IF_NO_PEER_CERT,
         move |_verify_ok, x509_store_context| {
             let configured_peers = configured_peers.lock().unwrap();
 
