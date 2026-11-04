@@ -49,7 +49,7 @@ use crate::{
     NodeId,
     config::PeerType,
     dgp::DgpTask,
-    tconn::{HANDSHAKE_TIMEOUT, bridge_tun, rtt_monitor},
+    tconn::{HANDSHAKE_TIMEOUT, bridge_tun, rtt_monitor, tconn_mtu},
     tun,
 };
 
@@ -159,13 +159,6 @@ async fn listen_connection(
                 return Ok(());
             };
 
-            let itf = tun::new("dvpn%d", 1448, &local_id)?;
-
-            let ifindex = unsafe { if_nametoindex(CString::new(itf.name())?.as_ptr()) };
-
-            // TODO: make this non-lethal
-            assert_ne!(ifindex, 0);
-
             debug!(
                 ?local_id,
                 ?listen_addr,
@@ -173,9 +166,17 @@ async fn listen_connection(
                 name,
                 ?peer_id,
                 ?peer_type,
-                itf = itf.name(),
                 "TLS handshake complete",
             );
+
+            let raw_fd = tls_stream.get_ref().get_ref().as_raw_fd();
+
+            let itf = tun::new("dvpn%d", tconn_mtu(raw_fd), &local_id)?;
+
+            let ifindex = unsafe { if_nametoindex(CString::new(itf.name())?.as_ptr()) };
+
+            // TODO: make this non-lethal
+            assert_ne!(ifindex, 0);
 
             // This must be declared before peer_guard, so that peer_guard
             // is dropped first in case this Future is cancelled.
@@ -186,8 +187,6 @@ async fn listen_connection(
             let (tconn_shutdown_rx, mut peer_guard) = dgp_task
                 .new_direct_peer(&name, &peer_id, itf.name(), ifindex, false, peer_type)
                 .await;
-
-            let raw_fd = tls_stream.get_ref().get_ref().as_raw_fd();
 
             tokio::select! {
                 ret = tconn_shutdown_rx => {

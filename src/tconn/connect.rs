@@ -44,7 +44,7 @@ use crate::{
     NodeId,
     config::PeerType,
     dgp::DgpTask,
-    tconn::{HANDSHAKE_TIMEOUT, bridge_tun, rtt_monitor},
+    tconn::{HANDSHAKE_TIMEOUT, bridge_tun, rtt_monitor, tconn_mtu},
     tun,
 };
 
@@ -126,7 +126,9 @@ pub async fn connect(
                             "TLS handshake complete"
                         );
 
-                        let itf = tun::new("dvpn%d", 1448, &local_id)?;
+                        let raw_fd = tls_stream.get_ref().get_ref().as_raw_fd();
+
+                        let itf = tun::new("dvpn%d", tconn_mtu(raw_fd), &local_id)?;
 
                         let ifindex = unsafe { if_nametoindex(CString::new(itf.name())?.as_ptr()) };
 
@@ -153,8 +155,6 @@ pub async fn connect(
                         let (tconn_shutdown_rx, mut peer_guard) = dgp_task
                             .new_direct_peer(&name, &peer_id, itf.name(), ifindex, true, peer_type)
                             .await;
-
-                        let raw_fd = tls_stream.get_ref().get_ref().as_raw_fd();
 
                         tokio::select! {
                             ret = tconn_shutdown_rx => {

@@ -72,7 +72,7 @@ fn tcp_rtt(raw_fd: RawFd) -> Result<u16, Error> {
         )
     };
 
-    if res == 0 && usize::try_from(len).unwrap() >= mem::size_of::<libc::tcp_info>() {
+    if res == 0 && usize::try_from(len) == Ok(mem::size_of::<libc::tcp_info>()) {
         Ok(info
             .tcpi_min_rtt
             .div_ceil(1000)

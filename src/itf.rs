@@ -48,7 +48,7 @@ impl CommandRun for Command {
     }
 }
 
-pub fn add_v6_addr(itf: &str, addr: &Ipv6Addr, prefix_len: usize) -> Result<(), Error> {
+pub fn add_v6_addr(itf: &str, addr: &Ipv6Addr, prefix_len: u8) -> Result<(), Error> {
     debug!(
         itf,
         addr = format!("{}/{}", addr, prefix_len),
@@ -94,7 +94,7 @@ pub fn del_v6_route_direct(addr: &Ipv6Addr, itf: &str) -> Result<(), Error> {
         .run()
 }
 
-pub fn set_mtu(itf: &str, mtu: usize) -> Result<(), Error> {
+pub fn set_mtu(itf: &str, mtu: u32) -> Result<(), Error> {
     debug!(itf, mtu, "setting interface MTU");
 
     Command::new("ip")
