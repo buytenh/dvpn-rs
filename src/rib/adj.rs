@@ -38,19 +38,14 @@ where
     local_id: Option<&'a NodeId>,
     update: F,
 
+    serialised_bytes: usize,
     lsas: BTreeMap<NodeId, AdjRibInLsa>,
 }
 
 #[derive(Debug)]
 enum AdjRibInLsa {
     ValidRemote(Arc<Lsa<Valid<Remote>>>),
-
-    // TODO: Remove the allow() directive at some point
-    #[allow(unused)]
     InvalidLocal(Lsa<Unverified>),
-
-    // TODO: Remove the allow() directive at some point
-    #[allow(unused)]
     InvalidRemote(Lsa<Invalid>),
 }
 
@@ -64,6 +59,7 @@ where
             local_id,
             update,
 
+            serialised_bytes: 0,
             lsas: BTreeMap::new(),
         }
     }
@@ -92,7 +88,7 @@ where
                     ?lsa,
                     "rejecting local node LSA received from peer"
                 );
-                self.lsas.insert(*lsa.id(), AdjRibInLsa::InvalidLocal(lsa));
+                self.insert(AdjRibInLsa::InvalidLocal(lsa));
                 return;
             }
 
@@ -108,7 +104,7 @@ where
                     );
 
                     if let Some(old_lsa) =
-                        Self::if_valid(self.lsas.insert(*lsa.id(), AdjRibInLsa::InvalidRemote(lsa)))
+                        Self::map_valid(self.insert(AdjRibInLsa::InvalidRemote(lsa)))
                     {
                         updates.push(LsaUpdate::new(Some(old_lsa), None).unwrap());
                     }
@@ -116,15 +112,15 @@ where
                 Ok(lsa) => {
                     let lsa = Arc::new(lsa);
 
-                    let old_lsa = self
-                        .lsas
-                        .insert(*lsa.id(), AdjRibInLsa::ValidRemote(lsa.clone()));
+                    let old_lsa = self.insert(AdjRibInLsa::ValidRemote(lsa.clone()));
 
-                    updates.push(LsaUpdate::new(Self::if_valid(old_lsa), Some(lsa)).unwrap());
+                    updates.push(LsaUpdate::new(Self::map_valid(old_lsa), Some(lsa)).unwrap());
                 }
             }
         } else if let Some(old_lsa) = self.lsas.remove(lsa.id()) {
-            if let Some(old_lsa) = Self::if_valid(Some(old_lsa)) {
+            self.serialised_bytes -= old_lsa.serialised_length();
+
+            if let Some(old_lsa) = Self::map_valid(Some(old_lsa)) {
                 updates.push(LsaUpdate::new(Some(old_lsa), None).unwrap());
             }
         } else {
@@ -137,21 +133,37 @@ where
         }
     }
 
+    fn insert(&mut self, lsa: AdjRibInLsa) -> Option<AdjRibInLsa> {
+        self.serialised_bytes += lsa.serialised_length();
+
+        let old_lsa = self.lsas.insert(*lsa.id(), lsa);
+
+        if let Some(old_lsa) = &old_lsa {
+            self.serialised_bytes -= old_lsa.serialised_length();
+        }
+
+        old_lsa
+    }
+
     fn truncate(&mut self) {
         let mut updates = Vec::<LsaUpdate<Remote>>::new();
 
         for lsa in take(&mut self.lsas).into_values() {
-            if let Some(lsa) = Self::if_valid(Some(lsa)) {
+            self.serialised_bytes -= lsa.serialised_length();
+
+            if let Some(lsa) = Self::map_valid(Some(lsa)) {
                 updates.push(LsaUpdate::new(Some(lsa), None).unwrap());
             }
         }
+
+        debug_assert_eq!(self.serialised_bytes, 0);
 
         if !updates.is_empty() {
             (self.update)(updates);
         }
     }
 
-    fn if_valid(lsa: Option<AdjRibInLsa>) -> Option<Arc<Lsa<Valid<Remote>>>> {
+    fn map_valid(lsa: Option<AdjRibInLsa>) -> Option<Arc<Lsa<Valid<Remote>>>> {
         if let Some(AdjRibInLsa::ValidRemote(lsa)) = lsa {
             Some(lsa)
         } else {
@@ -166,5 +178,23 @@ where
 {
     fn drop(&mut self) {
         self.truncate();
+    }
+}
+
+impl AdjRibInLsa {
+    pub fn id(&self) -> &NodeId {
+        match self {
+            AdjRibInLsa::ValidRemote(lsa) => lsa.id(),
+            AdjRibInLsa::InvalidLocal(lsa) => lsa.id(),
+            AdjRibInLsa::InvalidRemote(lsa) => lsa.id(),
+        }
+    }
+
+    pub fn serialised_length(&self) -> usize {
+        match self {
+            AdjRibInLsa::ValidRemote(lsa) => lsa.serialised_length(),
+            AdjRibInLsa::InvalidLocal(lsa) => lsa.serialised_length(),
+            AdjRibInLsa::InvalidRemote(lsa) => lsa.serialised_length(),
+        }
     }
 }
