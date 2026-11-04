@@ -37,7 +37,7 @@ use crate::{
     rib::LocRibHandle,
 };
 
-const DAMPEN_TIME: Duration = Duration::from_millis(100);
+const DAMPEN_TIME: Duration = Duration::from_millis(10);
 
 pub async fn writer<T>(
     stream: &mut T,
