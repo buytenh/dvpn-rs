@@ -30,7 +30,19 @@ pub fn new(template: &str, maxseg: usize, local_id: &NodeId) -> Result<Tun, Erro
         .try_build()
         .map_err(|err| Error::other(format!("Error building TUN interface: {}", err)))?;
 
-    itf::set_mtu(tun.name(), (maxseg - 5 - 8 - 3 - 16).clamp(1280, 1500))?;
+    // Encapsulated layout for TLSv1.3:
+    //
+    //    1 TLS content type (0x17)
+    //    2 TLS legacy version (0x0303)
+    //    2 TLS length
+    //    3 tconn header
+    // NNNN tconn packet
+    //   16 TLS authentication tag / MAC
+    //    1 TLS encrypted content type
+    //
+    // That is, total encapsulation overhead is 25 bytes.
+    itf::set_mtu(tun.name(), (maxseg - 5 - 3 - 16 - 1).clamp(1280, 1500))?;
+
     itf::set_state(tun.name(), true)?;
     itf::add_v6_addr(tun.name(), &local_id.to_link_local(), 10)?;
     itf::add_v6_addr(tun.name(), &local_id.to_orchid(), 128)?;
