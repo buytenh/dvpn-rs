@@ -21,10 +21,24 @@ use crate::lsa::Lsa;
 
 #[derive(Debug)]
 pub struct Invalid {
-    pub first_validation_error: String,
+    serialised_length: usize,
+    first_validation_error: String,
+}
+
+impl Invalid {
+    pub fn new(serialised_length: usize, first_validation_error: String) -> Self {
+        Invalid {
+            serialised_length,
+            first_validation_error,
+        }
+    }
 }
 
 impl Lsa<Invalid> {
+    pub fn serialised_length(&self) -> usize {
+        self.state.serialised_length
+    }
+
     pub fn first_validation_error(&self) -> &str {
         &self.state.first_validation_error
     }

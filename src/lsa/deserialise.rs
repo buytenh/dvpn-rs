@@ -101,7 +101,7 @@ impl<'a> LsaDeserialiseBuf<'a> {
         Ok(Some(Lsa {
             id: NodeId::new(id),
             root: attr_set,
-            state: Unverified,
+            state: Unverified::new(serialised_length),
         }))
     }
 

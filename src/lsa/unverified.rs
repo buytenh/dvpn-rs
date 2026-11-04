@@ -20,11 +20,23 @@
 use crate::lsa::{AttrData, AttrKey, Lsa, attr::ATTR_TYPE_VERSION};
 
 #[derive(Debug)]
-pub struct Unverified;
+pub struct Unverified {
+    serialised_length: usize,
+}
+
+impl Unverified {
+    pub fn new(serialised_length: usize) -> Self {
+        Unverified { serialised_length }
+    }
+}
 
 impl Lsa<Unverified> {
     pub fn is_withdrawal(&self) -> bool {
         self.root.attr_set.is_empty()
+    }
+
+    pub fn serialised_length(&self) -> usize {
+        self.state.serialised_length
     }
 
     // For debugging purposes.

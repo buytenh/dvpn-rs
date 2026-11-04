@@ -27,9 +27,21 @@ use crate::{
 };
 
 #[derive(Clone, Debug)]
-pub struct Remote;
+pub struct Remote {
+    serialised_length: usize,
+}
+
+impl Remote {
+    pub fn new(serialised_length: usize) -> Self {
+        Remote { serialised_length }
+    }
+}
 
 impl Lsa<Valid<Remote>> {
+    pub fn serialised_length(&self) -> usize {
+        self.state.kind.serialised_length
+    }
+
     pub fn rib(mut self, prepend_id: &NodeId) -> Lsa<Valid<Rib>> {
         let value = self
             .root

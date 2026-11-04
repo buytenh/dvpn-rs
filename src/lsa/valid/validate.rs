@@ -1,6 +1,6 @@
 /*
  * dvpn, a multipoint vpn implementation
- * Copyright (C) 2023, 2024 Lennert Buytenhek
+ * Copyright (C) 2023, 2024, 2026 Lennert Buytenhek
  *
  * This library is free software; you can redistribute it and/or modify
  * it under the terms of the GNU Lesser General Public License version
@@ -40,18 +40,20 @@ use crate::{
 
 impl Lsa<Unverified> {
     pub fn validate(self) -> Result<Lsa<Valid<Remote>>, Lsa<Invalid>> {
+        let serialised_length = self.serialised_length();
+
         match self.validate_all() {
             Ok(()) => Ok(Lsa {
                 id: self.id,
                 root: self.root,
-                state: Valid { kind: Remote {} },
+                state: Valid {
+                    kind: Remote::new(serialised_length),
+                },
             }),
             Err(err) => Err(Lsa {
                 id: self.id,
                 root: self.root,
-                state: Invalid {
-                    first_validation_error: err,
-                },
+                state: Invalid::new(serialised_length, err),
             }),
         }
     }
