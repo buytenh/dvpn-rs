@@ -17,13 +17,19 @@
  * Boston, MA 02110-1301, USA.
  */
 
+mod alpn;
 mod bridge_tun;
+mod bridge_tun_v1;
+mod bridge_tun_v2;
 mod connect;
 mod listen;
 mod mtu;
 mod rtt;
 
+pub use alpn::ALPN_PROTOCOLS;
 pub use bridge_tun::bridge_tun;
+pub use bridge_tun_v1::bridge_tun_v1;
+pub use bridge_tun_v2::bridge_tun_v2;
 pub use connect::connect;
 pub use listen::listen;
 pub use mtu::tconn_mtu;

@@ -1,0 +1,161 @@
+/*
+ * dvpn, a multipoint vpn implementation
+ * Copyright (C) 2024, 2026 Lennert Buytenhek
+ *
+ * This library is free software; you can redistribute it and/or modify
+ * it under the terms of the GNU Lesser General Public License version
+ * 2.1 as published by the Free Software Foundation.
+ *
+ * This library is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU Lesser General Public License version 2.1 for more details.
+ *
+ * You should have received a copy of the GNU Lesser General Public
+ * License version 2.1 along with this library; if not, write to the
+ * Free Software Foundation, Inc., 51 Franklin Street - Fifth Floor,
+ * Boston, MA 02110-1301, USA.
+ */
+
+use std::{
+    io::{Error, ErrorKind},
+    time::Duration,
+};
+
+use rand::Rng;
+use tokio::{
+    io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt, split},
+    time::{Instant, timeout_at},
+};
+use tokio_tun::Tun;
+use tracing::{trace, warn};
+
+const IPV6_ETHERTYPE: u16 = 0x86DD;
+const KEEPALIVE_INTERVAL: u64 = 15;
+const KEEPALIVE_TIMEOUT: Duration = Duration::from_secs(20);
+
+const MAX_PACKET_SIZE: usize = 16384;
+
+pub async fn bridge_tun_v1<T>(stream: T, tun: &Tun) -> Result<(), Error>
+where
+    T: AsyncRead + AsyncWrite + Unpin,
+{
+    let (mut rx_stream, mut tx_stream) = split(stream);
+
+    tokio::select! {
+        ret = tconn_to_tun(&mut rx_stream, tun) => { ret },
+        ret = tun_to_tconn(&mut tx_stream, tun) => { ret },
+    }
+}
+
+async fn tconn_to_tun<T>(stream: &mut T, tun: &Tun) -> Result<(), Error>
+where
+    T: AsyncRead + Unpin,
+{
+    let mut prefix = [0; 3];
+    let mut buf = [0; 4 + MAX_PACKET_SIZE];
+
+    loop {
+        let deadline = Instant::now() + KEEPALIVE_TIMEOUT;
+
+        timeout_at(deadline, stream.read_exact(&mut prefix))
+            .await
+            .unwrap_or_else(|_| Err(Error::new(ErrorKind::TimedOut, "Packet read timeout")))?;
+
+        if prefix[0] != 0 {
+            return Err(Error::new(
+                ErrorKind::InvalidData,
+                "Packet parsing error: first byte is not 0x00",
+            ));
+        }
+
+        let len: usize = u16::from_be_bytes(prefix[1..3].try_into().unwrap()).into();
+
+        if len > MAX_PACKET_SIZE {
+            return Err(Error::other(format!(
+                "Trying to receive {} byte packet into {} byte buffer",
+                len, MAX_PACKET_SIZE,
+            )));
+        }
+
+        if len != 0 {
+            timeout_at(deadline, stream.read_exact(&mut buf[4..][..len]))
+                .await
+                .unwrap_or_else(|_| Err(Error::new(ErrorKind::TimedOut, "Packet read timeout")))?;
+
+            trace!(len, itf = tun.name(), "forwarding packet from tconn to tun");
+
+            buf[0..2].copy_from_slice(&u16::to_ne_bytes(0)); // flags
+            buf[2..4].copy_from_slice(&u16::to_be_bytes(IPV6_ETHERTYPE)); // proto
+
+            tun.send_all(&buf[..4 + len]).await?;
+        } else {
+            trace!(itf = tun.name(), "received keepalive from tconn");
+        }
+    }
+}
+
+async fn tun_to_tconn<T>(stream: &mut T, tun: &Tun) -> Result<(), Error>
+where
+    T: AsyncWrite + Unpin,
+{
+    let mut buf = [0; 4 + MAX_PACKET_SIZE];
+
+    let mut deadline = Instant::now();
+
+    loop {
+        match timeout_at(deadline, tun.recv(&mut buf[..])).await {
+            Ok(ret) => {
+                let n = ret?;
+
+                let buf = &mut buf[..n];
+
+                if buf.len() < 4 {
+                    warn!(
+                        itf = tun.name(),
+                        len = buf.len(),
+                        "received undersized packet from tun interface"
+                    );
+                    continue;
+                }
+
+                let flags = u16::from_ne_bytes(buf[0..2].try_into().unwrap());
+                let proto = u16::from_be_bytes(buf[2..4].try_into().unwrap());
+
+                if flags != 0 || proto != IPV6_ETHERTYPE {
+                    warn!(
+                        itf = tun.name(),
+                        flags = format_args!("{:#06x}", flags),
+                        proto = format_args!("{:#06x}", proto),
+                        "received packet from tun interface with invalid flags or protocol",
+                    );
+                    continue;
+                }
+
+                let Ok(len) = u16::try_from(n - 4) else {
+                    warn!(
+                        itf = tun.name(),
+                        n, "unable to map received tun packet length to u16",
+                    );
+                    continue;
+                };
+
+                trace!(len, itf = tun.name(), "forwarding packet from tun to tconn");
+
+                buf[1] = 0;
+                buf[2..4].copy_from_slice(&len.to_be_bytes());
+                stream.write_all(&buf[1..]).await?;
+            }
+            Err(_) => {
+                trace!(itf = tun.name(), "sending tconn keepalive");
+
+                stream.write_all(&[0, 0, 0]).await?;
+            }
+        }
+
+        deadline = Instant::now()
+            + Duration::from_millis(
+                rand::thread_rng().gen_range(900 * KEEPALIVE_INTERVAL..=1100 * KEEPALIVE_INTERVAL),
+            );
+    }
+}

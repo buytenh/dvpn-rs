@@ -31,8 +31,8 @@ use libc::if_nametoindex;
 use openssl::{
     pkey::{PKey, Private},
     ssl::{
-        Ssl, SslContext, SslContextBuilder, SslMethod, SslMode, SslOptions, SslVerifyMode,
-        SslVersion,
+        AlpnError, Ssl, SslContext, SslContextBuilder, SslMethod, SslMode, SslOptions,
+        SslVerifyMode, SslVersion, select_next_proto,
     },
     x509::X509,
 };
@@ -49,7 +49,9 @@ use crate::{
     NodeId,
     config::PeerType,
     dgp::DgpTask,
-    tconn::{HANDSHAKE_TIMEOUT, bridge_tun, rtt_monitor, tconn_mtu},
+    tconn::{
+        ALPN_PROTOCOLS, HANDSHAKE_TIMEOUT, alpn::TconnProtocol, bridge_tun, rtt_monitor, tconn_mtu,
+    },
     tun,
 };
 
@@ -137,6 +139,9 @@ async fn listen_connection(
             );
         }
         Ok(_) => {
+            let tconn_protocol =
+                TconnProtocol::from_bytes(tls_stream.ssl().selected_alpn_protocol());
+
             let peer_id = NodeId::from_pkey(
                 &tls_stream
                     .ssl()
@@ -166,12 +171,13 @@ async fn listen_connection(
                 name,
                 ?peer_id,
                 ?peer_type,
+                ?tconn_protocol,
                 "TLS handshake complete",
             );
 
             let raw_fd = tls_stream.get_ref().get_ref().as_raw_fd();
 
-            let itf = tun::new("dvpn%d", tconn_mtu(raw_fd), &local_id)?;
+            let itf = tun::new("dvpn%d", tconn_mtu(raw_fd, tconn_protocol), &local_id)?;
 
             let ifindex = unsafe { if_nametoindex(CString::new(itf.name())?.as_ptr()) };
 
@@ -192,7 +198,7 @@ async fn listen_connection(
                 ret = tconn_shutdown_rx => {
                     tconn_shutdown_feedback_tx = Some(ret);
                 },
-                ret = bridge_tun(tls_stream, &itf) => {
+                ret = bridge_tun(tls_stream, &itf, tconn_protocol) => {
                     if let Err(err) = ret {
                         debug!(
                             ?local_id,
@@ -315,6 +321,10 @@ fn server_ssl_context(
     builder.set_certificate(x509_certificate)?;
 
     builder.set_ciphersuites("TLS_AES_256_GCM_SHA384")?;
+
+    builder.set_alpn_select_callback(|_ssl_ref, client_protos| {
+        select_next_proto(ALPN_PROTOCOLS, client_protos).ok_or(AlpnError::ALERT_FATAL)
+    });
 
     Ok(builder.build())
 }

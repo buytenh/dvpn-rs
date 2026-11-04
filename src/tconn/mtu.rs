@@ -19,21 +19,28 @@
 
 use std::{io::Error, mem, os::fd::RawFd};
 
+use crate::tconn::alpn::TconnProtocol;
+
 // Encapsulated record layout for TLSv1.3:
 //
 //    1 TLS content type (0x17)
 //    2 TLS legacy version (0x0303)
 //    2 TLS length
-//    3 tconn header
+//  2/3 tconn header
 // NNNN tconn packet
 //   16 TLS authentication tag / MAC
 //    1 TLS encrypted content type
 //
-// That is, total encapsulation overhead is 25 bytes.
-pub fn tconn_mtu(raw_fd: RawFd) -> u32 {
+// That is, total encapsulation overhead is 24/25 bytes.
+pub fn tconn_mtu(raw_fd: RawFd, alpn_protocol: TconnProtocol) -> u32 {
     let max_seg = tcp_max_seg(raw_fd).unwrap_or(1448);
 
-    (max_seg - 5 - 3 - 16 - 1).clamp(1280, 1500)
+    let mtu = match alpn_protocol {
+        TconnProtocol::V1 => max_seg - 5 - 3 - 16 - 1,
+        TconnProtocol::V2 => max_seg - 5 - 2 - 16 - 1,
+    };
+
+    mtu.clamp(1280, 1500)
 }
 
 fn tcp_max_seg(raw_fd: RawFd) -> Result<u32, Error> {
