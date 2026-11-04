@@ -34,7 +34,7 @@ where
 {
     // For debug messages.
     instance_name: String,
-    // Reject received LSAs for this node ID as AdjRibInLsa::Local(_).
+    // Reject received LSAs for this node ID as AdjRibInLsa::InvalidLocal(_).
     local_id: Option<&'a NodeId>,
     update: F,
 
@@ -47,7 +47,7 @@ enum AdjRibInLsa {
 
     // TODO: Remove the allow() directive at some point
     #[allow(unused)]
-    Local(Lsa<Unverified>),
+    InvalidLocal(Lsa<Unverified>),
 
     // TODO: Remove the allow() directive at some point
     #[allow(unused)]
@@ -92,7 +92,7 @@ where
                     ?lsa,
                     "rejecting local node LSA received from peer"
                 );
-                self.lsas.insert(*lsa.id(), AdjRibInLsa::Local(lsa));
+                self.lsas.insert(*lsa.id(), AdjRibInLsa::InvalidLocal(lsa));
                 return;
             }
 
