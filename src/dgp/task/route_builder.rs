@@ -74,7 +74,7 @@ pub async fn route_builder(
                 inner
                     .peer_state
                     .get(&nexthop)
-                    .map(|direct_peer| (node_id.to_orchid(), direct_peer.itf.to_owned()))
+                    .map(|direct_peer| (node_id.to_orchid(), direct_peer.itf().to_owned()))
             })
             .collect::<BTreeMap<Ipv6Addr, String>>();
 

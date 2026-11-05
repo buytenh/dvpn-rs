@@ -17,6 +17,7 @@
  * Boston, MA 02110-1301, USA.
  */
 
+mod direct_peer;
 mod route_builder;
 
 use std::{
@@ -26,6 +27,8 @@ use std::{
     sync::{Arc, Mutex},
 };
 
+use direct_peer::DirectPeer;
+pub use direct_peer::DirectPeerGuard;
 use futures::StreamExt;
 use openssl::pkey::{PKey, Private};
 use route_builder::route_builder;
@@ -37,10 +40,8 @@ use tokio::{
 use tracing::{debug, info, trace};
 
 use crate::{
-    FuturePool, NodeId, Tbf,
-    config::PeerType,
-    dgp, itf,
-    lsa::{Lsa, PeerInfo, Valid, valid::Local},
+    FuturePool, NodeId, Tbf, dgp,
+    lsa::{Lsa, Valid, valid::Local},
     rib::LocRibHandle,
 };
 
@@ -61,12 +62,6 @@ struct DgpTaskState {
     peer_state: BTreeMap<NodeId, DirectPeer>,
     local_lsa: Lsa<Valid<Local>>,
     routes_installed: BTreeMap<Ipv6Addr, String>,
-}
-
-struct DirectPeer {
-    name: String,
-    itf: String,
-    tconn_shutdown_tx: oneshot::Sender<oneshot::Sender<()>>,
 }
 
 impl DgpTask {
@@ -98,200 +93,6 @@ impl DgpTask {
             local_lsa_update_tx,
             dgp_task_state_handle,
         }
-    }
-
-    pub async fn new_direct_peer<'a>(
-        &'a self,
-        name: &'a str,
-        peer_id: &'a NodeId,
-        itf: &'a str,
-        ifindex: u32,
-        connect: bool,
-        peer_type: PeerType,
-    ) -> (oneshot::Receiver<oneshot::Sender<()>>, DirectPeerGuard<'a>) {
-        debug!(
-            local_id = ?self.local_id,
-            name,
-            ?peer_id,
-            itf,
-            connect,
-            ?peer_type,
-            "establishing new direct peer",
-        );
-
-        let metric = 10000;
-        let is_customer = peer_type.is_customer();
-        let is_transit = peer_type.is_transit();
-
-        // We have to do a weird control flow dance here, as rustc insists that the
-        // following (cleaner) variant holds the MutexGuard across the await:
-        //
-        // loop {
-        //     let mut inner = self.dgp_task_state_handle.inner.lock().unwrap();
-        //
-        //     if let Some(old_direct_peer) = inner.peer_state.remove(peer_id) {
-        //         drop(inner);
-        //         old_direct_peer.kill().await;
-        //         continue;
-        //     }
-        //
-        //     [...]
-        // }
-
-        let tconn_shutdown_rx = loop {
-            let ret = {
-                let mut inner = self.dgp_task_state_handle.inner.lock().unwrap();
-
-                match inner.peer_state.remove(peer_id) {
-                    None => {
-                        debug!(
-                            local_id = ?self.local_id,
-                            name,
-                            ?peer_id,
-                            itf,
-                            connect,
-                            ?peer_type,
-                            "established new direct peer",
-                        );
-
-                        let (tconn_shutdown_tx, tconn_shutdown_rx) = oneshot::channel();
-
-                        let direct_peer = DirectPeer {
-                            name: name.to_owned(),
-                            itf: itf.to_owned(),
-                            tconn_shutdown_tx,
-                        };
-
-                        assert!(inner.peer_state.insert(*peer_id, direct_peer).is_none());
-
-                        inner.local_lsa.add_peer(
-                            peer_id,
-                            &PeerInfo {
-                                metric,
-                                is_customer,
-                                is_transit,
-                            },
-                        );
-                        self.schedule_local_lsa_update();
-
-                        Ok(tconn_shutdown_rx)
-                    }
-                    Some(old_direct_peer) => {
-                        info!(
-                            local_id = ?self.local_id,
-                            old_name = old_direct_peer.name,
-                            old_itf = old_direct_peer.itf,
-                            name,
-                            ?peer_id,
-                            itf,
-                            connect,
-                            ?peer_type,
-                            "killing old direct peer",
-                        );
-
-                        Err(old_direct_peer)
-                    }
-                }
-            };
-
-            match ret {
-                Ok(tconn_shutdown_rx) => {
-                    break tconn_shutdown_rx;
-                }
-                Err(old_direct_peer) => {
-                    // Kill the old tconn for this peer_id, which kills the old DGP session
-                    // for this peer_id strictly before tconn_shutdown_feedback_tx is dropped.
-
-                    let (tconn_shutdown_feedback_tx, tconn_shutdown_feedback_rx) =
-                        oneshot::channel();
-
-                    let _ = old_direct_peer
-                        .tconn_shutdown_tx
-                        .send(tconn_shutdown_feedback_tx);
-
-                    // This channel is always dropped without .send() being called on the other end.
-                    tconn_shutdown_feedback_rx.await.unwrap_err();
-
-                    info!(
-                        local_id = ?self.local_id,
-                        name,
-                        ?peer_id,
-                        old_itf = old_direct_peer.itf,
-                        itf,
-                        connect,
-                        ?peer_type,
-                        "killed old direct peer",
-                    );
-                }
-            }
-        };
-
-        let (dgp_shutdown_tx, dgp_shutdown_rx) = oneshot::channel();
-
-        if connect {
-            self.dgp_command_tx
-                .send(DgpCommand::Connect {
-                    name: name.to_owned(),
-                    peer_id: *peer_id,
-                    ifindex,
-                    dgp_shutdown_rx,
-                })
-                .await
-                .unwrap();
-        } else {
-            self.dgp_command_tx
-                .send(DgpCommand::Listen {
-                    name: name.to_owned(),
-                    peer_id: *peer_id,
-                    ifindex,
-                    dgp_shutdown_rx,
-                })
-                .await
-                .unwrap();
-        }
-
-        let peer_guard = DirectPeerGuard {
-            dgp_task: self,
-            dgp_shutdown_tx: Some(dgp_shutdown_tx),
-            name,
-            peer_id,
-            itf,
-            metric,
-            is_customer,
-            is_transit,
-        };
-
-        (tconn_shutdown_rx, peer_guard)
-    }
-
-    pub fn drop_direct_peer(&self, name: &str, peer_id: &NodeId, itf: &str) {
-        let mut inner = self.dgp_task_state_handle.inner.lock().unwrap();
-
-        debug!(local_id = ?self.local_id, name, ?peer_id, itf, "dropping direct peer");
-
-        inner.peer_state.remove(peer_id);
-
-        inner.local_lsa.del_peer(peer_id);
-        self.schedule_local_lsa_update();
-
-        inner.routes_installed.retain(|addr, itf_installed| {
-            if itf == itf_installed {
-                debug!(
-                    local_id = ?self.local_id,
-                    ?addr,
-                    name,
-                    ?peer_id,
-                    itf,
-                    "deleting route due to peer being dropped"
-                );
-
-                let _ = itf::del_v6_route_direct(addr, itf);
-
-                false
-            } else {
-                true
-            }
-        });
     }
 
     fn schedule_local_lsa_update(&self) {
@@ -455,68 +256,5 @@ async fn dgp_local_lsa_updater(
         );
 
         loc_rib_handle.update_local_lsa(local_lsa);
-    }
-}
-
-pub struct DirectPeerGuard<'a> {
-    dgp_task: &'a DgpTask,
-    dgp_shutdown_tx: Option<oneshot::Sender<oneshot::Sender<()>>>,
-    name: &'a str,
-    peer_id: &'a NodeId,
-    itf: &'a str,
-    metric: u16,
-    is_customer: bool,
-    is_transit: bool,
-}
-
-impl<'a> DirectPeerGuard<'a> {
-    pub fn update_metric(&mut self, metric: u16) -> u16 {
-        let prev_metric = self.metric;
-
-        if prev_metric != metric {
-            let mut inner = self.dgp_task.dgp_task_state_handle.inner.lock().unwrap();
-
-            inner.local_lsa.add_peer(
-                self.peer_id,
-                &PeerInfo {
-                    metric,
-                    is_customer: self.is_customer,
-                    is_transit: self.is_transit,
-                },
-            );
-
-            self.dgp_task.schedule_local_lsa_update();
-
-            self.metric = metric;
-        }
-
-        prev_metric
-    }
-
-    pub async fn sync_stop_dgp(&mut self) {
-        debug!(
-            peer_id = ?self.peer_id,
-            itf = self.itf,
-            "shutting down DGP for peer"
-        );
-
-        let (dgp_shutdown_feedback_tx, dgp_shutdown_feedback_rx) = oneshot::channel();
-
-        let _ = self
-            .dgp_shutdown_tx
-            .take()
-            .unwrap()
-            .send(dgp_shutdown_feedback_tx);
-
-        // This channel is always dropped without .send() being called on the other end.
-        dgp_shutdown_feedback_rx.await.unwrap_err();
-    }
-}
-
-// don't have async Drop :(
-impl<'a> Drop for DirectPeerGuard<'a> {
-    fn drop(&mut self) {
-        self.dgp_task
-            .drop_direct_peer(self.name, self.peer_id, self.itf);
     }
 }
