@@ -226,15 +226,13 @@ impl LsaCollection for LocRib {
     type T = Rib;
 
     fn best_lsa(&self, node_id: &NodeId) -> Option<&Arc<Lsa<Valid<Rib>>>> {
-        let mut best: Option<&Arc<Lsa<Valid<Rib>>>> = None;
-
         if let Some(node_heap) = self.lsas.get(node_id)
             && let Some((_peer_id, LocRibLsa::Valid(lsa, _insertion_time))) = node_heap.peek_first()
             && self.version_filter.check(lsa).is_ok()
         {
-            best = Some(lsa);
+             Some(lsa)
+        } else {
+            None
         }
-
-        best
     }
 }
