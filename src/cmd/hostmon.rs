@@ -31,8 +31,8 @@ pub async fn hostmon(config: Option<&str>) -> Result<(), Error> {
         if !shutdown.get() {
             for update in updates {
                 let addr = update.node_id().to_orchid();
-                let old_name = update.old_lsa.as_ref().and_then(|lsa| lsa.node_name());
-                let new_name = update.new_lsa.as_ref().and_then(|lsa| lsa.node_name());
+                let old_name = update.old_lsa().and_then(|lsa| lsa.node_name());
+                let new_name = update.new_lsa().and_then(|lsa| lsa.node_name());
 
                 if let Some(old_name) = old_name {
                     if let Some(new_name) = new_name {

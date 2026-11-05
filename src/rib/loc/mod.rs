@@ -230,7 +230,7 @@ impl LsaCollection for LocRib {
             && let Some((_peer_id, LocRibLsa::Valid(lsa, _insertion_time))) = node_heap.peek_first()
             && self.version_filter.check(lsa).is_ok()
         {
-             Some(lsa)
+            Some(lsa)
         } else {
             None
         }

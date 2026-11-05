@@ -51,8 +51,8 @@ impl<T: Debug> LsaUpdateSet<T> {
     pub fn insert(&mut self, update: LsaUpdate<T>) {
         let node_id = *update.node_id();
 
-        let old_version = update.old_lsa.as_ref().map(|lsa| lsa.version());
-        let new_version = update.new_lsa.as_ref().map(|lsa| lsa.version());
+        let old_version = update.old_lsa().map(|lsa| lsa.version());
+        let new_version = update.new_lsa().map(|lsa| lsa.version());
 
         let seq = self.next_seq;
         self.next_seq += 1;
@@ -61,7 +61,7 @@ impl<T: Debug> LsaUpdateSet<T> {
             let prev_update = self.seq_to_update.remove(&prev_seq).unwrap();
 
             let intermediate_version = old_version;
-            let old_version = prev_update.old_lsa.as_ref().map(|lsa| lsa.version());
+            let old_version = prev_update.old_lsa().map(|lsa| lsa.version());
 
             if let Some(combined_update) = prev_update.combine(update).unwrap() {
                 debug!(
@@ -120,8 +120,8 @@ impl<T: Debug> LsaUpdateSet<T> {
                 );
             }
 
-            let old_version = update.old_lsa.as_ref().map(|lsa| lsa.version());
-            let new_version = update.new_lsa.as_ref().map(|lsa| lsa.version());
+            let old_version = update.old_lsa().map(|lsa| lsa.version());
+            let new_version = update.new_lsa().map(|lsa| lsa.version());
 
             debug!(
                 self.name,
@@ -163,8 +163,8 @@ mod test {
 
         let update = q.pop_first().unwrap();
 
-        assert!(update.old_lsa.is_none());
-        assert!(Arc::ptr_eq(&update.new_lsa.as_ref().unwrap(), &lsa_rib));
+        assert!(update.old_lsa().is_none());
+        assert!(Arc::ptr_eq(&update.new_lsa().unwrap(), &lsa_rib));
 
         assert!(q.is_empty());
     }
@@ -213,8 +213,8 @@ mod test {
 
         let update = q.pop_first().unwrap();
 
-        assert!(update.old_lsa.is_none());
-        assert!(Arc::ptr_eq(&update.new_lsa.as_ref().unwrap(), &lsa_rib2));
+        assert!(update.old_lsa().is_none());
+        assert!(Arc::ptr_eq(&update.new_lsa().unwrap(), &lsa_rib2));
 
         assert!(q.is_empty());
     }
@@ -246,8 +246,8 @@ mod test {
 
         let update = q.pop_first().unwrap();
 
-        assert!(Arc::ptr_eq(&update.old_lsa.as_ref().unwrap(), &lsa_rib));
-        assert!(Arc::ptr_eq(&update.new_lsa.as_ref().unwrap(), &lsa_rib3));
+        assert!(Arc::ptr_eq(&update.old_lsa().unwrap(), &lsa_rib));
+        assert!(Arc::ptr_eq(&update.new_lsa().unwrap(), &lsa_rib3));
 
         assert!(q.is_empty());
     }
@@ -276,13 +276,13 @@ mod test {
 
         let update = q.pop_first().unwrap();
 
-        assert!(update.old_lsa.is_none());
-        assert!(Arc::ptr_eq(&update.new_lsa.as_ref().unwrap(), &lsa2_rib));
+        assert!(update.old_lsa().is_none());
+        assert!(Arc::ptr_eq(&update.new_lsa().unwrap(), &lsa2_rib));
 
         let update = q.pop_first().unwrap();
 
-        assert!(Arc::ptr_eq(&update.old_lsa.as_ref().unwrap(), &lsa_rib));
-        assert!(Arc::ptr_eq(&update.new_lsa.as_ref().unwrap(), &lsa_rib3));
+        assert!(Arc::ptr_eq(&update.old_lsa().unwrap(), &lsa_rib));
+        assert!(Arc::ptr_eq(&update.new_lsa().unwrap(), &lsa_rib3));
 
         assert!(q.is_empty());
     }

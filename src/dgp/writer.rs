@@ -80,9 +80,9 @@ where
                 let mut update_set = update_set.lock().unwrap();
 
                 while let Some(update) = update_set.pop_first() {
-                    if let Some(lsa) = map_lsa(update.new_lsa, peer_id) {
+                    if let Some(lsa) = map_lsa(update.new_lsa(), peer_id) {
                         lsa.serialise_into(&mut update_packet);
-                    } else if let Some(lsa) = map_lsa(update.old_lsa, peer_id) {
+                    } else if let Some(lsa) = map_lsa(update.old_lsa(), peer_id) {
                         serialise_withdrawal_into(&mut update_packet, lsa.id());
                     }
                 }
@@ -101,10 +101,10 @@ where
     }
 }
 
-fn map_lsa(
-    lsa: Option<Arc<Lsa<Valid<Rib>>>>,
+fn map_lsa<'a>(
+    lsa: Option<&'a Arc<Lsa<Valid<Rib>>>>,
     peer_id: Option<&NodeId>,
-) -> Option<Arc<Lsa<Valid<Rib>>>> {
+) -> Option<&'a Arc<Lsa<Valid<Rib>>>> {
     if let Some(lsa_ref) = lsa.as_ref()
         && let Some(peer_id) = peer_id
         && lsa_ref.adv_path_contains(peer_id)

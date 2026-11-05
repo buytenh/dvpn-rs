@@ -94,11 +94,19 @@ impl<T: Debug> LsaUpdate<T> {
     }
 
     pub fn node_id(&self) -> &NodeId {
-        if let Some(old_lsa) = self.old_lsa.as_ref() {
+        if let Some(old_lsa) = self.old_lsa() {
             old_lsa.id()
         } else {
-            self.new_lsa.as_ref().unwrap().id()
+            self.new_lsa().unwrap().id()
         }
+    }
+
+    pub fn old_lsa(&self) -> Option<&Arc<Lsa<Valid<T>>>> {
+        self.old_lsa.as_ref()
+    }
+
+    pub fn new_lsa(&self) -> Option<&Arc<Lsa<Valid<T>>>> {
+        self.new_lsa.as_ref()
     }
 
     pub fn combine(self, subsequent: Self) -> Result<Option<Self>, Error> {
@@ -114,10 +122,10 @@ impl<T: Debug> LsaUpdate<T> {
         }
 
         // rustc won't let us chain these conditions :(
-        let mismatch = if self.new_lsa.is_some() != subsequent.old_lsa.is_some() {
+        let mismatch = if self.new_lsa().is_some() != subsequent.old_lsa().is_some() {
             true
-        } else if let Some(new_lsa) = self.new_lsa.as_ref()
-            && let Some(old_lsa) = subsequent.old_lsa.as_ref()
+        } else if let Some(new_lsa) = self.new_lsa()
+            && let Some(old_lsa) = subsequent.old_lsa()
             && !Arc::ptr_eq(new_lsa, old_lsa)
         {
             true
@@ -130,7 +138,8 @@ impl<T: Debug> LsaUpdate<T> {
                 ErrorKind::InvalidData,
                 format!(
                     "LsaUpdate::combine() called with self.new_lsa {:?} != subsequent.old_lsa {:?}",
-                    self.new_lsa, subsequent.old_lsa,
+                    self.new_lsa(),
+                    subsequent.old_lsa(),
                 ),
             ));
         }
@@ -186,8 +195,8 @@ mod test {
 
         let c = a.combine(b).unwrap().unwrap();
 
-        assert!(c.old_lsa.is_none());
-        assert!(Arc::ptr_eq(&c.new_lsa.as_ref().unwrap(), &lsa_rib2));
+        assert!(c.old_lsa().is_none());
+        assert!(Arc::ptr_eq(&c.new_lsa().unwrap(), &lsa_rib2));
     }
 
     #[test]
