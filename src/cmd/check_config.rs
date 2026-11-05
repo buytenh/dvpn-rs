@@ -22,7 +22,7 @@ use std::io::Error;
 use dvpn::Config;
 
 pub fn check_config(config: Option<&str>) -> Result<(), Error> {
-    let config = Config::parse(config);
+    let config = Config::parse(config).unwrap();
 
     println!("{:#?}", config);
     println!();

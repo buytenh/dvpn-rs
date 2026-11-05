@@ -29,7 +29,7 @@ use tokio::{signal, task::spawn, time::sleep};
 use tracing::debug;
 
 pub async fn dvpn(config: Option<&str>) -> Result<(), Error> {
-    let config = Config::parse(config);
+    let config = Config::parse(config).unwrap();
 
     let pkey = Arc::new(
         config

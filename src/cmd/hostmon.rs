@@ -23,7 +23,7 @@ use dvpn::{Config, dgp};
 use tokio::signal;
 
 pub async fn hostmon(config: Option<&str>) -> Result<(), Error> {
-    let config = Config::parse(config);
+    let config = Config::parse(config).unwrap();
 
     let shutdown = Cell::new(false);
 

@@ -23,7 +23,7 @@ use dvpn::{Config, dgp};
 use tokio::{sync::oneshot, time};
 
 pub async fn mkhosts(config: Option<&str>, suffix: &Option<String>) -> Result<(), Error> {
-    let config = Config::parse(config);
+    let config = Config::parse(config).unwrap();
 
     let suffix = suffix.as_deref().unwrap_or("");
 

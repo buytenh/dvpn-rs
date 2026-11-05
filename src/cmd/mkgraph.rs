@@ -35,7 +35,7 @@ use tokio::signal;
 const OUTFILE: &str = "graph.svg";
 
 pub async fn mkgraph(config: Option<&str>) -> Result<(), Error> {
-    let config = Config::parse(config);
+    let config = Config::parse(config).unwrap();
 
     let shutdown = Cell::new(false);
 

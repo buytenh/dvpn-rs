@@ -28,7 +28,7 @@ use time::{OffsetDateTime, format_description};
 use tokio::signal;
 
 pub async fn dbmon(config: Option<&str>) -> Result<(), Error> {
-    let config = Config::parse(config);
+    let config = Config::parse(config).unwrap();
 
     let shutdown = Cell::new(false);
 

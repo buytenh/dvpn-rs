@@ -73,8 +73,8 @@ impl PeerType {
 }
 
 impl Config {
-    pub fn parse(file: Option<&str>) -> Config {
-        Self::parse_file_internal(file.unwrap_or("/etc/dvpn.ini")).unwrap()
+    pub fn parse(file: Option<&str>) -> Result<Config, Error> {
+        Self::parse_file_internal(file.unwrap_or("/etc/dvpn.ini"))
     }
 
     fn parse_file_internal(file: &str) -> Result<Config, Error> {

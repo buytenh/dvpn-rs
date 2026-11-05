@@ -27,7 +27,7 @@ use dvpn::{
 use tokio::signal;
 
 pub async fn rttree(config: Option<&str>) -> Result<(), Error> {
-    let config = Config::parse(config);
+    let config = Config::parse(config).unwrap();
 
     let shutdown = Cell::new(false);
 
