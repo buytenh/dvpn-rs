@@ -17,6 +17,8 @@
  * Boston, MA 02110-1301, USA.
  */
 
+mod route_builder;
+
 use std::{
     collections::BTreeMap,
     net::Ipv6Addr,
@@ -26,6 +28,7 @@ use std::{
 
 use futures::StreamExt;
 use openssl::pkey::{PKey, Private};
+use route_builder::route_builder;
 use tokio::{
     sync::{mpsc, oneshot, watch},
     task::spawn,
@@ -38,7 +41,7 @@ use crate::{
     config::PeerType,
     dgp, itf,
     lsa::{Lsa, PeerInfo, Valid, valid::Local},
-    rib::{CspfCollection, LocRibHandle},
+    rib::LocRibHandle,
 };
 
 #[derive(Clone)]
@@ -452,87 +455,6 @@ async fn dgp_local_lsa_updater(
         );
 
         loc_rib_handle.update_local_lsa(local_lsa);
-    }
-}
-
-async fn route_builder(
-    local_id: &NodeId,
-    dgp_task_state_handle: &DgpTaskStateHandle,
-    loc_rib_handle: &LocRibHandle,
-) {
-    let mut rx = loc_rib_handle.subscribe_notifications();
-
-    // Permit a maximum of 5 route table recomputations per second, with a burst of 5.
-    let mut tbf = Tbf::new(5, 5);
-
-    while rx.changed().await.is_ok() {
-        while let Err(refill_moment) = tbf.try_consume_token() {
-            info!(
-                wait = ?refill_moment.duration_since(Instant::now()),
-                "throttling routing table update"
-            );
-
-            if let Ok(ret) = timeout_at(refill_moment, rx.changed()).await {
-                ret.unwrap();
-            }
-        }
-
-        debug!("recomputing routing table");
-
-        let mut inner = dgp_task_state_handle.inner.lock().unwrap();
-
-        let cspf = {
-            let loc_rib = loc_rib_handle.inner.lock().unwrap();
-
-            let cspf = loc_rib.cspf_tree(local_id);
-
-            if false {
-                cspf.print_successors(&*loc_rib, local_id);
-            }
-
-            cspf
-        };
-
-        let mut routes_computed = cspf
-            .nexthop
-            .into_iter()
-            .filter_map(|(node_id, nexthop)| {
-                inner
-                    .peer_state
-                    .get(&nexthop)
-                    .map(|direct_peer| (node_id.to_orchid(), direct_peer.itf.to_owned()))
-            })
-            .collect::<BTreeMap<Ipv6Addr, String>>();
-
-        inner
-            .routes_installed
-            .retain(|addr, itf| match routes_computed.remove(addr) {
-                None => {
-                    debug!(?addr, "deleting route to unreachable destination");
-
-                    let _ = itf::del_v6_route_direct(addr, itf);
-                    false
-                }
-                Some(itfnew) => {
-                    if *itf != itfnew {
-                        debug!(?addr, itfold = itf, itfnew, "changing route nexthop");
-
-                        if itf::chg_v6_route_direct(addr, &itfnew).is_err() {
-                            let _ = itf::add_v6_route_direct(addr, &itfnew);
-                        }
-                        *itf = itfnew;
-                    }
-                    true
-                }
-            });
-
-        for (addr, itf) in routes_computed {
-            debug!(?addr, itf, "adding route to newly reachable destination");
-
-            let _ = itf::add_v6_route_direct(&addr, &itf);
-
-            inner.routes_installed.insert(addr, itf);
-        }
     }
 }
 
