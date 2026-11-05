@@ -63,7 +63,7 @@ pub async fn mkgraph(config: Option<&str>) -> Result<(), Error> {
     }
 
     if image_written {
-        remove_file(OUTFILE).unwrap();
+        let _ = remove_file(OUTFILE);
     }
 
     Ok(())
