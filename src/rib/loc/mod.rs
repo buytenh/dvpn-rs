@@ -138,11 +138,13 @@ impl LocRib {
         let mut updates_out = Vec::<LsaUpdate<Rib>>::new();
 
         for update in updates_in {
-            let node_id = update.node_id();
+            let node_id = *update.node_id();
 
-            let previous_best = self.best_lsa(node_id).cloned();
+            let previous_best = self.best_lsa(&node_id).cloned();
 
-            if let Some(lsa) = update.new_lsa {
+            let (old_lsa, new_lsa) = update.split();
+
+            if let Some(lsa) = new_lsa {
                 let node_id = lsa.id();
 
                 self.version_filter.update(&lsa);
@@ -177,10 +179,10 @@ impl LocRib {
 
                     self.check_if_best_lsa_changed(&mut updates_out, node_id, previous_best);
                 }
-            } else if update.old_lsa.is_some() {
+            } else if old_lsa.is_some() {
                 if self
                     .lsas
-                    .get_mut(node_id)
+                    .get_mut(&node_id)
                     .map(|heap| heap.remove(peer_id))
                     .is_none()
                 {
@@ -190,7 +192,7 @@ impl LocRib {
                     );
                 }
 
-                self.check_if_best_lsa_changed(&mut updates_out, node_id, previous_best);
+                self.check_if_best_lsa_changed(&mut updates_out, &node_id, previous_best);
             }
         }
 

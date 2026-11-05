@@ -109,6 +109,10 @@ impl<T: Debug> LsaUpdate<T> {
         self.new_lsa.as_ref()
     }
 
+    pub fn split(self) -> (Option<Arc<Lsa<Valid<T>>>>, Option<Arc<Lsa<Valid<T>>>>) {
+        (self.old_lsa, self.new_lsa)
+    }
+
     pub fn combine(self, subsequent: Self) -> Result<Option<Self>, Error> {
         if self.node_id() != subsequent.node_id() {
             return Err(Error::new(
@@ -144,14 +148,17 @@ impl<T: Debug> LsaUpdate<T> {
             ));
         }
 
-        if let Some(new_lsa) = subsequent.new_lsa {
-            if let Some(old_lsa) = self.old_lsa {
+        let (old_lsa, _) = self.split();
+        let (_, new_lsa) = subsequent.split();
+
+        if let Some(new_lsa) = new_lsa {
+            if let Some(old_lsa) = old_lsa {
                 Ok(Some(LsaUpdate::new_mod(old_lsa, new_lsa).unwrap()))
             } else {
                 Ok(Some(LsaUpdate::new_add(new_lsa)))
             }
         } else {
-            if let Some(old_lsa) = self.old_lsa {
+            if let Some(old_lsa) = old_lsa {
                 Ok(Some(LsaUpdate::new_del(old_lsa)))
             } else {
                 Ok(None)
