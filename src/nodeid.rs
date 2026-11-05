@@ -88,13 +88,13 @@ impl NodeId {
     }
 
     fn fmt_base32(&self, f: &mut Formatter<'_>) -> Result<(), std::fmt::Error> {
-        write!(f, "{}", base32::encode(&self.id))
+        f.write_str(&base32::encode(&self.id))
     }
 
     fn fmt(&self, f: &mut Formatter<'_>) -> Result<(), std::fmt::Error> {
         for (i, byte) in self.id.iter().enumerate() {
             if i > 0 {
-                write!(f, ":")?;
+                f.write_str(":")?;
             }
             write!(f, "{:02x}", byte)?;
         }

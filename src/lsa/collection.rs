@@ -85,7 +85,7 @@ pub struct LsaCollectionKey<'a, T: ?Sized> {
 impl<'a, T: LsaCollection> Display for LsaCollectionKey<'a, T> {
     fn fmt(&self, f: &mut Formatter<'_>) -> Result<(), Error> {
         if self.key.attr_type == ATTR_TYPE_ADV_PATH && self.key.key.is_none() {
-            write!(f, "ADV_PATH")
+            f.write_str("ADV_PATH")
         } else if self.key.attr_type == ATTR_TYPE_PEER
             && let Some(key) = self.key.key.as_deref()
             && key.len() == NODE_ID_LEN
@@ -129,10 +129,10 @@ impl<'a, T: LsaCollection> Display for LsaCollectionValue<'a, T> {
 
             for node_id in val.iter() {
                 if replace(&mut need_space, true) {
-                    write!(f, " ")?;
+                    f.write_str(" ")?;
                 }
 
-                write!(f, "{}", self.lsa_collection.lsa_name_base32(node_id))?;
+                f.write_str(&self.lsa_collection.lsa_name_base32(node_id))?;
             }
 
             Ok(())
@@ -145,7 +145,7 @@ impl<'a, T: LsaCollection> Display for LsaCollectionValue<'a, T> {
 
             for (key, value) in &set.attr_set {
                 if replace(&mut need_space, true) {
-                    write!(f, " ")?;
+                    f.write_str(" ")?;
                 }
 
                 if key.attr_type == PEER_ATTR_TYPE_METRIC
@@ -185,7 +185,7 @@ impl<'a, T: LsaCollection> Display for LsaCollectionValue<'a, T> {
             && self.key.key.is_none()
             && let AttrData::Value(val) = &self.value.data
         {
-            write!(f, "{}", String::from_utf8_lossy(val))
+            f.write_str(&String::from_utf8_lossy(val))
         } else if self.key.attr_type == ATTR_TYPE_VERSION
             && self.key.key.is_none()
             && let AttrData::Value(val) = &self.value.data
@@ -200,12 +200,12 @@ impl<'a, T: LsaCollection> Display for LsaCollectionValue<'a, T> {
             && self.key.key.is_none()
             && let AttrData::Value(_) = &self.value.data
         {
-            write!(f, "<pubkey>")
+            f.write_str("<pubkey>")
         } else if self.key.attr_type == ATTR_TYPE_SIGNATURE
             && self.key.key.is_none()
             && let AttrData::Value(_) = &self.value.data
         {
-            write!(f, "<signature>")
+            f.write_str("<signature>")
         } else {
             write!(f, "{:?}", self.value)
         }
