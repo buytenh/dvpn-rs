@@ -28,6 +28,22 @@ use crate::{
     lsa::{Lsa, Valid},
 };
 
+pub trait ToMine<T> {
+    fn to_mine(self) -> T;
+}
+
+impl<T> ToMine<Arc<Lsa<Valid<T>>>> for Arc<Lsa<Valid<T>>> {
+    fn to_mine(self) -> Arc<Lsa<Valid<T>>> {
+        self
+    }
+}
+
+impl<T> ToMine<Arc<Lsa<Valid<T>>>> for &Arc<Lsa<Valid<T>>> {
+    fn to_mine(self) -> Arc<Lsa<Valid<T>>> {
+        self.clone()
+    }
+}
+
 #[derive(Clone, Debug)]
 pub struct LsaUpdate<T> {
     pub old_lsa: Option<Arc<Lsa<Valid<T>>>>,
@@ -35,7 +51,9 @@ pub struct LsaUpdate<T> {
 }
 
 impl<T: Debug> LsaUpdate<T> {
-    pub fn new_add(lsa: Arc<Lsa<Valid<T>>>) -> Self {
+    pub fn new_add(lsa: impl ToMine<Arc<Lsa<Valid<T>>>>) -> Self {
+        let lsa = lsa.to_mine();
+
         LsaUpdate {
             old_lsa: None,
             new_lsa: Some(lsa),
@@ -43,9 +61,12 @@ impl<T: Debug> LsaUpdate<T> {
     }
 
     pub fn new_mod(
-        old_lsa: Arc<Lsa<Valid<T>>>,
-        new_lsa: Arc<Lsa<Valid<T>>>,
+        old_lsa: impl ToMine<Arc<Lsa<Valid<T>>>>,
+        new_lsa: impl ToMine<Arc<Lsa<Valid<T>>>>,
     ) -> Result<Self, Error> {
+        let old_lsa = old_lsa.to_mine();
+        let new_lsa = new_lsa.to_mine();
+
         if old_lsa.id() != new_lsa.id() {
             return Err(Error::new(
                 ErrorKind::InvalidData,
@@ -63,7 +84,9 @@ impl<T: Debug> LsaUpdate<T> {
         })
     }
 
-    pub fn new_del(lsa: Arc<Lsa<Valid<T>>>) -> Self {
+    pub fn new_del(lsa: impl ToMine<Arc<Lsa<Valid<T>>>>) -> Self {
+        let lsa = lsa.to_mine();
+
         LsaUpdate {
             old_lsa: Some(lsa),
             new_lsa: None,
@@ -144,15 +167,9 @@ mod test {
 
         let lsa_rib = Arc::new(lsa_local.sign());
 
-        assert_eq!(
-            LsaUpdate::new_add(lsa_rib.clone()).node_id(),
-            lsa_local.id()
-        );
+        assert_eq!(LsaUpdate::new_add(&lsa_rib).node_id(), lsa_local.id());
 
-        assert_eq!(
-            LsaUpdate::new_del(lsa_rib.clone()).node_id(),
-            lsa_local.id()
-        );
+        assert_eq!(LsaUpdate::new_del(lsa_rib).node_id(), lsa_local.id());
     }
 
     #[test]
@@ -163,9 +180,9 @@ mod test {
         let lsa_rib = Arc::new(lsa_local.sign());
         let lsa_rib2 = Arc::new(lsa_local.sign());
 
-        let a = LsaUpdate::new_add(lsa_rib.clone());
+        let a = LsaUpdate::new_add(&lsa_rib);
 
-        let b = LsaUpdate::new_mod(lsa_rib.clone(), lsa_rib2.clone());
+        let b = LsaUpdate::new_mod(lsa_rib, &lsa_rib2).unwrap();
 
         let c = a.combine(b).unwrap().unwrap();
 
@@ -180,9 +197,9 @@ mod test {
 
         let lsa_rib = Arc::new(lsa_local.sign());
 
-        let a = LsaUpdate::new_add(lsa_rib.clone());
+        let a = LsaUpdate::new_add(&lsa_rib);
 
-        let b = LsaUpdate::new_del(lsa_rib.clone());
+        let b = LsaUpdate::new_del(lsa_rib);
 
         assert!(a.combine(b).unwrap().is_none());
     }
@@ -199,9 +216,9 @@ mod test {
 
         let lsa2_rib = Arc::new(lsa2_local.sign());
 
-        let a = LsaUpdate::new_add(lsa_rib.clone());
+        let a = LsaUpdate::new_add(lsa_rib);
 
-        let b = LsaUpdate::new_add(lsa2_rib.clone());
+        let b = LsaUpdate::new_add(lsa2_rib);
 
         assert!(a.combine(b).is_err());
     }
@@ -213,9 +230,9 @@ mod test {
 
         let lsa_rib = Arc::new(lsa_local.sign());
 
-        let a = LsaUpdate::new_add(lsa_rib.clone());
+        let a = LsaUpdate::new_add(&lsa_rib);
 
-        let b = LsaUpdate::new_add(lsa_rib.clone());
+        let b = LsaUpdate::new_add(lsa_rib);
 
         assert!(a.combine(b).is_err());
     }

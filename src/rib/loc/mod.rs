@@ -108,13 +108,13 @@ impl LocRib {
         if let Some(previous_best) = previous_best {
             if let Some(best) = best {
                 if !Arc::ptr_eq(&previous_best, best) {
-                    updates_out.push(LsaUpdate::new_mod(previous_best, best.clone()).unwrap());
+                    updates_out.push(LsaUpdate::new_mod(previous_best, best).unwrap());
                 }
             } else {
                 updates_out.push(LsaUpdate::new_del(previous_best));
             }
         } else if let Some(best) = best {
-            updates_out.push(LsaUpdate::new_add(best.clone()));
+            updates_out.push(LsaUpdate::new_add(best));
         }
     }
 

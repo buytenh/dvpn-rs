@@ -157,7 +157,7 @@ mod test {
 
         assert!(q.is_empty());
 
-        q.insert(LsaUpdate::new_add(lsa_rib.clone()));
+        q.insert(LsaUpdate::new_add(&lsa_rib));
 
         assert!(!q.is_empty());
 
@@ -180,11 +180,11 @@ mod test {
 
         assert!(q.is_empty());
 
-        q.insert(LsaUpdate::new_add(lsa_rib.clone()));
+        q.insert(LsaUpdate::new_add(&lsa_rib));
 
         assert!(!q.is_empty());
 
-        q.insert(LsaUpdate::new_del(lsa_rib.clone()));
+        q.insert(LsaUpdate::new_del(lsa_rib));
 
         assert!(q.is_empty());
     }
@@ -203,11 +203,11 @@ mod test {
 
         assert!(q.is_empty());
 
-        q.insert(LsaUpdate::new_add(lsa_rib.clone()));
+        q.insert(LsaUpdate::new_add(&lsa_rib));
 
         assert!(!q.is_empty());
 
-        q.insert(LsaUpdate::new_mod(lsa_rib.clone(), lsa_rib2.clone()).unwrap());
+        q.insert(LsaUpdate::new_mod(lsa_rib, &lsa_rib2).unwrap());
 
         assert!(!q.is_empty());
 
@@ -236,11 +236,11 @@ mod test {
 
         assert!(q.is_empty());
 
-        q.insert(LsaUpdate::new_mod(lsa_rib.clone(), lsa_rib2.clone()).unwrap());
+        q.insert(LsaUpdate::new_mod(&lsa_rib, &lsa_rib2).unwrap());
 
         assert!(!q.is_empty());
 
-        q.insert(LsaUpdate::new_mod(lsa_rib2.clone(), lsa_rib3.clone()).unwrap());
+        q.insert(LsaUpdate::new_mod(lsa_rib2, &lsa_rib3).unwrap());
 
         assert!(!q.is_empty());
 
@@ -268,11 +268,11 @@ mod test {
 
         let mut q = LsaUpdateSet::new("test_order");
 
-        q.insert(LsaUpdate::new_mod(lsa_rib.clone(), lsa_rib2.clone()).unwrap());
+        q.insert(LsaUpdate::new_mod(&lsa_rib, &lsa_rib2).unwrap());
 
-        q.insert(LsaUpdate::new_add(lsa2_rib.clone()));
+        q.insert(LsaUpdate::new_add(&lsa2_rib));
 
-        q.insert(LsaUpdate::new_mod(lsa_rib2.clone(), lsa_rib3.clone()).unwrap());
+        q.insert(LsaUpdate::new_mod(&lsa_rib2, &lsa_rib3).unwrap());
 
         let update = q.pop_first().unwrap();
 

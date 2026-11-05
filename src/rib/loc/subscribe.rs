@@ -52,7 +52,7 @@ impl LocRib {
 
         for node_id in self.lsas.keys() {
             if let Some(best_lsa) = self.best_lsa(node_id) {
-                update_set.insert(LsaUpdate::new_add(best_lsa.clone()));
+                update_set.insert(LsaUpdate::new_add(best_lsa));
             }
         }
 
