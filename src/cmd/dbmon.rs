@@ -51,22 +51,22 @@ pub async fn dbmon(config: Option<&str>) -> Result<(), Error> {
             }
 
             for update in &updates {
-                if update.new_lsa.is_none()
-                    && let Some(old_lsa) = &update.old_lsa
-                {
-                    lsa_del(&lsas, old_lsa);
+                if let Some(new_lsa) = &update.new_lsa {
+                    if let Some(old_lsa) = &update.old_lsa {
+                        lsa_mod(&lsas, old_lsa, new_lsa);
+                    } else {
+                        lsa_add(&lsas, new_lsa);
+                    }
                 }
             }
 
             lsas.update_adj_rib(&updates);
 
             for update in &updates {
-                if let Some(new_lsa) = &update.new_lsa {
-                    if let Some(old_lsa) = &update.old_lsa {
-                        lsa_mod(&lsas, old_lsa, new_lsa);
-                    } else {
-                        lsa_add(&lsas, update.new_lsa.as_ref().unwrap());
-                    }
+                if update.new_lsa.is_none()
+                    && let Some(old_lsa) = &update.old_lsa
+                {
+                    lsa_del(&lsas, old_lsa);
                 }
             }
 
