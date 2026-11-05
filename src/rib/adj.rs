@@ -106,7 +106,7 @@ where
                     if let Some(old_lsa) =
                         Self::map_valid(self.insert(AdjRibInLsa::InvalidRemote(lsa)))
                     {
-                        updates.push(LsaUpdate::new(Some(old_lsa), None).unwrap());
+                        updates.push(LsaUpdate::new_del(old_lsa));
                     }
                 }
                 Ok(lsa) => {
@@ -121,7 +121,7 @@ where
             self.serialised_bytes -= old_lsa.serialised_length();
 
             if let Some(old_lsa) = Self::map_valid(Some(old_lsa)) {
-                updates.push(LsaUpdate::new(Some(old_lsa), None).unwrap());
+                updates.push(LsaUpdate::new_del(old_lsa));
             }
         } else {
             info!(
@@ -152,7 +152,7 @@ where
             self.serialised_bytes -= lsa.serialised_length();
 
             if let Some(lsa) = Self::map_valid(Some(lsa)) {
-                updates.push(LsaUpdate::new(Some(lsa), None).unwrap());
+                updates.push(LsaUpdate::new_del(lsa));
             }
         }
 

@@ -63,6 +63,41 @@ impl<T: Debug> LsaUpdate<T> {
         Ok(LsaUpdate { old_lsa, new_lsa })
     }
 
+    pub fn new_add(lsa: Arc<Lsa<Valid<T>>>) -> Self {
+        LsaUpdate {
+            old_lsa: None,
+            new_lsa: Some(lsa),
+        }
+    }
+
+    pub fn new_mod(
+        old_lsa: Arc<Lsa<Valid<T>>>,
+        new_lsa: Arc<Lsa<Valid<T>>>,
+    ) -> Result<Self, Error> {
+        if old_lsa.id() != new_lsa.id() {
+            return Err(Error::new(
+                ErrorKind::InvalidData,
+                format!(
+                    "LsaUpdate::new_mod() called with old_lsa {} and new_lsa {}",
+                    old_lsa.id(),
+                    new_lsa.id()
+                ),
+            ));
+        }
+
+        Ok(LsaUpdate {
+            old_lsa: Some(old_lsa),
+            new_lsa: Some(new_lsa),
+        })
+    }
+
+    pub fn new_del(lsa: Arc<Lsa<Valid<T>>>) -> Self {
+        LsaUpdate {
+            old_lsa: Some(lsa),
+            new_lsa: None,
+        }
+    }
+
     pub fn node_id(&self) -> &NodeId {
         if let Some(old_lsa) = self.old_lsa.as_ref() {
             old_lsa.id()
@@ -130,16 +165,12 @@ mod test {
         let lsa_rib = Arc::new(lsa_local.sign());
 
         assert_eq!(
-            LsaUpdate::new(None, Some(lsa_rib.clone()))
-                .unwrap()
-                .node_id(),
+            LsaUpdate::new_add(lsa_rib.clone()).node_id(),
             lsa_local.id()
         );
 
         assert_eq!(
-            LsaUpdate::new(Some(lsa_rib.clone()), None)
-                .unwrap()
-                .node_id(),
+            LsaUpdate::new_del(lsa_rib.clone()).node_id(),
             lsa_local.id()
         );
     }
@@ -152,9 +183,9 @@ mod test {
         let lsa_rib = Arc::new(lsa_local.sign());
         let lsa_rib2 = Arc::new(lsa_local.sign());
 
-        let a = LsaUpdate::new(None, Some(lsa_rib.clone())).unwrap();
+        let a = LsaUpdate::new_add(lsa_rib.clone());
 
-        let b = LsaUpdate::new(Some(lsa_rib.clone()), Some(lsa_rib2.clone())).unwrap();
+        let b = LsaUpdate::new_mod(lsa_rib.clone(), lsa_rib2.clone());
 
         let c = a.combine(b).unwrap().unwrap();
 
@@ -169,9 +200,9 @@ mod test {
 
         let lsa_rib = Arc::new(lsa_local.sign());
 
-        let a = LsaUpdate::new(None, Some(lsa_rib.clone())).unwrap();
+        let a = LsaUpdate::new_add(lsa_rib.clone());
 
-        let b = LsaUpdate::new(Some(lsa_rib.clone()), None).unwrap();
+        let b = LsaUpdate::new_del(lsa_rib.clone());
 
         assert!(a.combine(b).unwrap().is_none());
     }
@@ -188,9 +219,9 @@ mod test {
 
         let lsa2_rib = Arc::new(lsa2_local.sign());
 
-        let a = LsaUpdate::new(None, Some(lsa_rib.clone())).unwrap();
+        let a = LsaUpdate::new_add(lsa_rib.clone());
 
-        let b = LsaUpdate::new(None, Some(lsa2_rib.clone())).unwrap();
+        let b = LsaUpdate::new_add(lsa2_rib.clone());
 
         assert!(a.combine(b).is_err());
     }
@@ -202,9 +233,9 @@ mod test {
 
         let lsa_rib = Arc::new(lsa_local.sign());
 
-        let a = LsaUpdate::new(None, Some(lsa_rib.clone())).unwrap();
+        let a = LsaUpdate::new_add(lsa_rib.clone());
 
-        let b = LsaUpdate::new(None, Some(lsa_rib.clone())).unwrap();
+        let b = LsaUpdate::new_add(lsa_rib.clone());
 
         assert!(a.combine(b).is_err());
     }
