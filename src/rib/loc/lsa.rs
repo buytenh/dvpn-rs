@@ -46,7 +46,7 @@ impl Ord for LocRibLsa {
                     .version()
                     .cmp(&a.version())
                     .then_with(|| a.adv_path_len().cmp(&b.adv_path_len()))
-                    .then_with(|| atime.cmp(&btime))
+                    .then_with(|| atime.cmp(btime))
                     .then_with(|| Arc::as_ptr(a).cmp(&Arc::as_ptr(b))),
                 LocRibLsa::Invalid(_, _) => Ordering::Less,
             },
