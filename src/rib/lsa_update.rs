@@ -35,34 +35,6 @@ pub struct LsaUpdate<T> {
 }
 
 impl<T: Debug> LsaUpdate<T> {
-    pub fn new(
-        old_lsa: Option<Arc<Lsa<Valid<T>>>>,
-        new_lsa: Option<Arc<Lsa<Valid<T>>>>,
-    ) -> Result<Self, Error> {
-        if old_lsa.is_none() && new_lsa.is_none() {
-            return Err(Error::new(
-                ErrorKind::InvalidData,
-                "LsaUpdate::new() called with old_lsa == None && new_lsa == None",
-            ));
-        }
-
-        if let Some(old_lsa) = old_lsa.as_ref()
-            && let Some(new_lsa) = new_lsa.as_ref()
-            && old_lsa.id() != new_lsa.id()
-        {
-            return Err(Error::new(
-                ErrorKind::InvalidData,
-                format!(
-                    "LsaUpdate::new() called with old_lsa {} and new_lsa {}",
-                    old_lsa.id(),
-                    new_lsa.id()
-                ),
-            ));
-        }
-
-        Ok(LsaUpdate { old_lsa, new_lsa })
-    }
-
     pub fn new_add(lsa: Arc<Lsa<Valid<T>>>) -> Self {
         LsaUpdate {
             old_lsa: None,
@@ -140,10 +112,18 @@ impl<T: Debug> LsaUpdate<T> {
             ));
         }
 
-        if self.old_lsa.is_some() || subsequent.new_lsa.is_some() {
-            Ok(Some(LsaUpdate::new(self.old_lsa, subsequent.new_lsa)?))
+        if let Some(new_lsa) = subsequent.new_lsa {
+            if let Some(old_lsa) = self.old_lsa {
+                Ok(Some(LsaUpdate::new_mod(old_lsa, new_lsa).unwrap()))
+            } else {
+                Ok(Some(LsaUpdate::new_add(new_lsa)))
+            }
         } else {
-            Ok(None)
+            if let Some(old_lsa) = self.old_lsa {
+                Ok(Some(LsaUpdate::new_del(old_lsa)))
+            } else {
+                Ok(None)
+            }
         }
     }
 }

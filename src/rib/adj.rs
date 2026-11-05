@@ -103,8 +103,8 @@ where
                         "rejecting invalid received LSA"
                     );
 
-                    if let Some(old_lsa) =
-                        Self::map_valid(self.insert(AdjRibInLsa::InvalidRemote(lsa)))
+                    if let Some(AdjRibInLsa::ValidRemote(old_lsa)) =
+                        self.insert(AdjRibInLsa::InvalidRemote(lsa))
                     {
                         updates.push(LsaUpdate::new_del(old_lsa));
                     }
@@ -112,15 +112,19 @@ where
                 Ok(lsa) => {
                     let lsa = Arc::new(lsa);
 
-                    let old_lsa = self.insert(AdjRibInLsa::ValidRemote(lsa.clone()));
-
-                    updates.push(LsaUpdate::new(Self::map_valid(old_lsa), Some(lsa)).unwrap());
+                    if let Some(AdjRibInLsa::ValidRemote(old_lsa)) =
+                        self.insert(AdjRibInLsa::ValidRemote(lsa.clone()))
+                    {
+                        updates.push(LsaUpdate::new_mod(old_lsa, lsa).unwrap());
+                    } else {
+                        updates.push(LsaUpdate::new_add(lsa));
+                    }
                 }
             }
         } else if let Some(old_lsa) = self.lsas.remove(lsa.id()) {
             self.serialised_bytes -= old_lsa.serialised_length();
 
-            if let Some(old_lsa) = Self::map_valid(Some(old_lsa)) {
+            if let AdjRibInLsa::ValidRemote(old_lsa) = old_lsa {
                 updates.push(LsaUpdate::new_del(old_lsa));
             }
         } else {
@@ -151,7 +155,7 @@ where
         for lsa in take(&mut self.lsas).into_values() {
             self.serialised_bytes -= lsa.serialised_length();
 
-            if let Some(lsa) = Self::map_valid(Some(lsa)) {
+            if let AdjRibInLsa::ValidRemote(lsa) = lsa {
                 updates.push(LsaUpdate::new_del(lsa));
             }
         }
@@ -160,14 +164,6 @@ where
 
         if !updates.is_empty() {
             (self.update)(updates);
-        }
-    }
-
-    fn map_valid(lsa: Option<AdjRibInLsa>) -> Option<Arc<Lsa<Valid<Remote>>>> {
-        if let Some(AdjRibInLsa::ValidRemote(lsa)) = lsa {
-            Some(lsa)
-        } else {
-            None
         }
     }
 }
