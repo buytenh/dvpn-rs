@@ -45,19 +45,24 @@ impl<T> ToMine<Arc<Lsa<Valid<T>>>> for &Arc<Lsa<Valid<T>>> {
 }
 
 #[derive(Clone, Debug)]
-pub struct LsaUpdate<T> {
-    pub old_lsa: Option<Arc<Lsa<Valid<T>>>>,
-    pub new_lsa: Option<Arc<Lsa<Valid<T>>>>,
+pub enum LsaUpdate<T> {
+    Add {
+        lsa: Arc<Lsa<Valid<T>>>,
+    },
+    Mod {
+        old_lsa: Arc<Lsa<Valid<T>>>,
+        new_lsa: Arc<Lsa<Valid<T>>>,
+    },
+    Del {
+        lsa: Arc<Lsa<Valid<T>>>,
+    },
 }
 
 impl<T: Debug> LsaUpdate<T> {
     pub fn new_add(lsa: impl ToMine<Arc<Lsa<Valid<T>>>>) -> Self {
         let lsa = lsa.to_mine();
 
-        LsaUpdate {
-            old_lsa: None,
-            new_lsa: Some(lsa),
-        }
+        LsaUpdate::Add { lsa }
     }
 
     pub fn new_mod(
@@ -78,19 +83,13 @@ impl<T: Debug> LsaUpdate<T> {
             ));
         }
 
-        Ok(LsaUpdate {
-            old_lsa: Some(old_lsa),
-            new_lsa: Some(new_lsa),
-        })
+        Ok(LsaUpdate::Mod { old_lsa, new_lsa })
     }
 
     pub fn new_del(lsa: impl ToMine<Arc<Lsa<Valid<T>>>>) -> Self {
         let lsa = lsa.to_mine();
 
-        LsaUpdate {
-            old_lsa: Some(lsa),
-            new_lsa: None,
-        }
+        LsaUpdate::Del { lsa }
     }
 
     pub fn node_id(&self) -> &NodeId {
@@ -102,15 +101,27 @@ impl<T: Debug> LsaUpdate<T> {
     }
 
     pub fn old_lsa(&self) -> Option<&Arc<Lsa<Valid<T>>>> {
-        self.old_lsa.as_ref()
+        match &self {
+            LsaUpdate::Add { .. } => None,
+            LsaUpdate::Mod { old_lsa, .. } => Some(old_lsa),
+            LsaUpdate::Del { lsa } => Some(lsa),
+        }
     }
 
     pub fn new_lsa(&self) -> Option<&Arc<Lsa<Valid<T>>>> {
-        self.new_lsa.as_ref()
+        match &self {
+            LsaUpdate::Add { lsa } => Some(lsa),
+            LsaUpdate::Mod { new_lsa, .. } => Some(new_lsa),
+            LsaUpdate::Del { .. } => None,
+        }
     }
 
     pub fn split(self) -> (Option<Arc<Lsa<Valid<T>>>>, Option<Arc<Lsa<Valid<T>>>>) {
-        (self.old_lsa, self.new_lsa)
+        match self {
+            LsaUpdate::Add { lsa } => (None, Some(lsa)),
+            LsaUpdate::Mod { old_lsa, new_lsa } => (Some(old_lsa), Some(new_lsa)),
+            LsaUpdate::Del { lsa } => (Some(lsa), None),
+        }
     }
 
     pub fn combine(self, subsequent: Self) -> Result<Option<Self>, Error> {

@@ -41,16 +41,18 @@ impl<T> LsaSet<T> {
 impl LsaSet<Remote> {
     pub fn update_adj_rib(&mut self, updates: &[LsaUpdate<Remote>]) {
         for update in updates {
-            if let Some(new_lsa) = update.new_lsa() {
-                if update.old_lsa().is_some() {
-                    let lsa_ref = self.lsas.get_mut(new_lsa.id());
+            let id = *update.node_id();
 
-                    *lsa_ref.unwrap() = new_lsa.clone();
-                } else {
-                    assert!(self.lsas.insert(*new_lsa.id(), new_lsa.clone()).is_none());
+            match update {
+                LsaUpdate::Add { lsa } => {
+                    assert!(self.lsas.insert(id, lsa.clone()).is_none());
                 }
-            } else {
-                assert!(self.lsas.remove(update.old_lsa().unwrap().id()).is_some());
+                LsaUpdate::Mod { new_lsa, .. } => {
+                    *self.lsas.get_mut(&id).unwrap() = new_lsa.clone();
+                }
+                LsaUpdate::Del { .. } => {
+                    assert!(self.lsas.remove(&id).is_some());
+                }
             }
         }
     }
