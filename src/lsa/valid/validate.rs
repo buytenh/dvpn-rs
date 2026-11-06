@@ -50,10 +50,10 @@ impl Lsa<Unverified> {
                     kind: Remote::new(serialised_length),
                 },
             }),
-            Err(err) => Err(Lsa {
+            Err(first_validation_error) => Err(Lsa {
                 id: self.id,
                 root: self.root,
-                state: Invalid::new(serialised_length, err),
+                state: Invalid::new(serialised_length, first_validation_error),
             }),
         }
     }
