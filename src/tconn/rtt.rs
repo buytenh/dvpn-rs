@@ -24,8 +24,8 @@ use tracing::trace;
 
 use crate::dgp::DirectPeerGuard;
 
-const SAMPLE_INTERVAL: Duration = Duration::from_secs(1);
-const NUM_SAMPLES: usize = 300;
+const SAMPLE_INTERVAL: Duration = Duration::from_secs(10);
+const NUM_SAMPLES: usize = 45;
 
 pub async fn rtt_monitor<'a, F>(
     raw_fd: RawFd,
