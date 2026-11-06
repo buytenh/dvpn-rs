@@ -298,7 +298,7 @@ fn test_empty() {
 
 #[test]
 fn test_keepalive() {
-    assert!(deserialise(&[0x00]).unwrap().is_none(),);
+    assert!(deserialise(&[0x00]).unwrap().is_none());
 }
 
 #[test]
