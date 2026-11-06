@@ -52,8 +52,8 @@ pub async fn dgp_local_lsa_updater(
                 "throttling local LSA update"
             );
 
-            if let Ok(ret) = timeout_at(refill_moment, local_lsa_update_rx.changed()).await {
-                ret.unwrap();
+            if let Ok(Err(_)) = timeout_at(refill_moment, local_lsa_update_rx.changed()).await {
+                break;
             }
         }
 

@@ -161,8 +161,7 @@ impl<'a> LsaDeserialiseBuf<'a> {
     where
         'a: 'b,
     {
-        if N <= self.buf.len() {
-            let (prefix, left) = self.buf.split_at(N);
+        if let Some((prefix, left)) = self.buf.split_at_checked(N) {
             self.buf = left;
 
             Some(prefix.try_into().unwrap())

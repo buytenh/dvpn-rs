@@ -46,8 +46,8 @@ pub async fn route_builder(
                 "throttling routing table update"
             );
 
-            if let Ok(ret) = timeout_at(refill_moment, rx.changed()).await {
-                ret.unwrap();
+            if let Ok(Err(_)) = timeout_at(refill_moment, rx.changed()).await {
+                break;
             }
         }
 

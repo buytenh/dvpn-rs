@@ -51,22 +51,32 @@ pub async fn monitor(local_id: &NodeId, loc_rib_handle: &LocRibHandle) {
     loop {
         tokio::select! {
             ret = listener.accept() => {
-                let (stream, remote_addr) = ret.unwrap();
+                match ret {
+                    Ok((stream, remote_addr)) => {
+                        debug!(
+                            ?local_id,
+                            ?listening_addr,
+                            ?remote_addr,
+                            "new DGP monitor connection"
+                        );
 
-                debug!(
-                    ?local_id,
-                    ?listening_addr,
-                    ?remote_addr,
-                    "new DGP monitor connection"
-                );
-
-                monitor_connections.push(monitor_connection(
-                    local_id,
-                    &listening_addr,
-                    remote_addr,
-                    stream,
-                    loc_rib_handle,
-                ));
+                        monitor_connections.push(monitor_connection(
+                            local_id,
+                            &listening_addr,
+                            remote_addr,
+                            stream,
+                            loc_rib_handle,
+                        ));
+                    },
+                    Err(err) => {
+                        debug!(
+                            ?local_id,
+                            ?listening_addr,
+                            ?err,
+                            "error accepting DGP monitor connection"
+                        );
+                    }
+                }
             },
             _ = monitor_connections.next() => { },
         }

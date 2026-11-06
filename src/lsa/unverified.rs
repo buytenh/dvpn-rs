@@ -50,9 +50,9 @@ impl Lsa<Unverified> {
         if let Some(val) = self.root.attr_set.get(&key)
             && val.is_signed
             && let AttrData::Value(val) = &val.data
-            && val.len() == size_of::<u64>()
+            && let Ok(val) = TryInto::<&[u8; 8]>::try_into(&**val)
         {
-            Some(u64::from_be_bytes(val[..].try_into().unwrap()))
+            Some(u64::from_be_bytes(*val))
         } else {
             None
         }

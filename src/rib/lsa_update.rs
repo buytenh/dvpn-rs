@@ -93,10 +93,10 @@ impl<T: Debug> LsaUpdate<T> {
     }
 
     pub fn node_id(&self) -> &NodeId {
-        if let Some(old_lsa) = self.old_lsa() {
-            old_lsa.id()
-        } else {
-            self.new_lsa().unwrap().id()
+        match &self {
+            LsaUpdate::Add { lsa } => lsa.id(),
+            LsaUpdate::Mod { old_lsa, .. } => old_lsa.id(),
+            LsaUpdate::Del { lsa } => lsa.id(),
         }
     }
 

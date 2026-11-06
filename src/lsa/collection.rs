@@ -88,15 +88,13 @@ impl<'a, T: LsaCollection> Display for LsaCollectionKey<'a, T> {
             f.write_str("ADV_PATH")
         } else if self.key.attr_type == ATTR_TYPE_PEER
             && let Some(key) = self.key.key.as_deref()
-            && key.len() == NODE_ID_LEN
+            && let Ok(key) = TryInto::<&[u8; NODE_ID_LEN]>::try_into(key)
         {
             write!(
                 f,
                 "PEER{}({})",
                 value_signed(self.value),
-                self.lsa_collection.lsa_name_base32(<&NodeId>::from(
-                    TryInto::<&[u8; NODE_ID_LEN]>::try_into(key).unwrap()
-                ))
+                self.lsa_collection.lsa_name_base32(<&NodeId>::from(key))
             )
         } else if self.key.attr_type == ATTR_TYPE_NODE_NAME && self.key.key.is_none() {
             write!(f, "NODE_NAME{}", value_signed(self.value))
@@ -151,18 +149,18 @@ impl<'a, T: LsaCollection> Display for LsaCollectionValue<'a, T> {
                 if key.attr_type == PEER_ATTR_TYPE_METRIC
                     && key.key.is_none()
                     && let AttrData::Value(val) = &value.data
-                    && val.len() == size_of::<u16>()
+                    && let Ok(val) = TryInto::<&[u8; 2]>::try_into(&**val)
                 {
                     write!(
                         f,
                         "metric{}={}",
                         value_signed(value),
-                        u16::from_be_bytes(val[..].try_into().unwrap())
+                        u16::from_be_bytes(*val)
                     )?;
                 } else if key.attr_type == PEER_ATTR_TYPE_FLAGS
                     && key.key.is_none()
                     && let AttrData::Value(val) = &value.data
-                    && val.len() == size_of::<u8>()
+                    && let Ok(val) = TryInto::<&[u8; 1]>::try_into(&**val)
                 {
                     let flags = val[0];
 
@@ -189,7 +187,7 @@ impl<'a, T: LsaCollection> Display for LsaCollectionValue<'a, T> {
         } else if self.key.attr_type == ATTR_TYPE_VERSION
             && self.key.key.is_none()
             && let AttrData::Value(val) = &self.value.data
-            && val.len() == size_of::<u64>()
+            && let Ok(val) = TryInto::<&[u8; 8]>::try_into(&**val)
         {
             write!(
                 f,

@@ -148,9 +148,9 @@ impl FromStr for NodeId {
     fn from_str(s: &str) -> Result<Self, Error> {
         if s.len() == 52
             && let Ok(bytes) = base32::decode_as_vec(s)
-            && bytes.len() == NODE_ID_LEN
+            && let Ok(bytes) = TryInto::<&[u8; NODE_ID_LEN]>::try_into(&*bytes)
         {
-            return Ok(NodeId::new(&bytes[..].try_into().unwrap()));
+            return Ok(NodeId::new(bytes));
         }
 
         if s.len() >= 63 && s.len() <= 95 {
@@ -160,9 +160,9 @@ impl FromStr for NodeId {
                 .collect();
 
             if let Ok(bytes) = res
-                && bytes.len() == NODE_ID_LEN
+                && let Ok(bytes) = TryInto::<&[u8; NODE_ID_LEN]>::try_into(&*bytes)
             {
-                return Ok(NodeId::new(&bytes.try_into().unwrap()));
+                return Ok(NodeId::new(bytes));
             }
         }
 

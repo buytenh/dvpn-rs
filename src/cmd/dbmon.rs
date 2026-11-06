@@ -65,7 +65,7 @@ pub async fn dbmon(config: Option<&str>) -> Result<(), Error> {
                     if let Some(old_lsa) = update.old_lsa() {
                         lsa_mod(&lsas, old_lsa, new_lsa);
                     } else {
-                        lsa_add(&lsas, update.new_lsa().unwrap());
+                        lsa_add(&lsas, new_lsa);
                     }
                 }
             }
