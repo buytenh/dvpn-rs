@@ -18,6 +18,7 @@
  */
 
 mod direct_peer;
+mod local_lsa_updater;
 mod route_builder;
 
 use std::{
@@ -27,20 +28,19 @@ use std::{
     sync::{Arc, Mutex},
 };
 
-use direct_peer::DirectPeer;
-pub use direct_peer::DirectPeerGuard;
 use futures::StreamExt;
 use openssl::pkey::{PKey, Private};
 use route_builder::route_builder;
 use tokio::{
     sync::{mpsc, oneshot, watch},
     task::spawn,
-    time::{Instant, timeout_at},
 };
-use tracing::{debug, info, trace};
+use tracing::debug;
 
+pub use crate::dgp::task::direct_peer::DirectPeerGuard;
 use crate::{
-    FuturePool, NodeId, Tbf, dgp,
+    FuturePool, NodeId, dgp,
+    dgp::task::{direct_peer::DirectPeer, local_lsa_updater::dgp_local_lsa_updater},
     lsa::{Lsa, Valid, valid::Local},
     rib::LocRibHandle,
 };
@@ -93,12 +93,6 @@ impl DgpTask {
             local_lsa_update_tx,
             dgp_task_state_handle,
         }
-    }
-
-    fn schedule_local_lsa_update(&self) {
-        trace!(local_id = ?self.local_id, "scheduling local LSA update");
-
-        self.local_lsa_update_tx.send(()).unwrap();
     }
 }
 
@@ -225,36 +219,5 @@ async fn peer_listen(
     tokio::select! {
         _ = dgp::listen_peer(local_id, &name, &peer_id, ifindex, loc_rib_handle) => { },
         _ = dgp_shutdown_rx => { },
-    }
-}
-
-async fn dgp_local_lsa_updater(
-    mut local_lsa_update_rx: watch::Receiver<()>,
-    dgp_task_state_handle: &DgpTaskStateHandle,
-    loc_rib_handle: &LocRibHandle,
-) {
-    // Permit a maximum of 5 local LSA updates per second, with a burst of 5.
-    let mut tbf = Tbf::new(5, 5);
-
-    while local_lsa_update_rx.changed().await.is_ok() {
-        while let Err(refill_moment) = tbf.try_consume_token() {
-            info!(
-                wait = ?refill_moment.duration_since(Instant::now()),
-                "throttling local LSA update"
-            );
-
-            if let Ok(ret) = timeout_at(refill_moment, local_lsa_update_rx.changed()).await {
-                ret.unwrap();
-            }
-        }
-
-        let local_lsa = dgp_task_state_handle.inner.lock().unwrap().local_lsa.sign();
-
-        debug!(
-            version = format_args!("{:#012x}", local_lsa.version()),
-            "updating local LSA"
-        );
-
-        loc_rib_handle.update_local_lsa(local_lsa);
     }
 }
