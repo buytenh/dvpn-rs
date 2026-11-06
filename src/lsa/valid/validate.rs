@@ -240,25 +240,39 @@ impl Lsa<Unverified> {
                     AttrData::Set(_) => Err("PUBKEY is a TLV".to_owned()),
                     AttrData::Value(val) => match PKey::public_key_from_der(val) {
                         Err(_) => Err("PUBKEY has invalid format".to_owned()),
-                        Ok(pkey) => match pkey.rsa() {
-                            Err(_) => Err("PUBKEY can't be decoded as RSA key".to_string()),
-                            Ok(rsa) => {
+                        Ok(pkey) => {
+                            if let Ok(rsa) = pkey.rsa() {
                                 if rsa.size() < 128 {
-                                    Err(format!("PUBKEY is too small ({} bits)", 8 * rsa.size()))
-                                } else {
-                                    // TODO: audit .unwrap()
-                                    let node_id = NodeId::from_pkey(&pkey).unwrap();
-                                    if node_id != self.id {
-                                        Err(format!(
-                                            "PUBKEY hash doesn't match node ID ({:02x?} versus {:02x?})",
-                                            node_id, self.id
-                                        ))
-                                    } else {
-                                        Ok(pkey)
-                                    }
+                                    return Err(format!(
+                                        "PUBKEY is too small ({} RSA bits)",
+                                        8 * rsa.size()
+                                    ));
                                 }
+                            } else if let Ok(ec) = pkey.ec_key() {
+                                if ec.group().order_bits() < 192 {
+                                    return Err(format!(
+                                        "PUBKEY is too small (EC group order is {} bits)",
+                                        ec.group().order_bits()
+                                    ));
+                                }
+                            } else {
+                                return Err(
+                                    "PUBKEY can't be decoded as RSA key or EC key".to_string()
+                                );
                             }
-                        },
+
+                            // TODO: audit .unwrap()
+                            let node_id = NodeId::from_pkey(&pkey).unwrap();
+
+                            if node_id != self.id {
+                                Err(format!(
+                                    "PUBKEY hash doesn't match node ID ({:02x?} versus {:02x?})",
+                                    node_id, self.id
+                                ))
+                            } else {
+                                Ok(pkey)
+                            }
+                        }
                     },
                 },
             },
