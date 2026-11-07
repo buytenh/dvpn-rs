@@ -27,16 +27,16 @@ use clap::{Parser, Subcommand};
 #[command(version)]
 struct Args {
     #[command(subcommand)]
-    mode: Option<Mode>,
+    tool: Option<Tool>,
 
     /// Configuration file
     #[arg(name = "config.ini", short)]
     config: Option<String>,
 }
 
-#[derive(Clone, Debug, Subcommand)]
+#[derive(Debug, Subcommand)]
 #[clap(rename_all = "kebab_case")]
-enum Mode {
+enum Tool {
     #[command(long_flag = "check-config")]
     CheckConfig {
         /// Configuration file
@@ -70,6 +70,9 @@ enum Mode {
         /// Configuration file
         #[arg(name = "config.ini", short)]
         config: Option<String>,
+
+        #[command(subcommand)]
+        mode: Option<MkgraphMode>,
     },
 
     #[command(long_flag = "mkhosts")]
@@ -110,6 +113,13 @@ enum Mode {
     },
 }
 
+#[derive(Debug, Subcommand)]
+#[clap(rename_all = "kebab_case")]
+pub enum MkgraphMode {
+    #[command(long_flag = "spf")]
+    Spf,
+}
+
 #[tokio::main]
 async fn main() -> Result<(), Error> {
     {
@@ -127,17 +137,17 @@ async fn main() -> Result<(), Error> {
 
     let args = Args::parse();
 
-    match &args.mode {
+    match &args.tool {
         None => cmd::dvpn(args.config.as_deref()).await,
-        Some(Mode::CheckConfig { config }) => cmd::check_config(config.as_deref()),
-        Some(Mode::Dbmon { config }) => cmd::dbmon(config.as_deref()).await,
-        Some(Mode::Gencert { key }) => cmd::gencert(key),
-        Some(Mode::Hostmon { config }) => cmd::hostmon(config.as_deref()).await,
-        Some(Mode::Mkgraph { config }) => cmd::mkgraph(config.as_deref()).await,
-        Some(Mode::Mkhosts { config, suffix }) => cmd::mkhosts(config.as_deref(), suffix).await,
-        Some(Mode::Rtmon { config }) => cmd::rtmon(config.as_deref()).await,
-        Some(Mode::Rttree { config }) => cmd::rttree(config.as_deref()).await,
-        Some(Mode::ShowKeyIdBase32Hex { key }) => cmd::show_key_id_base32hex(key),
-        Some(Mode::ShowKeyIdHex { key }) => cmd::show_key_id_hex(key),
+        Some(Tool::CheckConfig { config }) => cmd::check_config(config.as_deref()),
+        Some(Tool::Dbmon { config }) => cmd::dbmon(config.as_deref()).await,
+        Some(Tool::Gencert { key }) => cmd::gencert(key),
+        Some(Tool::Hostmon { config }) => cmd::hostmon(config.as_deref()).await,
+        Some(Tool::Mkgraph { config, mode }) => cmd::mkgraph(config.as_deref(), mode).await,
+        Some(Tool::Mkhosts { config, suffix }) => cmd::mkhosts(config.as_deref(), suffix).await,
+        Some(Tool::Rtmon { config }) => cmd::rtmon(config.as_deref()).await,
+        Some(Tool::Rttree { config }) => cmd::rttree(config.as_deref()).await,
+        Some(Tool::ShowKeyIdBase32Hex { key }) => cmd::show_key_id_base32hex(key),
+        Some(Tool::ShowKeyIdHex { key }) => cmd::show_key_id_hex(key),
     }
 }

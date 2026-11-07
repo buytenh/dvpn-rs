@@ -34,9 +34,11 @@ use dvpn::{
 };
 use tokio::signal;
 
+use crate::MkgraphMode;
+
 const OUTFILE: &str = "graph.svg";
 
-pub async fn mkgraph(config: Option<&str>) -> Result<(), Error> {
+pub async fn mkgraph(config: Option<&str>, mode: &Option<MkgraphMode>) -> Result<(), Error> {
     let config = Config::parse(config).unwrap();
 
     let shutdown = Cell::new(false);
@@ -52,10 +54,9 @@ pub async fn mkgraph(config: Option<&str>) -> Result<(), Error> {
 
             let mut graph = Graph::from_lsa_set(&config.local_id, &lsas);
 
-            match 1 {
-                0 => graph.draw_transit(),
-                1 => graph.draw_spf(),
-                _ => panic!(),
+            match mode {
+                None => graph.draw_transit(),
+                Some(MkgraphMode::Spf) => graph.draw_spf(),
             }
 
             let graph = graph.write();
@@ -329,7 +330,11 @@ impl Graph {
 
     fn draw_spf(&mut self) {
         for (_node_id, node) in &mut self.nodes {
-            let label = format!("{} ({})", node.name, node.metric);
+            let label = if node.metric != 0 {
+                format!("{} ({})", node.name, node.metric)
+            } else {
+                node.name.clone()
+            };
 
             let attr = if node.initial_node {
                 format!("label=\"{}\" color=pink fontcolor=pink", label)
