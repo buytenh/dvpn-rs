@@ -48,7 +48,50 @@ pub async fn mkgraph(config: Option<&str>) -> Result<(), Error> {
         if !shutdown.get() && !updates.is_empty() {
             lsas.update_adj_rib(&updates);
 
-            make_graph(&config.local_id, &lsas, &mut image_written).unwrap();
+            println!("dumping graph");
+
+            let mut graph = Graph::from_lsa_set(&config.local_id, &lsas);
+
+            match 1 {
+                0 => graph.draw_transit(),
+                1 => graph.draw_spf(),
+                _ => panic!(),
+            }
+
+            let graph = graph.write();
+
+            println!("{}", graph);
+
+            let outfile_tmp = format!("{}.new", OUTFILE);
+
+            let mut dot = Command::new("dot")
+                .arg("-Tsvg")
+                .stdin(Stdio::piped())
+                .stdout(File::create(&outfile_tmp).unwrap())
+                .spawn()
+                .unwrap();
+
+            dot.stdin
+                .take()
+                .unwrap()
+                .write_all(graph.as_bytes())
+                .unwrap();
+
+            dot.wait().unwrap();
+
+            rename(outfile_tmp, OUTFILE).unwrap();
+
+            if !image_written {
+                Command::new("eog")
+                    .arg(OUTFILE)
+                    .stdin(Stdio::null())
+                    .stdout(Stdio::null())
+                    .stderr(Stdio::null())
+                    .spawn()
+                    .unwrap();
+
+                image_written = true;
+            }
         }
     });
 
@@ -66,53 +109,6 @@ pub async fn mkgraph(config: Option<&str>) -> Result<(), Error> {
 
     if image_written {
         let _ = remove_file(OUTFILE);
-    }
-
-    Ok(())
-}
-
-fn make_graph(
-    origin_id: &NodeId,
-    lsas: &LsaSet<Remote>,
-    image_written: &mut bool,
-) -> Result<(), Error> {
-    println!("dumping graph");
-
-    let mut graph = Graph::from_lsa_set(origin_id, lsas);
-
-    match 1 {
-        0 => graph.draw_transit(),
-        1 => graph.draw_spf(),
-        _ => panic!(),
-    }
-
-    let graph = graph.write();
-
-    println!("{}", graph);
-
-    let outfile_tmp = format!("{}.new", OUTFILE);
-
-    let mut dot = Command::new("dot")
-        .arg("-Tsvg")
-        .stdin(Stdio::piped())
-        .stdout(File::create(&outfile_tmp)?)
-        .spawn()?;
-
-    dot.stdin.take().unwrap().write_all(graph.as_bytes())?;
-
-    dot.wait()?;
-
-    rename(outfile_tmp, OUTFILE)?;
-
-    if !*image_written {
-        Command::new("eog")
-            .arg(OUTFILE)
-            .stdin(Stdio::null())
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .spawn()?;
-
-        *image_written = true;
     }
 
     Ok(())
