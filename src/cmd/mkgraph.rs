@@ -80,7 +80,11 @@ fn make_graph(
 
     let mut graph = Graph::from_lsa_set(origin_id, lsas);
 
-    graph.draw_transit();
+    match 1 {
+        0 => graph.draw_transit(),
+        1 => graph.draw_spf(),
+        _ => panic!(),
+    }
 
     let graph = graph.write();
 
@@ -125,6 +129,7 @@ struct Node {
     name: String,
     initial_node: bool,
     missing_lsa: bool,
+    metric: u32,
     draw: Option<NodeDraw>,
 }
 
@@ -186,6 +191,7 @@ impl Graph {
                 name: lsa_name_base32(from_lsa),
                 initial_node: from_id == origin_id,
                 missing_lsa: false,
+                metric: 0,
                 draw: None,
             });
         }
@@ -196,6 +202,7 @@ impl Graph {
                     name: format!("{}", to_id)[..16].to_owned(),
                     initial_node: to_id == origin_id,
                     missing_lsa: true,
+                    metric: 0,
                     draw: None,
                 });
 
@@ -242,7 +249,9 @@ impl Graph {
         }
 
         for (from_id, to_edges) in &cspf.node_successors {
-            for (to_id, _metric) in to_edges {
+            for (to_id, metric) in to_edges {
+                nodes.get_mut(to_id).unwrap().metric = *metric;
+
                 if let Some(edge) = edges.get_mut(&(*from_id, *to_id)) {
                     edge.spf_direction_forward = Some(true);
                 } else if let Some(edge) = edges.get_mut(&(*to_id, *from_id)) {
@@ -313,6 +322,52 @@ impl Graph {
                 label_backward,
                 attributes,
             });
+        }
+    }
+
+    fn draw_spf(&mut self) {
+        for (_node_id, node) in &mut self.nodes {
+            let label = format!("{} ({})", node.name, node.metric);
+
+            let attr = if node.initial_node {
+                format!("label=\"{}\" color=pink fontcolor=pink", label)
+            } else if node.missing_lsa {
+                format!("label=\"{}\" color=yellow fontcolor=yellow", label)
+            } else {
+                format!("label=\"{}\"", label)
+            };
+
+            node.draw = Some(NodeDraw {
+                attributes: Some(attr),
+            });
+        }
+
+        for ((_from, _to), edge) in &mut self.edges {
+            if let Some(spf_direction_forward) = edge.spf_direction_forward {
+                let rank_direction = match spf_direction_forward {
+                    false => Some(RankDirection::Back),
+                    true => Some(RankDirection::Forward),
+                };
+
+                let arrow_direction = match spf_direction_forward {
+                    false => ArrowDirection::Back,
+                    true => ArrowDirection::Forward,
+                };
+
+                let label_forward = format!("{}", edge.forward_metric);
+
+                let label_backward = format!("{}", edge.backward_metric.unwrap());
+
+                let attributes = None;
+
+                edge.draw = Some(EdgeDraw {
+                    rank_direction,
+                    arrow_direction,
+                    label_forward,
+                    label_backward,
+                    attributes,
+                });
+            }
         }
     }
 
