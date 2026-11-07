@@ -55,8 +55,9 @@ pub async fn mkgraph(config: Option<&str>, mode: &Option<MkgraphMode>) -> Result
             let mut graph = Graph::from_lsa_set(&config.local_id, &lsas);
 
             match mode {
-                None => graph.draw_transit(),
+                None => graph.draw_transit(false),
                 Some(MkgraphMode::Spf) => graph.draw_spf(),
+                Some(MkgraphMode::Transit) => graph.draw_transit(true),
             }
 
             let graph = graph.write();
@@ -165,6 +166,7 @@ struct EdgeDraw {
 enum RankDirection {
     Forward,
     Back,
+    Same,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -268,7 +270,12 @@ impl Graph {
             .unwrap_or_else(|| format!("{}", lsa.id())[..16].to_owned())
     }
 
-    fn draw_transit(&mut self) {
+    fn draw_transit(&mut self, same_none: bool) {
+        let same_none = match same_none {
+            false => Some(RankDirection::Same),
+            true => None,
+        };
+
         for (_node_id, node) in &mut self.nodes {
             let attributes = if node.initial_node {
                 Some("color=pink fontcolor=pink".to_owned())
@@ -283,11 +290,11 @@ impl Graph {
 
         for ((_from, _to), edge) in &mut self.edges {
             let rank_direction = match edge.forward_peer_type {
-                None => None,
-                Some(PeerType::Epeer) => None,
+                None => same_none,
+                Some(PeerType::Epeer) => same_none,
                 Some(PeerType::Customer) => Some(RankDirection::Forward),
                 Some(PeerType::Transit) => Some(RankDirection::Back),
-                Some(PeerType::Ipeer) => None,
+                Some(PeerType::Ipeer) => same_none,
             };
 
             let arrow_direction = match edge.forward_peer_type {
@@ -421,8 +428,7 @@ impl Graph {
 
                 match draw.rank_direction {
                     None => {
-                        // attr += " constraint=false";
-                        attr += " rank=same";
+                        attr += " constraint=false";
                     }
                     Some(RankDirection::Forward) => {}
                     Some(RankDirection::Back) => {
@@ -435,6 +441,9 @@ impl Graph {
                         }
 
                         label = label_reverse;
+                    }
+                    Some(RankDirection::Same) => {
+                        attr += " rank=same";
                     }
                 }
 

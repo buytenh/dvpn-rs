@@ -118,6 +118,9 @@ enum Tool {
 pub enum MkgraphMode {
     #[command(long_flag = "spf")]
     Spf,
+
+    #[command(long_flag = "transit")]
+    Transit,
 }
 
 #[tokio::main]
