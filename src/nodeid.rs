@@ -30,7 +30,7 @@ use openssl::{
     pkey::{HasPublic, PKey},
 };
 
-use crate::dnscurve;
+use crate::base32hex;
 
 pub const NODE_ID_LEN: usize = 32;
 
@@ -88,7 +88,7 @@ impl NodeId {
     }
 
     fn fmt_base32(&self, f: &mut Formatter<'_>) -> Result<(), std::fmt::Error> {
-        f.write_str(&dnscurve::encode(&self.id))
+        f.write_str(&base32hex::encode(&self.id))
     }
 
     fn fmt(&self, f: &mut Formatter<'_>) -> Result<(), std::fmt::Error> {
@@ -147,7 +147,7 @@ impl FromStr for NodeId {
 
     fn from_str(s: &str) -> Result<Self, Error> {
         if s.len() == 52
-            && let Ok(bytes) = dnscurve::decode_as_vec(s)
+            && let Ok(bytes) = base32hex::decode_as_vec(s)
             && let Ok(bytes) = TryInto::<&[u8; NODE_ID_LEN]>::try_into(&*bytes)
         {
             return Ok(NodeId::new(bytes));
@@ -180,12 +180,12 @@ fn test_base32() {
 
     let fmt = format!("{}", node_id);
 
-    assert_eq!(fmt, "0804j1j05j1g0441bs2sj6s1h04219d2n85dkc03tj6q1gn3ys70");
+    assert_eq!(fmt, "000g40o40k30e209185go38e1s8124gj2gahc5oo34d1m70t3ofg");
 
     assert_eq!(NodeId::from_str(&fmt).unwrap(), node_id);
 
     assert_eq!(
-        NodeId::from_str("0804J1J05J1G0441BS2SJ6S1H04219D2N85DKC03TJ6Q1GN3YS70").unwrap(),
+        NodeId::from_str("000G40O40K30E209185GO38E1S8124GJ2GAHC5OO34D1M70T3OFG").unwrap(),
         node_id
     );
 }
@@ -241,26 +241,26 @@ fn test_hostname() {
     ]);
 
     assert_eq!(
-        NodeId::from_hostname("z2bq0804j1j05j1g0441bs2sj6s1h04219d2n85dkc03tj6q1gn3ys70"),
+        NodeId::from_hostname("z2bq000g40o40k30e209185go38e1s8124gj2gahc5oo34d1m70t3ofg"),
         Some(node_id),
     );
 
     assert_eq!(
         NodeId::from_hostname(
-            "z2bq0804j1j05j1g0441bs2sj6s1h04219d2n85dkc03tj6q1gn3ys70.example.com"
+            "z2bq000g40o40k30e209185go38e1s8124gj2gahc5oo34d1m70t3ofg.example.com"
         ),
         Some(node_id),
     );
 
     assert_eq!(
         NodeId::from_hostname(
-            "Z2BQ0804J1J05J1G0441BS2SJ6S1H04219D2N85DKC03TJ6Q1GN3YS70.EXAMPLE.COM"
+            "Z2BQ000G40O40K30E209185GO38E1S8124GJ2GAHC5OO34D1M70T3OFG.EXAMPLE.COM"
         ),
         Some(node_id),
     );
 
     assert_eq!(
-        NodeId::from_hostname("z3bq0804j1j05j1g0441bs2sj6s1h04219d2n85dkc03tj6q1gn3ys70"),
+        NodeId::from_hostname("z3bq000g40o40k30e209185go38e1s8124gj2gahc5oo34d1m70t3ofg"),
         None,
     );
 }

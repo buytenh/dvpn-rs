@@ -19,6 +19,7 @@
 
 #![feature(gethostname)]
 
+mod base32hex;
 pub mod cert;
 mod config;
 pub mod dgp;
