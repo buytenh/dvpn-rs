@@ -87,7 +87,7 @@ impl NodeId {
             .map(NodeId::wrap_slice)
     }
 
-    fn fmt_base32(&self, f: &mut Formatter<'_>) -> Result<(), std::fmt::Error> {
+    fn fmt_base32hex(&self, f: &mut Formatter<'_>) -> Result<(), std::fmt::Error> {
         f.write_str(&base32hex::encode(&self.id))
     }
 
@@ -130,7 +130,7 @@ impl Debug for NodeId {
 impl Display for NodeId {
     fn fmt(&self, f: &mut Formatter<'_>) -> Result<(), std::fmt::Error> {
         match f.alternate() {
-            false => self.fmt_base32(f),
+            false => self.fmt_base32hex(f),
             true => self.fmt(f),
         }
     }
@@ -171,7 +171,7 @@ impl FromStr for NodeId {
 }
 
 #[test]
-fn test_base32() {
+fn test_base32hex() {
     let node_id = NodeId::new(&[
         0x00, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08, 0x09, 0x0a, 0x0b, 0x0c, 0x0d, 0x0e,
         0x0f, 0x10, 0x11, 0x12, 0x13, 0x14, 0x15, 0x16, 0x17, 0x18, 0x19, 0x1a, 0x1b, 0x1c, 0x1d,

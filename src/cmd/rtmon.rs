@@ -42,21 +42,31 @@ pub async fn rtmon(config: Option<&str>) -> Result<(), Error> {
 
             routes.retain(|dest, nh| {
                 let addr = dest.to_orchid();
-                let destname = lsas.lsa_name_base32(dest);
+                let destname = lsas.lsa_name_base32hex(dest);
 
                 match routes_computed.remove(dest) {
                     None => {
-                        println!("-{}({}) via {}", addr, destname, lsas.lsa_name_base32(nh));
+                        println!(
+                            "-{}({}) via {}",
+                            addr,
+                            destname,
+                            lsas.lsa_name_base32hex(nh)
+                        );
                         false
                     }
                     Some(nh_new) => {
                         if *nh != nh_new {
-                            println!("-{}({}) via {}", addr, destname, lsas.lsa_name_base32(nh));
+                            println!(
+                                "-{}({}) via {}",
+                                addr,
+                                destname,
+                                lsas.lsa_name_base32hex(nh)
+                            );
                             println!(
                                 "+{}({}) via {}",
                                 addr,
                                 destname,
-                                lsas.lsa_name_base32(&nh_new)
+                                lsas.lsa_name_base32hex(&nh_new)
                             );
                         }
                         true
@@ -66,9 +76,14 @@ pub async fn rtmon(config: Option<&str>) -> Result<(), Error> {
 
             for (dest, nh) in routes_computed {
                 let addr = dest.to_orchid();
-                let destname = lsas.lsa_name_base32(&dest);
+                let destname = lsas.lsa_name_base32hex(&dest);
 
-                println!("+{}({}) via {}", addr, destname, lsas.lsa_name_base32(&nh));
+                println!(
+                    "+{}({}) via {}",
+                    addr,
+                    destname,
+                    lsas.lsa_name_base32hex(&nh)
+                );
 
                 routes.insert(dest, nh);
             }

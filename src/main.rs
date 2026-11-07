@@ -95,8 +95,8 @@ enum Mode {
         config: Option<String>,
     },
 
-    #[command(long_flag = "show-key-id-base32")]
-    ShowKeyIdBase32 {
+    #[command(long_flag = "show-key-id-base32-hex")]
+    ShowKeyIdBase32Hex {
         /// Key to show the fingerprint of
         #[arg(name = "key.pem")]
         key: String,
@@ -137,7 +137,7 @@ async fn main() -> Result<(), Error> {
         Some(Mode::Mkhosts { config, suffix }) => cmd::mkhosts(config.as_deref(), suffix).await,
         Some(Mode::Rtmon { config }) => cmd::rtmon(config.as_deref()).await,
         Some(Mode::Rttree { config }) => cmd::rttree(config.as_deref()).await,
-        Some(Mode::ShowKeyIdBase32 { key }) => cmd::show_key_id_base32(key),
+        Some(Mode::ShowKeyIdBase32Hex { key }) => cmd::show_key_id_base32hex(key),
         Some(Mode::ShowKeyIdHex { key }) => cmd::show_key_id_hex(key),
     }
 }

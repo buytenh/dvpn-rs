@@ -184,7 +184,7 @@ impl Graph {
 
         for (from_id, from_lsa) in &lsa_set.lsas {
             nodes.entry(*from_id).or_insert_with(|| Node {
-                name: Self::lsa_name_base32(from_lsa),
+                name: Self::lsa_name_base32hex(from_lsa),
                 initial_node: from_id == origin_id,
                 missing_lsa: false,
                 metric: 0,
@@ -261,7 +261,7 @@ impl Graph {
         Graph { nodes, edges }
     }
 
-    fn lsa_name_base32<T>(lsa: &Arc<Lsa<Valid<T>>>) -> String {
+    fn lsa_name_base32hex<T>(lsa: &Arc<Lsa<Valid<T>>>) -> String {
         lsa.node_name()
             .map(|name| name.to_owned())
             .unwrap_or_else(|| format!("{}", lsa.id())[..16].to_owned())
