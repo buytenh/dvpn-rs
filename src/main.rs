@@ -24,7 +24,6 @@ use std::{io::Error, panic, process};
 use clap::{Parser, Subcommand};
 
 #[derive(Debug, Parser)]
-#[command(version)]
 struct Args {
     #[command(subcommand)]
     tool: Option<Tool>,
@@ -111,6 +110,9 @@ enum Tool {
         #[arg(name = "key.pem")]
         key: String,
     },
+
+    #[command(long_flag = "version")]
+    Version,
 }
 
 #[derive(Debug, Subcommand)]
@@ -156,5 +158,14 @@ async fn main() -> Result<(), Error> {
         Some(Tool::Rttree { config }) => cmd::rttree(config.as_deref()).await,
         Some(Tool::ShowKeyIdBase32Hex { key }) => cmd::show_key_id_base32hex(key),
         Some(Tool::ShowKeyIdHex { key }) => cmd::show_key_id_hex(key),
+        Some(Tool::Version) => {
+            println!(
+                "dvpn {} ({})",
+                env!("CARGO_PKG_VERSION"),
+                env!("GIT_VERSION")
+            );
+
+            Ok(())
+        }
     }
 }
