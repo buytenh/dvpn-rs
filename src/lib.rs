@@ -23,7 +23,6 @@ mod base32hex;
 pub mod cert;
 mod config;
 pub mod dgp;
-mod dnscurve;
 mod future_pool;
 pub mod itf;
 pub mod lsa;
