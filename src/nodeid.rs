@@ -30,7 +30,7 @@ use openssl::{
     pkey::{HasPublic, PKey},
 };
 
-use crate::base32;
+use crate::dnscurve;
 
 pub const NODE_ID_LEN: usize = 32;
 
@@ -88,7 +88,7 @@ impl NodeId {
     }
 
     fn fmt_base32(&self, f: &mut Formatter<'_>) -> Result<(), std::fmt::Error> {
-        f.write_str(&base32::encode(&self.id))
+        f.write_str(&dnscurve::encode(&self.id))
     }
 
     fn fmt(&self, f: &mut Formatter<'_>) -> Result<(), std::fmt::Error> {
@@ -147,7 +147,7 @@ impl FromStr for NodeId {
 
     fn from_str(s: &str) -> Result<Self, Error> {
         if s.len() == 52
-            && let Ok(bytes) = base32::decode_as_vec(s)
+            && let Ok(bytes) = dnscurve::decode_as_vec(s)
             && let Ok(bytes) = TryInto::<&[u8; NODE_ID_LEN]>::try_into(&*bytes)
         {
             return Ok(NodeId::new(bytes));
