@@ -19,6 +19,8 @@
 
 use std::{
     cell::Cell,
+    collections::BTreeMap,
+    fmt::Write as FmtWrite, // TODO: fix this
     fs::{File, remove_file, rename},
     io::{Error, Write},
     process::{Command, Stdio},
@@ -27,8 +29,8 @@ use std::{
 
 use dvpn::{
     Config, NodeId, dgp,
-    lsa::{Lsa, PeerInfo, Valid, valid::Remote},
-    rib::{CspfCollection, LsaCspfTree, LsaSet},
+    lsa::{Lsa, Valid, valid::Remote},
+    rib::{CspfCollection, LsaSet},
 };
 use tokio::signal;
 
@@ -76,9 +78,13 @@ fn make_graph(
 ) -> Result<(), Error> {
     println!("dumping graph");
 
-    let cspf = lsas.cspf_tree(origin_id);
+    let mut graph = Graph::from_lsa_set(origin_id, lsas);
 
-    let graph = write_graph(origin_id, lsas, &cspf)?;
+    graph.draw_transit();
+
+    let graph = graph.write();
+
+    println!("{}", graph);
 
     let outfile_tmp = format!("{}.new", OUTFILE);
 
@@ -88,7 +94,7 @@ fn make_graph(
         .stdout(File::create(&outfile_tmp)?)
         .spawn()?;
 
-    dot.stdin.take().unwrap().write_all(&graph[..])?;
+    dot.stdin.take().unwrap().write_all(graph.as_bytes())?;
 
     dot.wait()?;
 
@@ -108,153 +114,292 @@ fn make_graph(
     Ok(())
 }
 
-fn write_graph(
-    origin_id: &NodeId,
-    lsas: &LsaSet<Remote>,
-    cspf: &LsaCspfTree,
-) -> Result<Vec<u8>, Error> {
-    let mut graph = Vec::new();
+#[derive(Debug)]
+struct Graph {
+    nodes: BTreeMap<NodeId, Node>,
+    edges: BTreeMap<(NodeId, NodeId), Edge>,
+}
 
-    writeln!(graph, "digraph g {{")?;
-    writeln!(graph, "\trankdir = RL;")?;
+#[derive(Debug)]
+struct Node {
+    name: String,
+    initial_node: bool,
+    missing_lsa: bool,
+    draw: Option<NodeDraw>,
+}
 
-    match lsas.lsas.get(origin_id) {
-        Some(lsa) => writeln!(graph, "\t\"{}\" [ color=yellow ]", lsa_name_base32(lsa))?,
-        None => writeln!(graph, "\t\"{}\" [ color=yellow ]", origin_id)?,
-    };
+#[derive(Debug)]
+struct NodeDraw {
+    attributes: Option<String>,
+}
 
-    for (from_id, from_lsa) in &lsas.lsas {
-        let from_name = lsa_name_base32(from_lsa);
+#[derive(Debug)]
+struct Edge {
+    spf_direction_forward: Option<bool>,
+    forward_metric: u16,
+    backward_metric: Option<u16>,
+    forward_peer_type: Option<PeerType>,
+    draw: Option<EdgeDraw>,
+}
 
-        for (to_id, forward) in from_lsa.peers() {
-            match lsas.lsas.get(to_id) {
-                None => {
-                    write_ghost_edge(&mut graph, &from_name, to_id, &forward)?;
-                }
-                Some(to_lsa) => {
-                    if from_id < to_id {
-                        write_edge(
-                            &mut graph, cspf, from_id, &from_name, to_id, &forward, to_lsa,
-                        )?;
-                    }
+#[derive(Clone, Copy, Debug)]
+enum PeerType {
+    Epeer,
+    Customer,
+    Transit,
+    Ipeer,
+}
+
+#[derive(Debug)]
+struct EdgeDraw {
+    rank_direction: Option<RankDirection>,
+    arrow_direction: ArrowDirection,
+    label_forward: String,
+    label_backward: String,
+    attributes: Option<String>,
+}
+
+#[derive(Clone, Copy, Debug)]
+enum RankDirection {
+    Forward,
+    Back,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum ArrowDirection {
+    None,
+    Forward,
+    Back,
+    Both,
+}
+
+impl Graph {
+    fn from_lsa_set(origin_id: &NodeId, lsa_set: &LsaSet<Remote>) -> Self {
+        let cspf = lsa_set.cspf_tree(origin_id);
+
+        let mut nodes = BTreeMap::new();
+
+        let mut edges = BTreeMap::new();
+
+        for (from_id, from_lsa) in &lsa_set.lsas {
+            nodes.entry(*from_id).or_insert_with(|| Node {
+                name: lsa_name_base32(from_lsa),
+                initial_node: from_id == origin_id,
+                missing_lsa: false,
+                draw: None,
+            });
+        }
+
+        for (from_id, from_lsa) in &lsa_set.lsas {
+            for (to_id, forward_peer_info) in from_lsa.peers() {
+                nodes.entry(*to_id).or_insert_with(|| Node {
+                    name: format!("{}", to_id)[..16].to_owned(),
+                    initial_node: to_id == origin_id,
+                    missing_lsa: true,
+                    draw: None,
+                });
+
+                if !edges.contains_key(&(*to_id, *from_id)) {
+                    let forward_metric = forward_peer_info.metric;
+
+                    let backward_peer_info = lsa_set
+                        .lsas
+                        .get(to_id)
+                        .and_then(|to_lsa| to_lsa.peer_info(from_id));
+
+                    let backward_metric = backward_peer_info
+                        .as_ref()
+                        .map(|backward_peer_info| backward_peer_info.metric);
+
+                    let forward_peer_type =
+                        backward_peer_info.as_ref().and_then(|backward_peer_info| {
+                            match (
+                                forward_peer_info.is_transit,
+                                forward_peer_info.is_customer,
+                                backward_peer_info.is_transit,
+                                backward_peer_info.is_customer,
+                            ) {
+                                (false, false, false, false) => Some(PeerType::Epeer),
+                                (false, true, true, false) => Some(PeerType::Customer),
+                                (true, false, false, true) => Some(PeerType::Transit),
+                                (true, true, true, true) => Some(PeerType::Ipeer),
+                                _ => None,
+                            }
+                        });
+
+                    edges.insert(
+                        (*from_id, *to_id),
+                        Edge {
+                            spf_direction_forward: None,
+                            forward_metric,
+                            backward_metric,
+                            forward_peer_type,
+                            draw: None,
+                        },
+                    );
                 }
             }
         }
+
+        for (from_id, to_edges) in &cspf.node_successors {
+            for (to_id, _metric) in to_edges {
+                if let Some(edge) = edges.get_mut(&(*from_id, *to_id)) {
+                    edge.spf_direction_forward = Some(true);
+                } else if let Some(edge) = edges.get_mut(&(*to_id, *from_id)) {
+                    edge.spf_direction_forward = Some(false);
+                } else if from_id != to_id {
+                    panic!("Can't find SPF edge {} -> {} in edge list", from_id, to_id);
+                }
+            }
+        }
+
+        Graph { nodes, edges }
     }
 
-    writeln!(graph, "}}")?;
+    fn draw_transit(&mut self) {
+        for (_node_id, node) in &mut self.nodes {
+            let attributes = if node.initial_node {
+                Some("color=pink fontcolor=pink".to_owned())
+            } else if node.missing_lsa {
+                Some("color=yellow fontcolor=yellow".to_owned())
+            } else {
+                None
+            };
 
-    Ok(graph)
+            node.draw = Some(NodeDraw { attributes });
+        }
+
+        for ((_from, _to), edge) in &mut self.edges {
+            let rank_direction = match edge.forward_peer_type {
+                None => None,
+                Some(PeerType::Epeer) => None,
+                Some(PeerType::Customer) => Some(RankDirection::Forward),
+                Some(PeerType::Transit) => Some(RankDirection::Back),
+                Some(PeerType::Ipeer) => None,
+            };
+
+            let arrow_direction = match edge.forward_peer_type {
+                None => ArrowDirection::None,
+                Some(PeerType::Epeer) => ArrowDirection::None,
+                Some(PeerType::Customer) => ArrowDirection::Back,
+                Some(PeerType::Transit) => ArrowDirection::Forward,
+                Some(PeerType::Ipeer) => ArrowDirection::Both,
+            };
+
+            let (label_forward, label_backward) = if let Some(backward_metric) =
+                edge.backward_metric
+                && edge.forward_metric != backward_metric
+            {
+                (
+                    format!("{}/{}", edge.forward_metric, backward_metric),
+                    format!("{}/{}", backward_metric, edge.forward_metric),
+                )
+            } else {
+                (
+                    format!("{}", edge.forward_metric),
+                    format!("{}", edge.forward_metric),
+                )
+            };
+
+            let attributes = match edge.backward_metric {
+                None => Some("color=yellow fontcolor=yellow".to_owned()),
+                Some(_) => None,
+            };
+
+            edge.draw = Some(EdgeDraw {
+                rank_direction,
+                arrow_direction,
+                label_forward,
+                label_backward,
+                attributes,
+            });
+        }
+    }
+
+    fn write(&self) -> String {
+        let mut out = String::new();
+
+        writeln!(out, "digraph dvpn {{").unwrap();
+        writeln!(out, "\trankdir = LR;").unwrap();
+
+        for (_node_id, node) in &self.nodes {
+            if let Some(draw) = node.draw.as_ref() {
+                if let Some(attributes) = draw.attributes.as_ref() {
+                    writeln!(out, "\t\"{}\" [ {} ];", node.name, attributes).unwrap();
+                } else {
+                    writeln!(out, "\t\"{}\";", node.name).unwrap();
+                }
+            }
+        }
+
+        for ((from, to), edge) in &self.edges {
+            if let Some(draw) = edge.draw.as_ref() {
+                let mut from_name = self
+                    .nodes
+                    .get(from)
+                    .map(|node| node.name.to_owned())
+                    .unwrap_or_else(|| format!("{}", from));
+
+                let mut to_name = self
+                    .nodes
+                    .get(to)
+                    .map(|node| node.name.to_owned())
+                    .unwrap_or_else(|| format!("{}", to));
+
+                let mut arrow_direction = draw.arrow_direction;
+
+                let mut label = &draw.label_forward;
+                let label_reverse = &draw.label_backward;
+
+                let mut attr = String::new();
+
+                if let Some(attributes) = draw.attributes.as_ref() {
+                    attr += &format!(" {}", attributes);
+                }
+
+                match draw.rank_direction {
+                    None => {
+                        // attr += " constraint=false";
+                        attr += " rank=same";
+                    }
+                    Some(RankDirection::Forward) => {}
+                    Some(RankDirection::Back) => {
+                        (from_name, to_name) = (to_name, from_name);
+
+                        if arrow_direction == ArrowDirection::Forward {
+                            arrow_direction = ArrowDirection::Back;
+                        } else if arrow_direction == ArrowDirection::Back {
+                            arrow_direction = ArrowDirection::Forward;
+                        }
+
+                        label = label_reverse;
+                    }
+                }
+
+                match arrow_direction {
+                    ArrowDirection::None => attr += " dir=none",
+                    ArrowDirection::Forward => attr += " dir=forward",
+                    ArrowDirection::Back => attr += " dir=back",
+                    ArrowDirection::Both => attr += " dir=both",
+                }
+
+                writeln!(
+                    out,
+                    "\t\"{}\" -> \"{}\" [ label=\"{}\"{} ]",
+                    from_name, to_name, label, attr
+                )
+                .unwrap();
+            }
+        }
+
+        writeln!(out, "}}").unwrap();
+
+        out
+    }
 }
 
 fn lsa_name_base32<T>(lsa: &Arc<Lsa<Valid<T>>>) -> String {
     lsa.node_name()
         .map(|name| name.to_owned())
-        .unwrap_or_else(|| format!("{}", lsa.id()))
-}
-
-fn write_ghost_edge(
-    graph: &mut Vec<u8>,
-    from_name: &str,
-    to_id: &NodeId,
-    forward: &PeerInfo,
-) -> Result<(), Error> {
-    writeln!(graph, "\t\"{}\" [ color=red fontcolor=red ]", to_id)?;
-
-    writeln!(
-        graph,
-        "\t\"{}\" -> \"{}\" [ color=red fontcolor=red label=\"{}\" ];",
-        from_name, to_id, forward.metric
-    )?;
-
-    Ok(())
-}
-
-fn write_edge(
-    graph: &mut Vec<u8>,
-    cspf: &LsaCspfTree,
-    from_id: &NodeId,
-    from_name: &str,
-    to_id: &NodeId,
-    forward: &PeerInfo,
-    to_lsa: &Arc<Lsa<Valid<Remote>>>,
-) -> Result<(), Error> {
-    let to_name = lsa_name_base32(to_lsa);
-
-    match to_lsa.peer_info(from_id) {
-        None => {
-            writeln!(
-                graph,
-                "\t\"{}\" -> \"{}\" [ dir=none color=red ];",
-                from_name, to_name
-            )?;
-        }
-        Some(reverse) => {
-            let label = if forward.metric == reverse.metric {
-                format!(" label=\"{}\"", forward.metric)
-            } else {
-                format!(" label=\"{}/{}\"", forward.metric, reverse.metric)
-            };
-
-            let color = if cspf.is_edge_on_spf_tree(from_id, to_id) {
-                " color=yellow"
-            } else {
-                ""
-            };
-
-            match (
-                forward.is_transit,
-                forward.is_customer,
-                reverse.is_transit,
-                reverse.is_customer,
-            ) {
-                // epeer
-                (false, false, false, false) => {
-                    writeln!(
-                        graph,
-                        "\t\"{}\" -> \"{}\" [ dir=none{}{} ];",
-                        from_name, to_name, label, color
-                    )?;
-                }
-
-                // customer
-                (false, true, true, false) => {
-                    writeln!(
-                        graph,
-                        "\t\"{}\" -> \"{}\" [ dir=back{}{} ];",
-                        from_name, to_name, label, color
-                    )?;
-                }
-
-                // transit
-                (true, false, false, true) => {
-                    writeln!(
-                        graph,
-                        "\t\"{}\" -> \"{}\" [ dir=forward{}{} ];",
-                        from_name, to_name, label, color
-                    )?;
-                }
-
-                // ipeer
-                (true, true, true, true) => {
-                    writeln!(
-                        graph,
-                        "\t\"{}\" -> \"{}\" [ dir=both{}{} ];",
-                        from_name, to_name, label, color
-                    )?;
-                }
-
-                // other
-                _ => {
-                    writeln!(
-                        graph,
-                        "\t\"{}\" -> \"{}\" [ dir=none{} color=red ];",
-                        from_name, to_name, label
-                    )?;
-                }
-            }
-        }
-    }
-
-    Ok(())
+        .unwrap_or_else(|| format!("{}", lsa.id())[..16].to_owned())
 }
