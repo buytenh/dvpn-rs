@@ -52,7 +52,7 @@ pub async fn mkgraph(config: Option<&str>, mode: &Option<MkgraphMode>) -> Result
 
             println!("dumping graph");
 
-            let mut graph = Graph::from_lsa_set(&lsa_set);
+            let mut graph = Graph::from_lsa_set(&lsa_set, &config.local_id);
 
             match mode {
                 None => graph.draw_transit(false),
@@ -137,7 +137,7 @@ struct Graph {
 #[derive(Debug)]
 struct Node {
     name: String,
-    initial_node: bool,
+    local_node: bool,
     missing_lsa: bool,
     metric: u32,
     draw: Option<NodeDraw>,
@@ -190,7 +190,7 @@ enum ArrowDirection {
 }
 
 impl Graph {
-    fn from_lsa_set(lsa_set: &LsaSet<Remote>) -> Self {
+    fn from_lsa_set(lsa_set: &LsaSet<Remote>, local_id: &NodeId) -> Self {
         let mut nodes = BTreeMap::new();
 
         let mut edges = BTreeMap::new();
@@ -198,7 +198,7 @@ impl Graph {
         for (from_id, from_lsa) in &lsa_set.lsas {
             nodes.entry(*from_id).or_insert_with(|| Node {
                 name: Self::lsa_name_base32hex(from_lsa),
-                initial_node: false,
+                local_node: from_id == local_id,
                 missing_lsa: false,
                 metric: 0,
                 draw: None,
@@ -209,7 +209,7 @@ impl Graph {
             for (to_id, forward_peer_info) in from_lsa.peers() {
                 nodes.entry(*to_id).or_insert_with(|| Node {
                     name: format!("{}", to_id)[..16].to_owned(),
-                    initial_node: false,
+                    local_node: to_id == local_id,
                     missing_lsa: true,
                     metric: 0,
                     draw: None,
@@ -261,8 +261,6 @@ impl Graph {
     }
 
     fn do_cspf(&mut self, origin_id: &NodeId, lsa_set: &LsaSet<Remote>) {
-        self.nodes.get_mut(origin_id).unwrap().initial_node = true;
-
         let cspf = lsa_set.cspf_tree(origin_id);
 
         for (from_id, to_edges) in &cspf.node_successors {
@@ -293,8 +291,8 @@ impl Graph {
         };
 
         for (_node_id, node) in &mut self.nodes {
-            let attributes = if node.initial_node {
-                Some("color=pink fontcolor=pink".to_owned())
+            let attributes = if node.local_node {
+                Some("color=blue fontcolor=blue".to_owned())
             } else if node.missing_lsa {
                 Some("color=yellow fontcolor=yellow".to_owned())
             } else {
@@ -359,9 +357,7 @@ impl Graph {
                 node.name.clone()
             };
 
-            let attr = if node.initial_node {
-                format!("label=\"{}\" color=pink fontcolor=pink", label)
-            } else if node.missing_lsa {
+            let attr = if node.missing_lsa {
                 format!("label=\"{}\" color=yellow fontcolor=yellow", label)
             } else {
                 format!("label=\"{}\"", label)
