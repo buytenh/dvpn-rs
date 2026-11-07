@@ -117,7 +117,11 @@ enum Tool {
 #[clap(rename_all = "kebab_case")]
 pub enum MkgraphMode {
     #[command(long_flag = "spf")]
-    Spf,
+    Spf {
+        /// Root node
+        #[arg(name = "node name")]
+        root: Option<String>,
+    },
 
     #[command(long_flag = "transit")]
     Transit,

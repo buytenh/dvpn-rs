@@ -20,9 +20,9 @@
 use std::{
     cell::Cell,
     collections::BTreeMap,
-    fmt::Write as FmtWrite, // TODO: fix this
+    fmt::Write as FmtWrite,
     fs::{File, remove_file, rename},
-    io::{Error, Write},
+    io::{Error, Write as IoWrite},
     process::{Command, Stdio},
     sync::Arc,
 };
@@ -43,20 +43,32 @@ pub async fn mkgraph(config: Option<&str>, mode: &Option<MkgraphMode>) -> Result
 
     let shutdown = Cell::new(false);
 
-    let mut lsas = LsaSet::new();
+    let mut lsa_set = LsaSet::new();
     let mut image_written = false;
 
     let dgp_monitor = dgp::connect_monitor(&config.local_id, |updates| {
         if !shutdown.get() && !updates.is_empty() {
-            lsas.update_adj_rib(&updates);
+            lsa_set.update_adj_rib(&updates);
 
             println!("dumping graph");
 
-            let mut graph = Graph::from_lsa_set(&config.local_id, &lsas);
+            let mut graph = Graph::from_lsa_set(&lsa_set);
 
             match mode {
                 None => graph.draw_transit(false),
-                Some(MkgraphMode::Spf) => graph.draw_spf(),
+                Some(MkgraphMode::Spf { root }) => {
+                    if let Some(root) = root {
+                        if let Some(root_id) = find_node(&lsa_set, root) {
+                            graph.do_cspf(&root_id, &lsa_set);
+                        } else {
+                            panic!("Can't find root node {}", root);
+                        }
+                    } else {
+                        graph.do_cspf(&config.local_id, &lsa_set);
+                    }
+
+                    graph.draw_spf()
+                }
                 Some(MkgraphMode::Transit) => graph.draw_transit(true),
             }
 
@@ -178,9 +190,7 @@ enum ArrowDirection {
 }
 
 impl Graph {
-    fn from_lsa_set(origin_id: &NodeId, lsa_set: &LsaSet<Remote>) -> Self {
-        let cspf = lsa_set.cspf_tree(origin_id);
-
+    fn from_lsa_set(lsa_set: &LsaSet<Remote>) -> Self {
         let mut nodes = BTreeMap::new();
 
         let mut edges = BTreeMap::new();
@@ -188,7 +198,7 @@ impl Graph {
         for (from_id, from_lsa) in &lsa_set.lsas {
             nodes.entry(*from_id).or_insert_with(|| Node {
                 name: Self::lsa_name_base32hex(from_lsa),
-                initial_node: from_id == origin_id,
+                initial_node: false,
                 missing_lsa: false,
                 metric: 0,
                 draw: None,
@@ -199,7 +209,7 @@ impl Graph {
             for (to_id, forward_peer_info) in from_lsa.peers() {
                 nodes.entry(*to_id).or_insert_with(|| Node {
                     name: format!("{}", to_id)[..16].to_owned(),
-                    initial_node: to_id == origin_id,
+                    initial_node: false,
                     missing_lsa: true,
                     metric: 0,
                     draw: None,
@@ -247,21 +257,27 @@ impl Graph {
             }
         }
 
+        Graph { nodes, edges }
+    }
+
+    fn do_cspf(&mut self, origin_id: &NodeId, lsa_set: &LsaSet<Remote>) {
+        self.nodes.get_mut(origin_id).unwrap().initial_node = true;
+
+        let cspf = lsa_set.cspf_tree(origin_id);
+
         for (from_id, to_edges) in &cspf.node_successors {
             for (to_id, metric) in to_edges {
-                nodes.get_mut(to_id).unwrap().metric = *metric;
+                self.nodes.get_mut(to_id).unwrap().metric = *metric;
 
-                if let Some(edge) = edges.get_mut(&(*from_id, *to_id)) {
+                if let Some(edge) = self.edges.get_mut(&(*from_id, *to_id)) {
                     edge.spf_direction_forward = Some(true);
-                } else if let Some(edge) = edges.get_mut(&(*to_id, *from_id)) {
+                } else if let Some(edge) = self.edges.get_mut(&(*to_id, *from_id)) {
                     edge.spf_direction_forward = Some(false);
                 } else if from_id != to_id {
                     panic!("Can't find SPF edge {} -> {} in edge list", from_id, to_id);
                 }
             }
         }
-
-        Graph { nodes, edges }
     }
 
     fn lsa_name_base32hex<T>(lsa: &Arc<Lsa<Valid<T>>>) -> String {
@@ -467,4 +483,16 @@ impl Graph {
 
         out
     }
+}
+
+fn find_node(lsa_set: &LsaSet<Remote>, name: &str) -> Option<NodeId> {
+    for (id, lsa) in &lsa_set.lsas {
+        if let Some(lsa_name) = lsa.node_name()
+            && lsa_name == name
+        {
+            return Some(*id);
+        }
+    }
+
+    None
 }
