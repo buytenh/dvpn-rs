@@ -17,7 +17,7 @@
  * Boston, MA 02110-1301, USA.
  */
 
-use std::{collections::HashSet, hash::Hash, ops::ControlFlow};
+use std::{cmp::Ordering, collections::HashSet, hash::Hash, ops::ControlFlow};
 
 use crate::MinHeap;
 
@@ -28,10 +28,30 @@ pub trait Graph {
 }
 
 // `predecessor` can't be a reference as node IDs can be dynamically generated
-#[derive(Clone, Debug, Eq, Ord, PartialEq, PartialOrd)]
+#[derive(Clone, Debug)]
 struct PredecessorCost<T> {
     cost: u32,
     predecessor: T,
+}
+
+impl<T> Eq for PredecessorCost<T> {}
+
+impl<T> Ord for PredecessorCost<T> {
+    fn cmp(&self, other: &Self) -> Ordering {
+        self.cost.cmp(&other.cost)
+    }
+}
+
+impl<T> PartialEq for PredecessorCost<T> {
+    fn eq(&self, other: &Self) -> bool {
+        self.cmp(other) == Ordering::Equal
+    }
+}
+
+impl<T> PartialOrd for PredecessorCost<T> {
+    fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
+        Some(self.cmp(other))
+    }
 }
 
 pub fn spf<T, U, F>(graph: &T, root: &U, mut spf_tree_edge_found: F)
@@ -62,8 +82,8 @@ where
         for (to, metric) in graph.edges(&from) {
             if let Some(cost) = pc.cost.checked_add(u32::from(metric)) {
                 let new_pc = PredecessorCost {
-                    predecessor: from,
                     cost,
+                    predecessor: from,
                 };
 
                 let should_insert = match unvisited_to_best_predecessor.get(&to) {
