@@ -97,7 +97,7 @@ mod test {
     }
 
     #[test]
-    fn shortcut() {
+    fn shorter_indirect() {
         let edges = [('A', 'C', 100), ('A', 'B', 10), ('B', 'C', 10)];
 
         let ret = run_spf(&edges, 'A');
@@ -105,6 +105,17 @@ mod test {
         assert_eq!(ret.get(&'A'), Some(&('A', 0)));
         assert_eq!(ret.get(&'B'), Some(&('A', 10)));
         assert_eq!(ret.get(&'C'), Some(&('B', 20)));
+    }
+
+    #[test]
+    fn equal_cost_prefer_direct() {
+        let edges = [('A', 'B', 1), ('B', 'C', 1), ('A', 'C', 2)];
+
+        let ret = run_spf(&edges, 'A');
+
+        assert_eq!(ret.get(&'A'), Some(&('A', 0)));
+        assert_eq!(ret.get(&'B'), Some(&('A', 1)));
+        assert_eq!(ret.get(&'C'), Some(&('A', 2)));
     }
 
     fn run_spf(edges: &[(char, char, u16)], root: char) -> BTreeMap<char, (char, u32)> {
