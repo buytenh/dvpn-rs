@@ -23,13 +23,16 @@ use std::{collections::HashMap, hash::Hash, mem::replace};
 pub struct MinHeap<K, V>
 where
     K: Clone + Eq + Hash,
-    V: PartialOrd,
+    (V, K): PartialOrd,
 {
     heap_index: HashMap<K, usize>,
-    heap: Vec<(K, V)>,
+    heap: Vec<(V, K)>,
 }
 
-impl<K: Clone + Eq + Hash, V: PartialOrd> MinHeap<K, V> {
+impl<K: Clone + Eq + Hash, V> MinHeap<K, V>
+where
+    (V, K): PartialOrd,
+{
     pub fn new() -> MinHeap<K, V> {
         MinHeap {
             heap_index: HashMap::new(),
@@ -38,24 +41,24 @@ impl<K: Clone + Eq + Hash, V: PartialOrd> MinHeap<K, V> {
     }
 
     pub fn get(&self, key: &K) -> Option<&V> {
-        self.heap_index.get(key).map(|index| &self.heap[*index].1)
+        self.heap_index.get(key).map(|index| &self.heap[*index].0)
     }
 
     pub fn insert(&mut self, key: K, value: V) {
         match self.heap_index.get(&key) {
             None => {
                 let index = self.heap.len();
-                self.heap.push((key.clone(), value));
+                self.heap.push((value, key.clone()));
                 self.heap_index.insert(key, index);
 
                 self.pull_up(index);
             }
             Some(index) => {
-                let old_value = replace(&mut self.heap[*index].1, value);
+                let old_value_key = (replace(&mut self.heap[*index].0, value), key);
 
-                if self.heap[*index].1 < old_value {
+                if self.heap[*index] < old_value_key {
                     self.pull_up(*index);
-                } else if self.heap[*index].1 > old_value {
+                } else if self.heap[*index] > old_value_key {
                     self.push_down(*index);
                 }
             }
@@ -66,7 +69,7 @@ impl<K: Clone + Eq + Hash, V: PartialOrd> MinHeap<K, V> {
         while index != 0 {
             let parent = (index - 1) / 2;
 
-            if self.heap[parent].1 <= self.heap[index].1 {
+            if self.heap[parent] <= self.heap[index] {
                 break;
             }
 
@@ -80,12 +83,12 @@ impl<K: Clone + Eq + Hash, V: PartialOrd> MinHeap<K, V> {
             let mut index_min = index;
 
             let child_left = 2 * index + 1;
-            if child_left < self.heap.len() && self.heap[child_left].1 < self.heap[index_min].1 {
+            if child_left < self.heap.len() && self.heap[child_left] < self.heap[index_min] {
                 index_min = child_left;
             }
 
             let child_right = 2 * index + 2;
-            if child_right < self.heap.len() && self.heap[child_right].1 < self.heap[index_min].1 {
+            if child_right < self.heap.len() && self.heap[child_right] < self.heap[index_min] {
                 index_min = child_right;
             }
 
@@ -100,8 +103,8 @@ impl<K: Clone + Eq + Hash, V: PartialOrd> MinHeap<K, V> {
 
     fn swap(&mut self, a: usize, b: usize) {
         self.heap.swap(a, b);
-        *self.heap_index.get_mut(&self.heap[a].0).unwrap() = a;
-        *self.heap_index.get_mut(&self.heap[b].0).unwrap() = b;
+        *self.heap_index.get_mut(&self.heap[a].1).unwrap() = a;
+        *self.heap_index.get_mut(&self.heap[b].1).unwrap() = b;
     }
 
     pub fn is_empty(&self) -> bool {
@@ -113,7 +116,7 @@ impl<K: Clone + Eq + Hash, V: PartialOrd> MinHeap<K, V> {
     }
 
     pub fn peek_first(&self) -> Option<(&K, &V)> {
-        self.heap.first().map(|kv| (&kv.0, &kv.1))
+        self.heap.first().map(|kv| (&kv.1, &kv.0))
     }
 
     pub fn pop_first(&mut self) -> Option<(K, V)> {
@@ -137,22 +140,25 @@ impl<K: Clone + Eq + Hash, V: PartialOrd> MinHeap<K, V> {
             self.swap(index, last_index);
         }
 
-        let (key, value) = self.heap.pop().unwrap();
-        assert_eq!(self.heap_index.remove(&key), Some(last_index));
+        let value_key = self.heap.pop().unwrap();
+        assert_eq!(self.heap_index.remove(&value_key.1), Some(last_index));
 
         if index != last_index {
-            if self.heap[index].1 < value {
+            if self.heap[index] < value_key {
                 self.pull_up(index);
-            } else if self.heap[index].1 > value {
+            } else if self.heap[index] > value_key {
                 self.push_down(index);
             }
         }
 
-        (key, value)
+        (value_key.1, value_key.0)
     }
 }
 
-impl<K: Clone + Eq + Hash, V: PartialOrd> Default for MinHeap<K, V> {
+impl<K: Clone + Eq + Hash, V> Default for MinHeap<K, V>
+where
+    (V, K): PartialOrd,
+{
     fn default() -> Self {
         Self::new()
     }
@@ -242,5 +248,22 @@ mod test {
 
             assert!(heap.is_empty());
         }
+    }
+
+    #[test]
+    fn test_key_order_tiebreaker() {
+        let mut heap = MinHeap::<char, usize>::new();
+
+        heap.insert('A', 1);
+        heap.insert('B', 1);
+
+        assert_eq!(heap.pop_first(), Some(('A', 1)));
+        assert_eq!(heap.pop_first(), Some(('B', 1)));
+
+        heap.insert('B', 1);
+        heap.insert('A', 1);
+
+        assert_eq!(heap.pop_first(), Some(('A', 1)));
+        assert_eq!(heap.pop_first(), Some(('B', 1)));
     }
 }
