@@ -225,3 +225,52 @@ impl Lsa<Valid<Local>> {
         self.serialise_internal(true)
     }
 }
+
+#[cfg(test)]
+mod test {
+    use openssl::{
+        ec::{EcGroup, EcKey},
+        nid::Nid,
+        pkey::PKey,
+        rsa::Rsa,
+    };
+
+    use crate::{
+        lsa,
+        lsa::{
+            Lsa, Valid,
+            valid::{Local, Rib},
+        },
+    };
+
+    #[test]
+    fn test_ec() {
+        let lsa: Lsa<Valid<Rib>> = Lsa::<Valid<Local>>::new(
+            PKey::from_ec_key(
+                EcKey::generate(&EcGroup::from_curve_name(Nid::SECP192K1).unwrap()).unwrap(),
+            )
+            .unwrap(),
+            Some("testnode"),
+        )
+        .sign();
+
+        let _ = lsa::deserialise(lsa.serialise())
+            .unwrap()
+            .unwrap()
+            .validate()
+            .unwrap();
+    }
+
+    #[test]
+    fn test_rsa() {
+        let lsa: Lsa<Valid<Rib>> =
+            Lsa::<Valid<Local>>::new(PKey::from_rsa(Rsa::generate(1024).unwrap()).unwrap(), None)
+                .sign();
+
+        let _ = lsa::deserialise(lsa.serialise())
+            .unwrap()
+            .unwrap()
+            .validate()
+            .unwrap();
+    }
+}
