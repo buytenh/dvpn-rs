@@ -169,8 +169,8 @@ enum PeerType {
 struct EdgeDraw {
     rank_direction: Option<RankDirection>,
     arrow_direction: ArrowDirection,
-    label_forward: String,
-    label_backward: String,
+    label_from_to: String,
+    label_to_from: String,
     attributes: Option<String>,
 }
 
@@ -319,8 +319,7 @@ impl Graph {
                 Some(PeerType::Ipeer) => ArrowDirection::Both,
             };
 
-            let (label_forward, label_backward) = if let Some(backward_metric) =
-                edge.backward_metric
+            let (label_from_to, label_to_from) = if let Some(backward_metric) = edge.backward_metric
                 && edge.forward_metric != backward_metric
             {
                 (
@@ -342,8 +341,8 @@ impl Graph {
             edge.draw = Some(EdgeDraw {
                 rank_direction,
                 arrow_direction,
-                label_forward,
-                label_backward,
+                label_from_to,
+                label_to_from,
                 attributes,
             });
         }
@@ -380,17 +379,17 @@ impl Graph {
                     true => ArrowDirection::Forward,
                 };
 
-                let label_forward = format!("{}", edge.forward_metric);
+                let label_from_to = format!("{}", edge.forward_metric);
 
-                let label_backward = format!("{}", edge.backward_metric.unwrap());
+                let label_to_from = format!("{}", edge.backward_metric.unwrap());
 
                 let attributes = None;
 
                 edge.draw = Some(EdgeDraw {
                     rank_direction,
                     arrow_direction,
-                    label_forward,
-                    label_backward,
+                    label_from_to,
+                    label_to_from,
                     attributes,
                 });
             }
@@ -429,8 +428,8 @@ impl Graph {
 
                 let mut arrow_direction = draw.arrow_direction;
 
-                let mut label = &draw.label_forward;
-                let label_reverse = &draw.label_backward;
+                let mut label_from_to = &draw.label_from_to;
+                let mut label_to_from = &draw.label_to_from;
 
                 let mut attr = String::new();
 
@@ -445,26 +444,32 @@ impl Graph {
                     Some(RankDirection::Forward) => {}
                     Some(RankDirection::Back) => {
                         (from_name, to_name) = (to_name, from_name);
+                        (label_from_to, label_to_from) = (label_to_from, label_from_to);
 
                         if arrow_direction == ArrowDirection::Forward {
                             arrow_direction = ArrowDirection::Back;
                         } else if arrow_direction == ArrowDirection::Back {
                             arrow_direction = ArrowDirection::Forward;
                         }
-
-                        label = label_reverse;
                     }
                     Some(RankDirection::Same) => {
                         attr += " rank=same";
                     }
                 }
 
-                match arrow_direction {
-                    ArrowDirection::None => attr += " dir=none",
-                    ArrowDirection::Forward => attr += " dir=forward",
-                    ArrowDirection::Back => attr += " dir=back",
-                    ArrowDirection::Both => attr += " dir=both",
-                }
+                let label = match arrow_direction {
+                    ArrowDirection::None => label_from_to,
+                    ArrowDirection::Forward => label_from_to,
+                    ArrowDirection::Back => label_to_from,
+                    ArrowDirection::Both => label_from_to,
+                };
+
+                attr += match arrow_direction {
+                    ArrowDirection::None => " dir=none",
+                    ArrowDirection::Forward => " dir=forward",
+                    ArrowDirection::Back => " dir=back",
+                    ArrowDirection::Both => " dir=both",
+                };
 
                 writeln!(
                     out,
