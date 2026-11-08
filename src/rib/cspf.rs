@@ -31,14 +31,8 @@ impl<'a, T: LsaCollection> Graph for &'a T {
         // TODO: don't build Vec here
         let mut edges = Vec::<(NodePlane<'a>, u16)>::new();
 
-        if from.transit_plane {
-            edges.push((
-                NodePlane {
-                    node: from.node,
-                    transit_plane: false,
-                },
-                0,
-            ));
+        if !from.transit_disallowed {
+            edges.push((NodePlane::new(from.node, true), 0));
         }
 
         if let Some(from_lsa) = self.best_lsa(from.node) {
@@ -49,26 +43,20 @@ impl<'a, T: LsaCollection> Graph for &'a T {
                     let forward_transit = forward.is_transit && reverse.is_customer;
                     let forward_customer = forward.is_customer && reverse.is_transit;
 
-                    let mut to_transit_plane = None;
+                    let mut to_transit_disallowed = None;
 
-                    if from.transit_plane {
+                    if !from.transit_disallowed {
                         if forward_transit {
-                            to_transit_plane = Some(true)
+                            to_transit_disallowed = Some(false)
                         } else if !forward_customer {
-                            to_transit_plane = Some(false)
+                            to_transit_disallowed = Some(true)
                         }
                     } else if forward_customer {
-                        to_transit_plane = Some(false)
+                        to_transit_disallowed = Some(true)
                     }
 
-                    if let Some(to_transit_plane) = to_transit_plane {
-                        edges.push((
-                            NodePlane {
-                                node: to_id,
-                                transit_plane: to_transit_plane,
-                            },
-                            forward.metric,
-                        ));
+                    if let Some(to_transit_disallowed) = to_transit_disallowed {
+                        edges.push((NodePlane::new(to_id, to_transit_disallowed), forward.metric));
                     }
                 }
             }
@@ -81,14 +69,14 @@ impl<'a, T: LsaCollection> Graph for &'a T {
 #[derive(Clone, Copy, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub struct NodePlane<'a> {
     pub node: &'a NodeId,
-    pub transit_plane: bool,
+    pub transit_disallowed: bool,
 }
 
 impl<'a> NodePlane<'a> {
-    pub fn new(node_id: &'a NodeId, transit_plane: bool) -> NodePlane<'a> {
+    pub fn new(node_id: &'a NodeId, transit_disallowed: bool) -> NodePlane<'a> {
         NodePlane {
             node: node_id,
-            transit_plane,
+            transit_disallowed,
         }
     }
 }
@@ -127,7 +115,7 @@ pub trait CspfCollection: LsaCollection + Sized {
 
         spf(
             &self,
-            &NodePlane::new(root_id, true),
+            &NodePlane::new(root_id, false),
             |from_id, to_id, cost| {
                 //
                 // If we are visiting a node ("to") that is in the transit plane, we know that its
