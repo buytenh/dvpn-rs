@@ -285,17 +285,13 @@ impl Lsa<Unverified> {
                 false => match &val.data {
                     AttrData::Set(_) => Err("SIGNATURE is a TLV".to_owned()),
                     AttrData::Value(val) => {
-                        if let Ok(verify_result) = Verifier::new(MessageDigest::sha256(), &pkey)
+                        match Verifier::new(MessageDigest::sha256(), &pkey)
                             .unwrap()
                             .verify_oneshot(val, &self.serialise_for_signature_check())
                         {
-                            if verify_result {
-                                Ok(())
-                            } else {
-                                Err("SIGNATURE verification failed".to_owned())
-                            }
-                        } else {
-                            Err("SIGNATURE parsing failed".to_owned())
+                            Err(_) => Err("SIGNATURE parsing failed".to_owned()),
+                            Ok(false) => Err("SIGNATURE verification failed".to_owned()),
+                            Ok(true) => Ok(()),
                         }
                     }
                 },
