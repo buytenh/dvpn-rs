@@ -31,7 +31,7 @@ use crate::{
 };
 
 #[test]
-fn test_adv_path() {
+fn test() {
     let lsa = Lsa::<Valid<Local>>::new(
         PKey::from_ec_key(
             EcKey::generate(&EcGroup::from_curve_name(Nid::SECP192K1).unwrap()).unwrap(),

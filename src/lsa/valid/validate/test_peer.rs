@@ -35,7 +35,7 @@ use crate::{
 };
 
 #[test]
-fn test_peer() {
+fn test() {
     let mut lsa = Lsa::<Valid<Local>>::new(
         PKey::from_ec_key(
             EcKey::generate(&EcGroup::from_curve_name(Nid::SECP192K1).unwrap()).unwrap(),
