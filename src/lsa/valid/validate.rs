@@ -59,11 +59,12 @@ impl Lsa<Unverified> {
     }
 
     fn validate_all(&self) -> Result<(), String> {
+        self.validate_signature(self.validate_pubkey()?)?;
+
         self.validate_adv_path()?;
         self.validate_peers()?;
         self.validate_node_name()?;
         self.validate_version()?;
-        self.validate_signature(self.validate_pubkey()?)?;
 
         Ok(())
     }
@@ -299,7 +300,7 @@ mod test {
     use crate::{
         NodeId, lsa,
         lsa::{
-            AttrKey, AttrSet, AttrValue, Lsa, PeerInfo, Unverified, Valid,
+            AttrKey, AttrSet, AttrValue, Lsa, PeerInfo, Valid,
             valid::{
                 Local,
                 validate::{ATTR_TYPE_ADV_PATH, ATTR_TYPE_PEER, PEER_ATTR_TYPE_METRIC},
@@ -309,14 +310,14 @@ mod test {
 
     #[test]
     fn test_adv_path() {
-        let lsa = test_lsa(|_lsa| {});
-
-        lsa.clone().validate().unwrap();
+        let lsa = test_lsa_local();
 
         {
             let mut lsa = lsa.clone();
 
             lsa.root.attr_set.remove(&AttrKey::new(ATTR_TYPE_ADV_PATH));
+
+            let lsa = lsa::deserialise(lsa.sign().serialise()).unwrap().unwrap();
 
             assert_eq!(
                 lsa.validate().unwrap_err().first_validation_error(),
@@ -333,6 +334,8 @@ mod test {
                 .unwrap()
                 .is_signed = true;
 
+            let lsa = lsa::deserialise(lsa.sign().serialise()).unwrap().unwrap();
+
             assert_eq!(
                 lsa.validate().unwrap_err().first_validation_error(),
                 "ADV_PATH is signed"
@@ -346,6 +349,8 @@ mod test {
                 .attr_set
                 .get_mut(&AttrKey::new(ATTR_TYPE_ADV_PATH))
                 .unwrap() = AttrValue::new_set(false, AttrSet::new(BTreeMap::new()));
+
+            let lsa = lsa::deserialise(lsa.sign().serialise()).unwrap().unwrap();
 
             assert_eq!(
                 lsa.validate().unwrap_err().first_validation_error(),
@@ -361,6 +366,8 @@ mod test {
                 .get_mut(&AttrKey::new(ATTR_TYPE_ADV_PATH))
                 .unwrap() = AttrValue::new(false, &[0x00][..]);
 
+            let lsa = lsa::deserialise(lsa.sign().serialise()).unwrap().unwrap();
+
             assert_eq!(
                 lsa.validate().unwrap_err().first_validation_error(),
                 "ADV_PATH has invalid length 1"
@@ -374,6 +381,8 @@ mod test {
                 .attr_set
                 .get_mut(&AttrKey::new(ATTR_TYPE_ADV_PATH))
                 .unwrap() = AttrValue::new(false, &[][..]);
+
+            let lsa = lsa::deserialise(lsa.sign().serialise()).unwrap().unwrap();
 
             assert_eq!(
                 lsa.validate().unwrap_err().first_validation_error(),
@@ -392,6 +401,8 @@ mod test {
                 .value_mut()
                 .unwrap()[0] ^= 0xff;
 
+            let lsa = lsa::deserialise(lsa.sign().serialise()).unwrap().unwrap();
+
             assert_eq!(
                 lsa.validate().unwrap_err().first_validation_error(),
                 "ADV_PATH doesn't start with node ID"
@@ -401,24 +412,22 @@ mod test {
 
     #[test]
     fn test_peer() {
+        let mut lsa = test_lsa_local();
+
         let peer_id = NodeId::new(&[
             0x00, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08, 0x09, 0x0a, 0x0b, 0x0c, 0x0d,
             0x0e, 0x0f, 0x00, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08, 0x09, 0x0a, 0x0b,
             0x0c, 0x0d, 0x0e, 0x0f,
         ]);
 
-        let lsa = test_lsa(|lsa| {
-            lsa.add_peer(
-                &peer_id,
-                &PeerInfo {
-                    metric: 0,
-                    is_customer: false,
-                    is_transit: false,
-                },
-            )
-        });
-
-        lsa.clone().validate().unwrap();
+        lsa.add_peer(
+            &peer_id,
+            &PeerInfo {
+                metric: 0,
+                is_customer: false,
+                is_transit: false,
+            },
+        );
 
         {
             let mut lsa = lsa.clone();
@@ -426,6 +435,8 @@ mod test {
             lsa.root
                 .attr_set
                 .insert(AttrKey::new(ATTR_TYPE_PEER), AttrValue::new(true, &[][..]));
+
+            let lsa = lsa::deserialise(lsa.sign().serialise()).unwrap().unwrap();
 
             assert_eq!(
                 lsa.validate().unwrap_err().first_validation_error(),
@@ -440,6 +451,8 @@ mod test {
                 AttrKey::new_with_key(ATTR_TYPE_PEER, &[0x00][..]),
                 AttrValue::new(true, &[][..]),
             );
+
+            let lsa = lsa::deserialise(lsa.sign().serialise()).unwrap().unwrap();
 
             assert_eq!(
                 lsa.validate().unwrap_err().first_validation_error(),
@@ -456,6 +469,8 @@ mod test {
                 .unwrap()
                 .is_signed = false;
 
+            let lsa = lsa::deserialise(lsa.sign().serialise()).unwrap().unwrap();
+
             assert_eq!(
                 lsa.validate().unwrap_err().first_validation_error(),
                 "PEER 000g40o40k30e209185go38e1s0020g30g2gc1o81450m30d1o7g is not signed"
@@ -469,6 +484,8 @@ mod test {
                 .attr_set
                 .get_mut(&AttrKey::new_with_key(ATTR_TYPE_PEER, &peer_id.id()[..]))
                 .unwrap() = AttrValue::new(true, &[][..]);
+
+            let lsa = lsa::deserialise(lsa.sign().serialise()).unwrap().unwrap();
 
             assert_eq!(
                 lsa.validate().unwrap_err().first_validation_error(),
@@ -488,6 +505,8 @@ mod test {
                 .unwrap()
                 .attr_set
                 .remove(&AttrKey::new(PEER_ATTR_TYPE_METRIC));
+
+            let lsa = lsa::deserialise(lsa.sign().serialise()).unwrap().unwrap();
 
             assert_eq!(
                 lsa.validate().unwrap_err().first_validation_error(),
@@ -510,6 +529,8 @@ mod test {
                 .unwrap()
                 .is_signed = false;
 
+            let lsa = lsa::deserialise(lsa.sign().serialise()).unwrap().unwrap();
+
             assert_eq!(
                 lsa.validate().unwrap_err().first_validation_error(),
                 "PEER 000g40o40k30e209185go38e1s0020g30g2gc1o81450m30d1o7g has METRIC that is not signed"
@@ -529,6 +550,8 @@ mod test {
                 .attr_set
                 .get_mut(&AttrKey::new(PEER_ATTR_TYPE_METRIC))
                 .unwrap() = AttrValue::new_set(true, AttrSet::new(BTreeMap::new()));
+
+            let lsa = lsa::deserialise(lsa.sign().serialise()).unwrap().unwrap();
 
             assert_eq!(
                 lsa.validate().unwrap_err().first_validation_error(),
@@ -550,6 +573,8 @@ mod test {
                 .get_mut(&AttrKey::new(PEER_ATTR_TYPE_METRIC))
                 .unwrap() = AttrValue::new(true, &[0x00][..]);
 
+            let lsa = lsa::deserialise(lsa.sign().serialise()).unwrap().unwrap();
+
             assert_eq!(
                 lsa.validate().unwrap_err().first_validation_error(),
                 "PEER 000g40o40k30e209185go38e1s0020g30g2gc1o81450m30d1o7g has incorrectly sized METRIC"
@@ -557,22 +582,13 @@ mod test {
         }
     }
 
-    fn test_lsa<F>(modify: F) -> Lsa<Unverified>
-    where
-        F: FnOnce(&mut Lsa<Valid<Local>>),
-    {
-        let mut lsa_local = Lsa::<Valid<Local>>::new(
+    fn test_lsa_local() -> Lsa<Valid<Local>> {
+        Lsa::<Valid<Local>>::new(
             PKey::from_ec_key(
                 EcKey::generate(&EcGroup::from_curve_name(Nid::SECP192K1).unwrap()).unwrap(),
             )
             .unwrap(),
             Some("testnode"),
-        );
-
-        modify(&mut lsa_local);
-
-        lsa::deserialise(lsa_local.sign().serialise())
-            .unwrap()
-            .unwrap()
+        )
     }
 }
