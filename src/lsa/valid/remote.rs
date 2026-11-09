@@ -18,9 +18,9 @@
  */
 
 use crate::{
-    NODE_ID_LEN, NodeId,
+    NodeId,
     lsa::{
-        AttrData, AttrKey, Lsa,
+        AttrKey, Lsa,
         attr::ATTR_TYPE_ADV_PATH,
         valid::{Rib, Valid},
     },
@@ -43,20 +43,14 @@ impl Lsa<Valid<Remote>> {
     }
 
     pub fn rib(mut self, prepend_id: &NodeId) -> Lsa<Valid<Rib>> {
-        let value = self
-            .root
+        self.root
             .attr_set
             .get_mut(&AttrKey::new(ATTR_TYPE_ADV_PATH))
-            .unwrap();
-
-        let adv_path = value.data.value().unwrap();
-
-        let mut new_path: Vec<u8> = Vec::with_capacity(NODE_ID_LEN + adv_path.len());
-
-        new_path.extend_from_slice(&prepend_id.id()[..]);
-        new_path.extend_from_slice(adv_path);
-
-        value.data = AttrData::Value(new_path.into());
+            .unwrap()
+            .data
+            .value_mut()
+            .unwrap()
+            .splice(..0, prepend_id.id()[..].iter().copied());
 
         Lsa::<Valid<Rib>>::new(self.id, self.root)
     }

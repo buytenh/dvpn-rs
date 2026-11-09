@@ -28,6 +28,7 @@ pub mod valid;
 mod wire;
 
 use std::{
+    borrow::Cow,
     collections::{BTreeMap, btree_map},
     fmt::Debug,
 };
@@ -83,7 +84,7 @@ impl AttrSet {
 #[derive(Clone, Debug, Eq)]
 pub struct AttrKey {
     attr_type: u64,
-    key: Option<Box<[u8]>>,
+    key: Option<Cow<'static, [u8]>>,
 }
 
 impl AttrKey {
@@ -94,7 +95,7 @@ impl AttrKey {
         }
     }
 
-    pub fn new_with_key<T: Into<Box<[u8]>>>(attr_type: u64, key: T) -> Self {
+    pub fn new_with_key<T: Into<Cow<'static, [u8]>>>(attr_type: u64, key: T) -> Self {
         AttrKey {
             attr_type,
             key: Some(key.into()),
@@ -109,7 +110,7 @@ pub struct AttrValue {
 }
 
 impl AttrValue {
-    pub fn new<T: Into<Box<[u8]>>>(is_signed: bool, value: T) -> Self {
+    pub fn new<T: Into<Cow<'static, [u8]>>>(is_signed: bool, value: T) -> Self {
         AttrValue {
             is_signed,
             data: AttrData::Value(value.into()),
@@ -126,7 +127,7 @@ impl AttrValue {
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 enum AttrData {
-    Value(Box<[u8]>),
+    Value(Cow<'static, [u8]>),
     Set(AttrSet),
 }
 
@@ -152,10 +153,9 @@ impl AttrData {
         }
     }
 
-    #[cfg(test)]
-    pub fn value_mut(&mut self) -> Option<&mut [u8]> {
+    pub fn value_mut(&mut self) -> Option<&mut Vec<u8>> {
         match self {
-            AttrData::Value(value) => Some(value),
+            AttrData::Value(value) => Some(value.to_mut()),
             AttrData::Set(_) => None,
         }
     }

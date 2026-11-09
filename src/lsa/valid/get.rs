@@ -99,7 +99,7 @@ impl<T> Lsa<Valid<T>> {
 
     pub fn peer_info(&self, peer_id: &NodeId) -> Option<PeerInfo> {
         Some(Self::to_peer_info(self.root.attr_set.get(
-            &AttrKey::new_with_key(ATTR_TYPE_PEER, &peer_id.id()[..]),
+            &AttrKey::new_with_key(ATTR_TYPE_PEER, peer_id.id()[..].to_owned()),
         )?))
     }
 
@@ -212,9 +212,11 @@ mod test {
             },
         );
 
+        let version = &[0x11, 0x22, 0x33, 0x44, 0x55, 0x66, 0x77, 0x88];
+
         lsa.root.attr_set.insert(
             AttrKey::new(ATTR_TYPE_VERSION),
-            AttrValue::new(true, 0x1122334455667788u64.to_be_bytes()),
+            AttrValue::new(true, version),
         );
 
         let lsa = lsa.sign_internal();
@@ -243,6 +245,6 @@ mod test {
 
         assert_eq!(lsa.node_name().unwrap(), "test_get");
 
-        assert_eq!(lsa.version(), 0x1122334455667788);
+        assert_eq!(lsa.version(), u64::from_be_bytes(*version));
     }
 }
