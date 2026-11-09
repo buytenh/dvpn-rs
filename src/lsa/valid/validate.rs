@@ -303,7 +303,9 @@ mod test {
             AttrKey, AttrSet, AttrValue, Lsa, PeerInfo, Valid,
             valid::{
                 Local,
-                validate::{ATTR_TYPE_ADV_PATH, ATTR_TYPE_PEER, PEER_ATTR_TYPE_METRIC},
+                validate::{
+                    ATTR_TYPE_ADV_PATH, ATTR_TYPE_PEER, PEER_ATTR_TYPE_FLAGS, PEER_ATTR_TYPE_METRIC,
+                },
             },
         },
     };
@@ -578,6 +580,94 @@ mod test {
             assert_eq!(
                 lsa.validate().unwrap_err().first_validation_error(),
                 "PEER 000g40o40k30e209185go38e1s0020g30g2gc1o81450m30d1o7g has incorrectly sized METRIC"
+            );
+        }
+
+        {
+            let mut lsa = lsa.clone();
+
+            lsa.root
+                .attr_set
+                .get_mut(&AttrKey::new_with_key(ATTR_TYPE_PEER, &peer_id.id()[..]))
+                .unwrap()
+                .data
+                .set_mut()
+                .unwrap()
+                .attr_set
+                .remove(&AttrKey::new(PEER_ATTR_TYPE_FLAGS));
+
+            let lsa = lsa::deserialise(lsa.sign().serialise()).unwrap().unwrap();
+
+            assert_eq!(
+                lsa.validate().unwrap_err().first_validation_error(),
+                "PEER 000g40o40k30e209185go38e1s0020g30g2gc1o81450m30d1o7g has no PEER_FLAGS"
+            );
+        }
+
+        {
+            let mut lsa = lsa.clone();
+
+            lsa.root
+                .attr_set
+                .get_mut(&AttrKey::new_with_key(ATTR_TYPE_PEER, &peer_id.id()[..]))
+                .unwrap()
+                .data
+                .set_mut()
+                .unwrap()
+                .attr_set
+                .get_mut(&AttrKey::new(PEER_ATTR_TYPE_FLAGS))
+                .unwrap()
+                .is_signed = false;
+
+            let lsa = lsa::deserialise(lsa.sign().serialise()).unwrap().unwrap();
+
+            assert_eq!(
+                lsa.validate().unwrap_err().first_validation_error(),
+                "PEER 000g40o40k30e209185go38e1s0020g30g2gc1o81450m30d1o7g has PEER_FLAGS that is not signed"
+            );
+        }
+
+        {
+            let mut lsa = lsa.clone();
+
+            *lsa.root
+                .attr_set
+                .get_mut(&AttrKey::new_with_key(ATTR_TYPE_PEER, &peer_id.id()[..]))
+                .unwrap()
+                .data
+                .set_mut()
+                .unwrap()
+                .attr_set
+                .get_mut(&AttrKey::new(PEER_ATTR_TYPE_FLAGS))
+                .unwrap() = AttrValue::new_set(true, AttrSet::new(BTreeMap::new()));
+
+            let lsa = lsa::deserialise(lsa.sign().serialise()).unwrap().unwrap();
+
+            assert_eq!(
+                lsa.validate().unwrap_err().first_validation_error(),
+                "PEER 000g40o40k30e209185go38e1s0020g30g2gc1o81450m30d1o7g has PEER_FLAGS that is a TLV"
+            );
+        }
+
+        {
+            let mut lsa = lsa.clone();
+
+            *lsa.root
+                .attr_set
+                .get_mut(&AttrKey::new_with_key(ATTR_TYPE_PEER, &peer_id.id()[..]))
+                .unwrap()
+                .data
+                .set_mut()
+                .unwrap()
+                .attr_set
+                .get_mut(&AttrKey::new(PEER_ATTR_TYPE_FLAGS))
+                .unwrap() = AttrValue::new(true, &[0x00, 0x00][..]);
+
+            let lsa = lsa::deserialise(lsa.sign().serialise()).unwrap().unwrap();
+
+            assert_eq!(
+                lsa.validate().unwrap_err().first_validation_error(),
+                "PEER 000g40o40k30e209185go38e1s0020g30g2gc1o81450m30d1o7g has incorrectly sized PEER_FLAGS"
             );
         }
     }
