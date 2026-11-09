@@ -17,18 +17,9 @@
  * Boston, MA 02110-1301, USA.
  */
 
-use std::{cmp::Ordering, sync::Arc, time::Instant};
+use std::{cmp::Ordering, sync::Arc};
 
-use crate::lsa::{
-    Lsa, Valid,
-    valid::{Remote, Rib},
-};
-
-#[derive(Debug)]
-pub enum LocRibLsa {
-    Valid(Arc<Lsa<Valid<Rib>>>, Instant),
-    Invalid(Arc<Lsa<Valid<Remote>>>, String),
-}
+use crate::rib::loc::LocRibLsa;
 
 impl Eq for LocRibLsa {}
 

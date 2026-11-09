@@ -17,8 +17,8 @@
  * Boston, MA 02110-1301, USA.
  */
 
+mod cmp;
 mod handle;
-mod lsa;
 mod subscribe;
 mod version_filter;
 
@@ -29,7 +29,6 @@ use std::{
 };
 
 pub use handle::LocRibHandle;
-pub use lsa::LocRibLsa;
 pub use version_filter::LsaVersionFilter;
 
 use crate::{
@@ -45,13 +44,19 @@ use crate::{
 pub struct LocRib {
     local_id: NodeId,
     version_filter: LsaVersionFilter,
-    pub lsas: BTreeMap<NodeId, MinHeap<NodeId, LocRibLsa>>,
+    lsas: BTreeMap<NodeId, MinHeap<NodeId, LocRibLsa>>,
 
     #[allow(clippy::type_complexity)]
     pub subscribers: Vec<(
         tokio::sync::watch::Sender<()>,
         Option<Arc<Mutex<LsaUpdateSet<Rib>>>>,
     )>,
+}
+
+#[derive(Debug)]
+pub enum LocRibLsa {
+    Valid(Arc<Lsa<Valid<Rib>>>, Instant),
+    Invalid(Arc<Lsa<Valid<Remote>>>, String),
 }
 
 impl LocRib {
