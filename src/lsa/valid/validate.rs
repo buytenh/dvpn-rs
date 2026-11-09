@@ -295,6 +295,7 @@ mod test {
         ec::{EcGroup, EcKey},
         nid::Nid,
         pkey::PKey,
+        rsa::Rsa,
     };
 
     use crate::{
@@ -304,8 +305,8 @@ mod test {
             valid::{
                 Local,
                 validate::{
-                    ATTR_TYPE_ADV_PATH, ATTR_TYPE_NODE_NAME, ATTR_TYPE_PEER, ATTR_TYPE_VERSION,
-                    PEER_ATTR_TYPE_FLAGS, PEER_ATTR_TYPE_METRIC,
+                    ATTR_TYPE_ADV_PATH, ATTR_TYPE_NODE_NAME, ATTR_TYPE_PEER, ATTR_TYPE_PUBKEY,
+                    ATTR_TYPE_VERSION, PEER_ATTR_TYPE_FLAGS, PEER_ATTR_TYPE_METRIC,
                 },
             },
         },
@@ -798,6 +799,169 @@ mod test {
             assert_eq!(
                 lsa.validate().unwrap_err().first_validation_error(),
                 "VERSION has invalid length 1"
+            );
+        }
+    }
+
+    #[test]
+    fn test_pubkey() {
+        let lsa = test_lsa_local();
+
+        {
+            let mut lsa = lsa.clone();
+
+            lsa.root.attr_set.remove(&AttrKey::new(ATTR_TYPE_PUBKEY));
+
+            let lsa = lsa::deserialise(lsa.sign_internal().serialise())
+                .unwrap()
+                .unwrap();
+
+            assert_eq!(
+                lsa.validate().unwrap_err().first_validation_error(),
+                "PUBKEY missing"
+            );
+        }
+
+        {
+            let mut lsa = lsa.clone();
+
+            lsa.root
+                .attr_set
+                .get_mut(&AttrKey::new(ATTR_TYPE_PUBKEY))
+                .unwrap()
+                .is_signed = false;
+
+            let lsa = lsa::deserialise(lsa.sign_internal().serialise())
+                .unwrap()
+                .unwrap();
+
+            assert_eq!(
+                lsa.validate().unwrap_err().first_validation_error(),
+                "PUBKEY is not signed"
+            );
+        }
+
+        {
+            let mut lsa = lsa.clone();
+
+            *lsa.root
+                .attr_set
+                .get_mut(&AttrKey::new(ATTR_TYPE_PUBKEY))
+                .unwrap() = AttrValue::new_set(true, AttrSet::new(BTreeMap::new()));
+
+            let lsa = lsa::deserialise(lsa.sign_internal().serialise())
+                .unwrap()
+                .unwrap();
+
+            assert_eq!(
+                lsa.validate().unwrap_err().first_validation_error(),
+                "PUBKEY is a TLV"
+            );
+        }
+
+        {
+            let mut lsa = lsa.clone();
+
+            *lsa.root
+                .attr_set
+                .get_mut(&AttrKey::new(ATTR_TYPE_PUBKEY))
+                .unwrap() = AttrValue::new(true, &[0x00][..]);
+
+            let lsa = lsa::deserialise(lsa.sign_internal().serialise())
+                .unwrap()
+                .unwrap();
+
+            assert_eq!(
+                lsa.validate().unwrap_err().first_validation_error(),
+                "PUBKEY has invalid format"
+            );
+        }
+
+        {
+            let mut lsa = lsa.clone();
+
+            let other_key = PKey::from_rsa(Rsa::generate(512).unwrap()).unwrap();
+
+            *lsa.root
+                .attr_set
+                .get_mut(&AttrKey::new(ATTR_TYPE_PUBKEY))
+                .unwrap() = AttrValue::new(true, other_key.public_key_to_der().unwrap());
+
+            let lsa = lsa::deserialise(lsa.sign_internal().serialise())
+                .unwrap()
+                .unwrap();
+
+            assert_eq!(
+                lsa.validate().unwrap_err().first_validation_error(),
+                "PUBKEY is too small (512 RSA bits)"
+            );
+        }
+
+        {
+            let mut lsa = lsa.clone();
+
+            let other_key = PKey::from_ec_key(
+                EcKey::generate(&EcGroup::from_curve_name(Nid::SECP112R1).unwrap()).unwrap(),
+            )
+            .unwrap();
+
+            *lsa.root
+                .attr_set
+                .get_mut(&AttrKey::new(ATTR_TYPE_PUBKEY))
+                .unwrap() = AttrValue::new(true, other_key.public_key_to_der().unwrap());
+
+            let lsa = lsa::deserialise(lsa.sign_internal().serialise())
+                .unwrap()
+                .unwrap();
+
+            assert_eq!(
+                lsa.validate().unwrap_err().first_validation_error(),
+                "PUBKEY is too small (EC group order is 112 bits)"
+            );
+        }
+
+        {
+            let mut lsa = lsa.clone();
+
+            let other_key = PKey::generate_ed25519().unwrap();
+
+            *lsa.root
+                .attr_set
+                .get_mut(&AttrKey::new(ATTR_TYPE_PUBKEY))
+                .unwrap() = AttrValue::new(true, other_key.public_key_to_der().unwrap());
+
+            let lsa = lsa::deserialise(lsa.sign_internal().serialise())
+                .unwrap()
+                .unwrap();
+
+            assert_eq!(
+                lsa.validate().unwrap_err().first_validation_error(),
+                "PUBKEY can't be decoded as RSA key or EC key"
+            );
+        }
+
+        {
+            let mut lsa = lsa.clone();
+
+            let other_key = PKey::from_ec_key(
+                EcKey::generate(&EcGroup::from_curve_name(Nid::SECP192K1).unwrap()).unwrap(),
+            )
+            .unwrap();
+
+            *lsa.root
+                .attr_set
+                .get_mut(&AttrKey::new(ATTR_TYPE_PUBKEY))
+                .unwrap() = AttrValue::new(true, other_key.public_key_to_der().unwrap());
+
+            let lsa = lsa::deserialise(lsa.sign_internal().serialise())
+                .unwrap()
+                .unwrap();
+
+            assert!(
+                lsa.validate()
+                    .unwrap_err()
+                    .first_validation_error()
+                    .starts_with("PUBKEY hash doesn't match node ID (")
             );
         }
     }
