@@ -61,24 +61,18 @@ fn test() {
 
     assert!(AttrKey::new(2) > AttrKey::new(1));
 
-    assert!(AttrKey::new(1) < AttrKey::new_with_key(1, &[0x00u8][..]));
+    assert!(AttrKey::new(1) < AttrKey::new_with_key(1, &[0x00][..]));
 
     assert_eq!(
-        AttrKey::new_with_key(1, &[0x00u8][..]),
-        AttrKey::new_with_key(1, &[0x00u8][..])
+        AttrKey::new_with_key(1, &[0x00][..]),
+        AttrKey::new_with_key(1, &[0x00][..])
     );
 
-    assert!(
-        AttrKey::new_with_key(1, &[0x00u8][..]) < AttrKey::new_with_key(1, &[0x00u8, 0x00u8][..])
-    );
+    assert!(AttrKey::new_with_key(1, &[0x00][..]) < AttrKey::new_with_key(1, &[0x00, 0x00][..]));
 
-    assert!(
-        AttrKey::new_with_key(1, &[0x00u8, 0x00][..]) < AttrKey::new_with_key(1, &[0x01u8][..])
-    );
+    assert!(AttrKey::new_with_key(1, &[0x00, 0x00][..]) < AttrKey::new_with_key(1, &[0x01][..]));
 
-    assert!(AttrKey::new_with_key(1, &[0x00u8][..]) < AttrKey::new_with_key(1, &[0x01u8][..]));
+    assert!(AttrKey::new_with_key(1, &[0x00][..]) < AttrKey::new_with_key(1, &[0x01][..]));
 
-    assert!(
-        AttrKey::new_with_key(1, &[0x00u8][..]) < AttrKey::new_with_key(1, &[0x01u8, 0x00][..])
-    );
+    assert!(AttrKey::new_with_key(1, &[0x00][..]) < AttrKey::new_with_key(1, &[0x01u8, 0x00][..]));
 }

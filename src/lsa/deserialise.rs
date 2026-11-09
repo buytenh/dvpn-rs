@@ -350,7 +350,7 @@ fn test_simple() {
     let (key, value) = lsa.root.attr_set.pop_first().unwrap();
 
     assert_eq!(key, AttrKey::new(1));
-    assert_eq!(value, AttrValue::new(false, &[0xaau8][..]));
+    assert_eq!(value, AttrValue::new(false, &[0xaa][..]));
 
     assert!(lsa.root.attr_set.is_empty());
 }

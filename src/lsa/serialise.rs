@@ -131,7 +131,7 @@ mod test {
                 0xaa, 0xaa, 0xaa, 0xaa,
             ]),
             root: AttrSet {
-                attr_set: BTreeMap::from([(AttrKey::new(1), AttrValue::new(false, &[0xaau8][..]))]),
+                attr_set: BTreeMap::from([(AttrKey::new(1), AttrValue::new(false, &[0xaa][..]))]),
             },
             state: 0,
         };
