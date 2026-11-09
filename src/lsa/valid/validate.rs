@@ -107,10 +107,7 @@ impl Lsa<Unverified> {
         match k.key {
             None => Err("PEER found without key".to_owned()),
             Some(ref key) => match key[..].try_into() {
-                Err(err) => Err(format!(
-                    "PEER found with invalid key ({:02x?}, {:?})",
-                    key, err,
-                )),
+                Err(_) => Err(format!("PEER found with invalid key ({:02x?})", key)),
                 Ok(id) => {
                     let id = NodeId::new(id);
 
@@ -305,7 +302,7 @@ mod test {
             AttrKey, AttrSet, AttrValue, Lsa, PeerInfo, Unverified, Valid,
             valid::{
                 Local,
-                validate::{ATTR_TYPE_ADV_PATH, ATTR_TYPE_PEER},
+                validate::{ATTR_TYPE_ADV_PATH, ATTR_TYPE_PEER, PEER_ATTR_TYPE_METRIC},
             },
         },
     };
@@ -446,7 +443,7 @@ mod test {
 
             assert_eq!(
                 lsa.validate().unwrap_err().first_validation_error(),
-                "PEER found with invalid key ([00], TryFromSliceError(()))"
+                "PEER found with invalid key ([00])"
             );
         }
 
@@ -476,6 +473,86 @@ mod test {
             assert_eq!(
                 lsa.validate().unwrap_err().first_validation_error(),
                 "PEER 000g40o40k30e209185go38e1s0020g30g2gc1o81450m30d1o7g has non-TLV payload"
+            );
+        }
+
+        {
+            let mut lsa = lsa.clone();
+
+            lsa.root
+                .attr_set
+                .get_mut(&AttrKey::new_with_key(ATTR_TYPE_PEER, &peer_id.id()[..]))
+                .unwrap()
+                .data
+                .set_mut()
+                .unwrap()
+                .attr_set
+                .remove(&AttrKey::new(PEER_ATTR_TYPE_METRIC));
+
+            assert_eq!(
+                lsa.validate().unwrap_err().first_validation_error(),
+                "PEER 000g40o40k30e209185go38e1s0020g30g2gc1o81450m30d1o7g has no METRIC"
+            );
+        }
+
+        {
+            let mut lsa = lsa.clone();
+
+            lsa.root
+                .attr_set
+                .get_mut(&AttrKey::new_with_key(ATTR_TYPE_PEER, &peer_id.id()[..]))
+                .unwrap()
+                .data
+                .set_mut()
+                .unwrap()
+                .attr_set
+                .get_mut(&AttrKey::new(PEER_ATTR_TYPE_METRIC))
+                .unwrap()
+                .is_signed = false;
+
+            assert_eq!(
+                lsa.validate().unwrap_err().first_validation_error(),
+                "PEER 000g40o40k30e209185go38e1s0020g30g2gc1o81450m30d1o7g has METRIC that is not signed"
+            );
+        }
+
+        {
+            let mut lsa = lsa.clone();
+
+            *lsa.root
+                .attr_set
+                .get_mut(&AttrKey::new_with_key(ATTR_TYPE_PEER, &peer_id.id()[..]))
+                .unwrap()
+                .data
+                .set_mut()
+                .unwrap()
+                .attr_set
+                .get_mut(&AttrKey::new(PEER_ATTR_TYPE_METRIC))
+                .unwrap() = AttrValue::new_set(true, AttrSet::new(BTreeMap::new()));
+
+            assert_eq!(
+                lsa.validate().unwrap_err().first_validation_error(),
+                "PEER 000g40o40k30e209185go38e1s0020g30g2gc1o81450m30d1o7g has METRIC that is a TLV"
+            );
+        }
+
+        {
+            let mut lsa = lsa.clone();
+
+            *lsa.root
+                .attr_set
+                .get_mut(&AttrKey::new_with_key(ATTR_TYPE_PEER, &peer_id.id()[..]))
+                .unwrap()
+                .data
+                .set_mut()
+                .unwrap()
+                .attr_set
+                .get_mut(&AttrKey::new(PEER_ATTR_TYPE_METRIC))
+                .unwrap() = AttrValue::new(true, &[0x00][..]);
+
+            assert_eq!(
+                lsa.validate().unwrap_err().first_validation_error(),
+                "PEER 000g40o40k30e209185go38e1s0020g30g2gc1o81450m30d1o7g has incorrectly sized METRIC"
             );
         }
     }

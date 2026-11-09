@@ -166,4 +166,12 @@ impl AttrData {
             AttrData::Set(set) => Some(set),
         }
     }
+
+    #[cfg(test)]
+    pub fn set_mut(&mut self) -> Option<&mut AttrSet> {
+        match self {
+            AttrData::Value(_) => None,
+            AttrData::Set(set) => Some(set),
+        }
+    }
 }
