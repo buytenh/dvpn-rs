@@ -74,6 +74,12 @@ pub struct AttrSet {
     attr_set: BTreeMap<AttrKey, AttrValue>,
 }
 
+impl AttrSet {
+    pub fn new(attr_set: BTreeMap<AttrKey, AttrValue>) -> Self {
+        AttrSet { attr_set }
+    }
+}
+
 #[derive(Clone, Debug, Eq)]
 pub struct AttrKey {
     attr_type: u64,
@@ -106,4 +112,20 @@ pub struct AttrValue {
 enum AttrData {
     Value(Box<[u8]>),
     Set(AttrSet),
+}
+
+impl AttrValue {
+    pub fn new<T: Into<Box<[u8]>>>(is_signed: bool, value: T) -> Self {
+        AttrValue {
+            is_signed,
+            data: AttrData::Value(value.into()),
+        }
+    }
+
+    pub fn new_set(is_signed: bool, set: AttrSet) -> Self {
+        AttrValue {
+            is_signed,
+            data: AttrData::Set(set),
+        }
+    }
 }

@@ -17,7 +17,7 @@
  * Boston, MA 02110-1301, USA.
  */
 
-use std::{collections::BTreeMap, time::SystemTime};
+use std::{collections::BTreeMap, slice, time::SystemTime};
 
 use openssl::{
     hash::MessageDigest,
@@ -29,7 +29,7 @@ use tracing::{debug, warn};
 use crate::{
     NodeId,
     lsa::{
-        AttrData, AttrKey, AttrSet, AttrValue, Lsa,
+        AttrKey, AttrSet, AttrValue, Lsa,
         attr::{
             ATTR_TYPE_ADV_PATH, ATTR_TYPE_NODE_NAME, ATTR_TYPE_PEER, ATTR_TYPE_PUBKEY,
             ATTR_TYPE_SIGNATURE, ATTR_TYPE_VERSION, PEER_ATTR_TYPE_FLAGS, PEER_ATTR_TYPE_METRIC,
@@ -51,36 +51,24 @@ impl Lsa<Valid<Local>> {
 
         attr_set.insert(
             AttrKey::new(ATTR_TYPE_ADV_PATH),
-            AttrValue {
-                is_signed: false,
-                data: AttrData::Value(node_id.id()[..].into()),
-            },
+            AttrValue::new(false, &node_id.id()[..]),
         );
 
         if let Some(node_name) = node_name {
             attr_set.insert(
                 AttrKey::new(ATTR_TYPE_NODE_NAME),
-                AttrValue {
-                    is_signed: true,
-                    data: AttrData::Value(node_name.as_bytes().into()),
-                },
+                AttrValue::new(true, node_name.as_bytes()),
             );
         }
 
         attr_set.insert(
             AttrKey::new(ATTR_TYPE_VERSION),
-            AttrValue {
-                is_signed: true,
-                data: AttrData::Value(Box::new((Self::system_time_version() - 1).to_be_bytes())),
-            },
+            AttrValue::new(true, (Self::system_time_version() - 1).to_be_bytes()),
         );
 
         attr_set.insert(
             AttrKey::new(ATTR_TYPE_PUBKEY),
-            AttrValue {
-                is_signed: true,
-                data: AttrData::Value(pkey.public_key_to_der().unwrap().into_boxed_slice()),
-            },
+            AttrValue::new(true, pkey.public_key_to_der().unwrap()),
         );
 
         Lsa {
@@ -105,34 +93,27 @@ impl Lsa<Valid<Local>> {
 
         attr_set.insert(
             AttrKey::new(PEER_ATTR_TYPE_METRIC),
-            AttrValue {
-                is_signed: true,
-                data: AttrData::Value(Box::new(info.metric.to_be_bytes())),
-            },
+            AttrValue::new(true, info.metric.to_be_bytes()),
         );
+
+        let flags = if info.is_customer {
+            PEER_FLAGS_CUSTOMER
+        } else {
+            0
+        } | if info.is_transit {
+            PEER_FLAGS_TRANSIT
+        } else {
+            0
+        };
 
         attr_set.insert(
             AttrKey::new(PEER_ATTR_TYPE_FLAGS),
-            AttrValue {
-                is_signed: true,
-                data: AttrData::Value(Box::new([if info.is_customer {
-                    PEER_FLAGS_CUSTOMER
-                } else {
-                    0
-                } | if info.is_transit {
-                    PEER_FLAGS_TRANSIT
-                } else {
-                    0
-                }])),
-            },
+            AttrValue::new(true, slice::from_ref(&flags)),
         );
 
         self.root.attr_set.insert(
             AttrKey::new_with_key(ATTR_TYPE_PEER, &node_id.id()[..]),
-            AttrValue {
-                is_signed: true,
-                data: AttrData::Set(AttrSet { attr_set }),
-            },
+            AttrValue::new_set(true, AttrSet::new(attr_set)),
         );
     }
 
@@ -164,10 +145,7 @@ impl Lsa<Valid<Local>> {
 
         self.root.attr_set.insert(
             AttrKey::new(ATTR_TYPE_VERSION),
-            AttrValue {
-                is_signed: true,
-                data: AttrData::Value(Box::new(new_version.to_be_bytes())),
-            },
+            AttrValue::new(true, new_version.to_be_bytes()),
         );
 
         let mut lsa_signed = Lsa {
@@ -178,16 +156,13 @@ impl Lsa<Valid<Local>> {
 
         lsa_signed.root.attr_set.insert(
             AttrKey::new(ATTR_TYPE_SIGNATURE),
-            AttrValue {
-                is_signed: false,
-                data: AttrData::Value(
-                    Signer::new(MessageDigest::sha256(), &self.state.kind.pkey)
-                        .unwrap()
-                        .sign_oneshot_to_vec(&self.serialise_for_signature())
-                        .unwrap()
-                        .into_boxed_slice(),
-                ),
-            },
+            AttrValue::new(
+                false,
+                Signer::new(MessageDigest::sha256(), &self.state.kind.pkey)
+                    .unwrap()
+                    .sign_oneshot_to_vec(&self.serialise_for_signature())
+                    .unwrap(),
+            ),
         );
 
         Lsa::<Valid<Rib>>::new(lsa_signed.id, lsa_signed.root)

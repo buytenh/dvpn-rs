@@ -119,7 +119,7 @@ mod test {
 
     use crate::{
         NodeId,
-        lsa::{AttrData, AttrKey, AttrSet, AttrValue, Lsa},
+        lsa::{AttrKey, AttrSet, AttrValue, Lsa},
     };
 
     #[test]
@@ -131,13 +131,7 @@ mod test {
                 0xaa, 0xaa, 0xaa, 0xaa,
             ]),
             root: AttrSet {
-                attr_set: BTreeMap::from([(
-                    AttrKey::new(1),
-                    AttrValue {
-                        is_signed: false,
-                        data: AttrData::Value(Box::new([0xaa])),
-                    },
-                )]),
+                attr_set: BTreeMap::from([(AttrKey::new(1), AttrValue::new(false, &[0xaau8][..]))]),
             },
             state: 0,
         };

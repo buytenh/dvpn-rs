@@ -25,19 +25,19 @@ use std::{
 use crate::{
     NodeId,
     lsa::{
-        AttrData, AttrKey, AttrSet, AttrValue, Lsa, Unverified,
+        AttrKey, AttrSet, AttrValue, Lsa, Unverified,
         wire::{LSA_ATTR_FLAG_DATA_IS_TLV, LSA_ATTR_FLAG_HAS_KEY, LSA_ATTR_FLAG_SIGNED},
     },
 };
 
 pub fn deserialise(buf: &[u8]) -> Result<Option<Lsa<Unverified>>, Error> {
-    let mut parsebuf = LsaDeserialiseBuf { buf };
+    let mut parsebuf = LsaDeserialiseBuf::new(buf);
 
     parsebuf.deserialise()
 }
 
 pub fn serialised_lsa_length(buf: &[u8]) -> Result<usize, Error> {
-    let mut parsebuf = LsaDeserialiseBuf { buf };
+    let mut parsebuf = LsaDeserialiseBuf::new(buf);
 
     let len = parsebuf.deserialise_integer()?;
 
@@ -63,6 +63,10 @@ struct LsaDeserialiseBuf<'a> {
 }
 
 impl<'a> LsaDeserialiseBuf<'a> {
+    fn new(buf: &'a [u8]) -> Self {
+        LsaDeserialiseBuf { buf }
+    }
+
     fn deserialise(&mut self) -> Result<Option<Lsa<Unverified>>, Error> {
         let serialised_length = self.deserialise_integer()?;
 
@@ -87,7 +91,7 @@ impl<'a> LsaDeserialiseBuf<'a> {
             )
         })?;
 
-        let mut lsa_buf = LsaDeserialiseBuf { buf: lsa_bytes };
+        let mut lsa_buf = LsaDeserialiseBuf::new(lsa_bytes);
 
         let id = lsa_buf.take_bytes_const().ok_or_else(|| {
             Error::new(
@@ -226,18 +230,15 @@ impl<'a> LsaDeserialiseBuf<'a> {
                 )
             })?;
 
-            let data = if (flags & LSA_ATTR_FLAG_DATA_IS_TLV) != 0 {
-                let mut value_parse_buf = LsaDeserialiseBuf { buf: valuebytes };
-                let value_attr_set = value_parse_buf.deserialise_attr_set()?;
+            let is_signed = (flags & LSA_ATTR_FLAG_SIGNED) != 0;
 
-                AttrData::Set(value_attr_set)
+            let value = if (flags & LSA_ATTR_FLAG_DATA_IS_TLV) != 0 {
+                AttrValue::new_set(
+                    is_signed,
+                    LsaDeserialiseBuf::new(valuebytes).deserialise_attr_set()?,
+                )
             } else {
-                AttrData::Value((*valuebytes).into())
-            };
-
-            let value = AttrValue {
-                is_signed: (flags & LSA_ATTR_FLAG_SIGNED) != 0,
-                data,
+                AttrValue::new(is_signed, valuebytes)
             };
 
             attr_set.insert(key, value);
@@ -250,41 +251,37 @@ impl<'a> LsaDeserialiseBuf<'a> {
 #[test]
 fn test_integer() {
     assert_eq!(
-        LsaDeserialiseBuf { buf: &[0x00] }
+        LsaDeserialiseBuf::new(&[0x00])
             .deserialise_integer()
             .unwrap(),
         0,
     );
 
     assert_eq!(
-        LsaDeserialiseBuf { buf: &[0x40] }
+        LsaDeserialiseBuf::new(&[0x40])
             .deserialise_integer()
             .unwrap(),
         0x40,
     );
 
     assert_eq!(
-        LsaDeserialiseBuf { buf: &[0x81, 0x00] }
+        LsaDeserialiseBuf::new(&[0x81, 0x00])
             .deserialise_integer()
             .unwrap(),
         0x80,
     );
 
     assert_eq!(
-        LsaDeserialiseBuf {
-            buf: &[0x81, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x00],
-        }
-        .deserialise_integer()
-        .unwrap(),
+        LsaDeserialiseBuf::new(&[0x81, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x00])
+            .deserialise_integer()
+            .unwrap(),
         0x8000_0000_0000_0000,
     );
 
     assert!(
-        LsaDeserialiseBuf {
-            buf: &[0x82, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x00],
-        }
-        .deserialise_integer()
-        .is_err()
+        LsaDeserialiseBuf::new(&[0x82, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x00])
+            .deserialise_integer()
+            .is_err()
     );
 }
 
@@ -352,11 +349,8 @@ fn test_simple() {
 
     let (key, value) = lsa.root.attr_set.pop_first().unwrap();
 
-    assert_eq!(key.attr_type, 1);
-    assert!(key.key.is_none());
-
-    assert_eq!(value.is_signed, false);
-    assert_eq!(value.data, AttrData::Value(Box::new([0xaa])));
+    assert_eq!(key, AttrKey::new(1));
+    assert_eq!(value, AttrValue::new(false, &[0xaau8][..]));
 
     assert!(lsa.root.attr_set.is_empty());
 }
