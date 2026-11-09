@@ -99,7 +99,7 @@ pub fn encode(data: &[u8]) -> String {
             encoded.push(BASE32HEX[((val >> 5) & 0x1f) as usize]);
             encoded.push(BASE32HEX[(val & 0x1f) as usize]);
         }
-        _ => panic!(),
+        _ => unreachable!(),
     }
 
     debug_assert_eq!(encoded.len(), encoded_len);
@@ -229,7 +229,7 @@ pub fn decode<T: AsRef<[u8]>>(dst: &mut Vec<u8>, encoded: T) -> Result<(), Error
             dst.push(((val >> 11) & 0xff) as u8);
             dst.push(((val >> 3) & 0xff) as u8);
         }
-        _ => panic!(),
+        _ => unreachable!(),
     }
 
     debug_assert_eq!(dst.len(), dst_len + decoded_len);

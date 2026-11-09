@@ -58,11 +58,10 @@ pub async fn mkgraph(config: Option<&str>, mode: &Option<MkgraphMode>) -> Result
                 None => graph.draw_transit(false),
                 Some(MkgraphMode::Spf { root }) => {
                     if let Some(root) = root {
-                        if let Some(root_id) = find_node(&lsa_set, root) {
-                            graph.do_cspf(&root_id, &lsa_set);
-                        } else {
-                            panic!("Can't find root node {}", root);
-                        }
+                        graph.do_cspf(
+                            &find_node(&lsa_set, root).expect("no such root node"),
+                            &lsa_set,
+                        );
                     } else {
                         graph.do_cspf(&config.local_id, &lsa_set);
                     }

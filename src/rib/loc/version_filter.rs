@@ -17,10 +17,7 @@
  * Boston, MA 02110-1301, USA.
  */
 
-use std::{
-    cmp::Ordering,
-    collections::{HashMap, hash_map::Entry},
-};
+use std::collections::{HashMap, hash_map::Entry};
 
 use tracing::{debug, warn};
 
@@ -68,25 +65,25 @@ impl LsaVersionFilter {
     }
 
     pub fn check<T>(&self, lsa: &Lsa<Valid<T>>) -> Result<(), String> {
-        let version = self.highest_version_seen.get(lsa.id()).unwrap();
+        let version = *self.highest_version_seen.get(lsa.id()).unwrap();
 
-        match lsa.version().cmp(version) {
-            Ordering::Less => {
-                warn!(
-                    seen_version = format_args!("{:#012x}", version),
-                    lsa_version = format_args!("{:#012x}", lsa.version()),
-                    "rejecting older LSA"
-                );
+        assert!(lsa.version() <= version);
 
-                Err(format!(
-                    "LSA version {} is older than highest seen {}",
-                    lsa.version(),
-                    version
-                ))
-            }
-            Ordering::Equal => Ok(()),
-            Ordering::Greater => panic!(),
+        if lsa.version() < version {
+            warn!(
+                seen_version = format_args!("{:#012x}", version),
+                lsa_version = format_args!("{:#012x}", lsa.version()),
+                "rejecting older LSA"
+            );
+
+            return Err(format!(
+                "LSA version {} is older than highest seen {}",
+                lsa.version(),
+                version
+            ));
         }
+
+        Ok(())
     }
 }
 
