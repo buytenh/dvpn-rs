@@ -148,6 +148,10 @@ impl Lsa<Valid<Local>> {
             AttrValue::new(true, new_version.to_be_bytes()),
         );
 
+        self.sign_internal()
+    }
+
+    pub fn sign_internal(&self) -> Lsa<Valid<Rib>> {
         let mut lsa_signed = Lsa {
             id: self.id,
             root: self.root.clone(),

@@ -304,8 +304,8 @@ mod test {
             valid::{
                 Local,
                 validate::{
-                    ATTR_TYPE_ADV_PATH, ATTR_TYPE_NODE_NAME, ATTR_TYPE_PEER, PEER_ATTR_TYPE_FLAGS,
-                    PEER_ATTR_TYPE_METRIC,
+                    ATTR_TYPE_ADV_PATH, ATTR_TYPE_NODE_NAME, ATTR_TYPE_PEER, ATTR_TYPE_VERSION,
+                    PEER_ATTR_TYPE_FLAGS, PEER_ATTR_TYPE_METRIC,
                 },
             },
         },
@@ -723,6 +723,81 @@ mod test {
             assert_eq!(
                 lsa.validate().unwrap_err().first_validation_error(),
                 "NODE_NAME is not valid UTF-8"
+            );
+        }
+    }
+
+    #[test]
+    fn test_version() {
+        let lsa = test_lsa_local();
+
+        {
+            let mut lsa = lsa.clone();
+
+            lsa.root.attr_set.remove(&AttrKey::new(ATTR_TYPE_VERSION));
+
+            let lsa = lsa::deserialise(lsa.sign_internal().serialise())
+                .unwrap()
+                .unwrap();
+
+            assert_eq!(
+                lsa.validate().unwrap_err().first_validation_error(),
+                "VERSION missing"
+            );
+        }
+
+        {
+            let mut lsa = lsa.clone();
+
+            lsa.root
+                .attr_set
+                .get_mut(&AttrKey::new(ATTR_TYPE_VERSION))
+                .unwrap()
+                .is_signed = false;
+
+            let lsa = lsa::deserialise(lsa.sign_internal().serialise())
+                .unwrap()
+                .unwrap();
+
+            assert_eq!(
+                lsa.validate().unwrap_err().first_validation_error(),
+                "VERSION is not signed"
+            );
+        }
+
+        {
+            let mut lsa = lsa.clone();
+
+            *lsa.root
+                .attr_set
+                .get_mut(&AttrKey::new(ATTR_TYPE_VERSION))
+                .unwrap() = AttrValue::new_set(true, AttrSet::new(BTreeMap::new()));
+
+            let lsa = lsa::deserialise(lsa.sign_internal().serialise())
+                .unwrap()
+                .unwrap();
+
+            assert_eq!(
+                lsa.validate().unwrap_err().first_validation_error(),
+                "VERSION is a TLV"
+            );
+        }
+
+        {
+            let mut lsa = lsa.clone();
+
+            *lsa.root
+                .attr_set
+                .get_mut(&AttrKey::new(ATTR_TYPE_VERSION))
+                .unwrap() = AttrValue::new(true, &[0x00][..]);
+
+            let lsa = lsa::deserialise(lsa.sign_internal().serialise())
+                .unwrap()
+                .unwrap();
+
+            assert_eq!(
+                lsa.validate().unwrap_err().first_validation_error(),
+                "VERSION has invalid length 1"
             );
         }
     }
