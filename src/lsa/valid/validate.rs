@@ -267,14 +267,17 @@ impl Lsa<Unverified> {
                 false => match &val.data {
                     AttrData::Set(_) => Err("SIGNATURE is a TLV".to_owned()),
                     AttrData::Value(val) => {
-                        if !Verifier::new(MessageDigest::sha256(), &pkey)
+                        if let Ok(verify_result) = Verifier::new(MessageDigest::sha256(), &pkey)
                             .unwrap()
                             .verify_oneshot(val, &self.serialise_for_signature_check())
-                            .unwrap()
                         {
-                            Err("SIGNATURE check failed".to_owned())
+                            if verify_result {
+                                Ok(())
+                            } else {
+                                Err("SIGNATURE verification failed".to_owned())
+                            }
                         } else {
-                            Ok(())
+                            Err("SIGNATURE parsing failed".to_owned())
                         }
                     }
                 },
@@ -306,7 +309,8 @@ mod test {
                 Local,
                 validate::{
                     ATTR_TYPE_ADV_PATH, ATTR_TYPE_NODE_NAME, ATTR_TYPE_PEER, ATTR_TYPE_PUBKEY,
-                    ATTR_TYPE_VERSION, PEER_ATTR_TYPE_FLAGS, PEER_ATTR_TYPE_METRIC,
+                    ATTR_TYPE_SIGNATURE, ATTR_TYPE_VERSION, PEER_ATTR_TYPE_FLAGS,
+                    PEER_ATTR_TYPE_METRIC,
                 },
             },
         },
@@ -812,9 +816,7 @@ mod test {
 
             lsa.root.attr_set.remove(&AttrKey::new(ATTR_TYPE_PUBKEY));
 
-            let lsa = lsa::deserialise(lsa.sign_internal().serialise())
-                .unwrap()
-                .unwrap();
+            let lsa = lsa::deserialise(lsa.sign().serialise()).unwrap().unwrap();
 
             assert_eq!(
                 lsa.validate().unwrap_err().first_validation_error(),
@@ -831,9 +833,7 @@ mod test {
                 .unwrap()
                 .is_signed = false;
 
-            let lsa = lsa::deserialise(lsa.sign_internal().serialise())
-                .unwrap()
-                .unwrap();
+            let lsa = lsa::deserialise(lsa.sign().serialise()).unwrap().unwrap();
 
             assert_eq!(
                 lsa.validate().unwrap_err().first_validation_error(),
@@ -849,9 +849,7 @@ mod test {
                 .get_mut(&AttrKey::new(ATTR_TYPE_PUBKEY))
                 .unwrap() = AttrValue::new_set(true, AttrSet::new(BTreeMap::new()));
 
-            let lsa = lsa::deserialise(lsa.sign_internal().serialise())
-                .unwrap()
-                .unwrap();
+            let lsa = lsa::deserialise(lsa.sign().serialise()).unwrap().unwrap();
 
             assert_eq!(
                 lsa.validate().unwrap_err().first_validation_error(),
@@ -867,9 +865,7 @@ mod test {
                 .get_mut(&AttrKey::new(ATTR_TYPE_PUBKEY))
                 .unwrap() = AttrValue::new(true, &[0x00][..]);
 
-            let lsa = lsa::deserialise(lsa.sign_internal().serialise())
-                .unwrap()
-                .unwrap();
+            let lsa = lsa::deserialise(lsa.sign().serialise()).unwrap().unwrap();
 
             assert_eq!(
                 lsa.validate().unwrap_err().first_validation_error(),
@@ -887,9 +883,7 @@ mod test {
                 .get_mut(&AttrKey::new(ATTR_TYPE_PUBKEY))
                 .unwrap() = AttrValue::new(true, other_key.public_key_to_der().unwrap());
 
-            let lsa = lsa::deserialise(lsa.sign_internal().serialise())
-                .unwrap()
-                .unwrap();
+            let lsa = lsa::deserialise(lsa.sign().serialise()).unwrap().unwrap();
 
             assert_eq!(
                 lsa.validate().unwrap_err().first_validation_error(),
@@ -910,9 +904,7 @@ mod test {
                 .get_mut(&AttrKey::new(ATTR_TYPE_PUBKEY))
                 .unwrap() = AttrValue::new(true, other_key.public_key_to_der().unwrap());
 
-            let lsa = lsa::deserialise(lsa.sign_internal().serialise())
-                .unwrap()
-                .unwrap();
+            let lsa = lsa::deserialise(lsa.sign().serialise()).unwrap().unwrap();
 
             assert_eq!(
                 lsa.validate().unwrap_err().first_validation_error(),
@@ -930,9 +922,7 @@ mod test {
                 .get_mut(&AttrKey::new(ATTR_TYPE_PUBKEY))
                 .unwrap() = AttrValue::new(true, other_key.public_key_to_der().unwrap());
 
-            let lsa = lsa::deserialise(lsa.sign_internal().serialise())
-                .unwrap()
-                .unwrap();
+            let lsa = lsa::deserialise(lsa.sign().serialise()).unwrap().unwrap();
 
             assert_eq!(
                 lsa.validate().unwrap_err().first_validation_error(),
@@ -953,15 +943,97 @@ mod test {
                 .get_mut(&AttrKey::new(ATTR_TYPE_PUBKEY))
                 .unwrap() = AttrValue::new(true, other_key.public_key_to_der().unwrap());
 
-            let lsa = lsa::deserialise(lsa.sign_internal().serialise())
-                .unwrap()
-                .unwrap();
+            let lsa = lsa::deserialise(lsa.sign().serialise()).unwrap().unwrap();
 
             assert!(
                 lsa.validate()
                     .unwrap_err()
                     .first_validation_error()
                     .starts_with("PUBKEY hash doesn't match node ID (")
+            );
+        }
+    }
+
+    #[test]
+    fn test_signature() {
+        let lsa = lsa::deserialise(test_lsa_local().sign().serialise())
+            .unwrap()
+            .unwrap();
+
+        {
+            let mut lsa = lsa.clone();
+
+            lsa.root.attr_set.remove(&AttrKey::new(ATTR_TYPE_SIGNATURE));
+
+            assert_eq!(
+                lsa.validate().unwrap_err().first_validation_error(),
+                "SIGNATURE missing"
+            );
+        }
+
+        {
+            let mut lsa = lsa.clone();
+
+            lsa.root
+                .attr_set
+                .get_mut(&AttrKey::new(ATTR_TYPE_SIGNATURE))
+                .unwrap()
+                .is_signed = true;
+
+            assert_eq!(
+                lsa.validate().unwrap_err().first_validation_error(),
+                "SIGNATURE is signed"
+            );
+        }
+
+        {
+            let mut lsa = lsa.clone();
+
+            *lsa.root
+                .attr_set
+                .get_mut(&AttrKey::new(ATTR_TYPE_SIGNATURE))
+                .unwrap() = AttrValue::new_set(false, AttrSet::new(BTreeMap::new()));
+
+            assert_eq!(
+                lsa.validate().unwrap_err().first_validation_error(),
+                "SIGNATURE is a TLV"
+            );
+        }
+
+        {
+            let mut lsa = lsa.clone();
+
+            let lsa2 = lsa::deserialise(test_lsa_local().sign().serialise())
+                .unwrap()
+                .unwrap();
+
+            *lsa.root
+                .attr_set
+                .get_mut(&AttrKey::new(ATTR_TYPE_SIGNATURE))
+                .unwrap() = lsa2
+                .root
+                .attr_set
+                .get(&AttrKey::new(ATTR_TYPE_SIGNATURE))
+                .unwrap()
+                .clone();
+
+            assert_eq!(
+                lsa.validate().unwrap_err().first_validation_error(),
+                "SIGNATURE verification failed"
+            );
+        }
+
+        {
+            let mut lsa = lsa.clone();
+
+            *lsa.root
+                .attr_set
+                .get_mut(&AttrKey::new(ATTR_TYPE_SIGNATURE))
+                .unwrap() = AttrValue::new(false, &[0x00][..]);
+
+            assert_eq!(
+                lsa.validate().unwrap_err().first_validation_error(),
+                "SIGNATURE parsing failed"
             );
         }
     }
