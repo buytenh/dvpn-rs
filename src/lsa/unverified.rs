@@ -17,7 +17,7 @@
  * Boston, MA 02110-1301, USA.
  */
 
-use crate::lsa::{AttrData, AttrKey, Lsa, attr::ATTR_TYPE_VERSION};
+use crate::lsa::{AttrKey, Lsa, attr::ATTR_TYPE_VERSION};
 
 #[derive(Debug)]
 pub struct Unverified {
@@ -44,8 +44,8 @@ impl Lsa<Unverified> {
     pub fn version(&self) -> Option<u64> {
         if let Some(val) = self.root.attr_set.get(&AttrKey::new(ATTR_TYPE_VERSION))
             && val.is_signed
-            && let AttrData::Value(val) = &val.data
-            && let Ok(val) = TryInto::<&[u8; 8]>::try_into(&**val)
+            && let Some(val) = val.data.value()
+            && let Ok(val) = TryInto::<&[u8; 8]>::try_into(val)
         {
             Some(u64::from_be_bytes(*val))
         } else {

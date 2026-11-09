@@ -26,7 +26,7 @@ use std::{
 use crate::{
     NODE_ID_LEN, NodeId,
     lsa::{
-        AttrData, AttrKey, AttrValue, Lsa, Valid,
+        AttrKey, AttrValue, Lsa, Valid,
         attr::{
             ATTR_TYPE_ADV_PATH, ATTR_TYPE_NODE_NAME, ATTR_TYPE_PEER, ATTR_TYPE_PUBKEY,
             ATTR_TYPE_SIGNATURE, ATTR_TYPE_VERSION, PEER_ATTR_TYPE_FLAGS, PEER_ATTR_TYPE_METRIC,
@@ -120,7 +120,7 @@ impl<'a, T: LsaCollection> Display for LsaCollectionValue<'a, T> {
     fn fmt(&self, f: &mut Formatter<'_>) -> Result<(), Error> {
         if self.key.attr_type == ATTR_TYPE_ADV_PATH
             && self.key.key.is_none()
-            && let AttrData::Value(val) = &self.value.data
+            && let Some(val) = self.value.data.value()
             && let Some(val) = NodeId::slice_from_bytes(val)
         {
             let mut need_space = false;
@@ -137,7 +137,7 @@ impl<'a, T: LsaCollection> Display for LsaCollectionValue<'a, T> {
         } else if self.key.attr_type == ATTR_TYPE_PEER
             && let Some(key) = self.key.key.as_deref()
             && key.len() == NODE_ID_LEN
-            && let AttrData::Set(set) = &self.value.data
+            && let Some(set) = self.value.data.set()
         {
             let mut need_space = false;
 
@@ -148,8 +148,8 @@ impl<'a, T: LsaCollection> Display for LsaCollectionValue<'a, T> {
 
                 if key.attr_type == PEER_ATTR_TYPE_METRIC
                     && key.key.is_none()
-                    && let AttrData::Value(val) = &value.data
-                    && let Ok(val) = TryInto::<&[u8; 2]>::try_into(&**val)
+                    && let Some(val) = value.data.value()
+                    && let Ok(val) = TryInto::<&[u8; 2]>::try_into(val)
                 {
                     write!(
                         f,
@@ -159,8 +159,8 @@ impl<'a, T: LsaCollection> Display for LsaCollectionValue<'a, T> {
                     )?;
                 } else if key.attr_type == PEER_ATTR_TYPE_FLAGS
                     && key.key.is_none()
-                    && let AttrData::Value(val) = &value.data
-                    && let Ok(val) = TryInto::<&[u8; 1]>::try_into(&**val)
+                    && let Some(val) = value.data.value()
+                    && let Ok(val) = TryInto::<&[u8; 1]>::try_into(val)
                 {
                     let flags = val[0];
 
@@ -181,13 +181,13 @@ impl<'a, T: LsaCollection> Display for LsaCollectionValue<'a, T> {
             Ok(())
         } else if self.key.attr_type == ATTR_TYPE_NODE_NAME
             && self.key.key.is_none()
-            && let AttrData::Value(val) = &self.value.data
+            && let Some(val) = self.value.data.value()
         {
             f.write_str(&String::from_utf8_lossy(val))
         } else if self.key.attr_type == ATTR_TYPE_VERSION
             && self.key.key.is_none()
-            && let AttrData::Value(val) = &self.value.data
-            && let Ok(val) = TryInto::<&[u8; 8]>::try_into(&**val)
+            && let Some(val) = self.value.data.value()
+            && let Ok(val) = TryInto::<&[u8; 8]>::try_into(val)
         {
             write!(
                 f,
@@ -196,12 +196,12 @@ impl<'a, T: LsaCollection> Display for LsaCollectionValue<'a, T> {
             )
         } else if self.key.attr_type == ATTR_TYPE_PUBKEY
             && self.key.key.is_none()
-            && let AttrData::Value(_) = &self.value.data
+            && self.value.data.is_value()
         {
             f.write_str("<pubkey>")
         } else if self.key.attr_type == ATTR_TYPE_SIGNATURE
             && self.key.key.is_none()
-            && let AttrData::Value(_) = &self.value.data
+            && self.value.data.is_value()
         {
             f.write_str("<signature>")
         } else {

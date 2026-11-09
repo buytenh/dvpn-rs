@@ -49,19 +49,14 @@ impl Lsa<Valid<Remote>> {
             .get_mut(&AttrKey::new(ATTR_TYPE_ADV_PATH))
             .unwrap();
 
-        match &value.data {
-            AttrData::Value(adv_path) => {
-                let mut new_path: Vec<u8> = Vec::with_capacity(NODE_ID_LEN + adv_path.len());
+        let adv_path = value.data.value().unwrap();
 
-                new_path.extend_from_slice(&prepend_id.id()[..]);
-                new_path.extend_from_slice(&adv_path[..]);
+        let mut new_path: Vec<u8> = Vec::with_capacity(NODE_ID_LEN + adv_path.len());
 
-                value.data = AttrData::Value(new_path.into());
-            }
-            _ => {
-                panic!()
-            }
-        }
+        new_path.extend_from_slice(&prepend_id.id()[..]);
+        new_path.extend_from_slice(adv_path);
+
+        value.data = AttrData::Value(new_path.into());
 
         Lsa::<Valid<Rib>>::new(self.id, self.root)
     }

@@ -22,7 +22,7 @@ use std::str;
 use crate::{
     NODE_ID_LEN, NodeId,
     lsa::{
-        AttrData, AttrKey, AttrSet, AttrValue, Lsa,
+        AttrKey, AttrSet, AttrValue, Lsa,
         attr::{
             ATTR_TYPE_ADV_PATH, ATTR_TYPE_NODE_NAME, ATTR_TYPE_PEER, ATTR_TYPE_VERSION,
             PEER_ATTR_TYPE_FLAGS, PEER_ATTR_TYPE_METRIC,
@@ -33,50 +33,45 @@ use crate::{
 
 impl<T> Lsa<Valid<T>> {
     pub fn adv_path(&self) -> &[NodeId] {
-        if let AttrData::Value(val) = &self
-            .root
-            .attr_set
-            .get(&AttrKey::new(ATTR_TYPE_ADV_PATH))
-            .unwrap()
-            .data
-        {
-            return NodeId::slice_from_bytes(val).unwrap();
-        }
-
-        panic!();
+        NodeId::slice_from_bytes(
+            self.root
+                .attr_set
+                .get(&AttrKey::new(ATTR_TYPE_ADV_PATH))
+                .unwrap()
+                .data
+                .value()
+                .unwrap(),
+        )
+        .unwrap()
     }
 
     pub fn adv_path_len(&self) -> usize {
-        if let AttrData::Value(val) = &self
-            .root
+        self.root
             .attr_set
             .get(&AttrKey::new(ATTR_TYPE_ADV_PATH))
             .unwrap()
             .data
-        {
-            return val.len() / NODE_ID_LEN;
-        }
-
-        panic!();
+            .value()
+            .unwrap()
+            .len()
+            / NODE_ID_LEN
     }
 
     pub fn adv_path_element(&self, index: usize) -> &NodeId {
-        if let AttrData::Value(val) = &self
+        let val = &self
             .root
             .attr_set
             .get(&AttrKey::new(ATTR_TYPE_ADV_PATH))
             .unwrap()
             .data
-        {
-            let offset = index * NODE_ID_LEN;
+            .value()
+            .unwrap();
 
-            let node_id_bytes: &[u8; NODE_ID_LEN] =
-                val[offset..][..NODE_ID_LEN].try_into().unwrap();
+        let offset = index * NODE_ID_LEN;
 
-            return node_id_bytes.into();
-        }
+        let node_id_bytes: &[u8; NODE_ID_LEN] = val[offset..][..NODE_ID_LEN].try_into().unwrap();
 
-        panic!();
+        node_id_bytes.into()
     }
 
     pub fn adv_path_contains(&self, node_id: &NodeId) -> bool {
@@ -87,32 +82,6 @@ impl<T> Lsa<Valid<T>> {
         }
 
         false
-    }
-
-    fn peer_metric(val: &AttrSet) -> u16 {
-        if let AttrData::Value(val) = &val
-            .attr_set
-            .get(&AttrKey::new(PEER_ATTR_TYPE_METRIC))
-            .unwrap()
-            .data
-        {
-            return u16::from_be_bytes(val[..].try_into().unwrap());
-        }
-
-        panic!();
-    }
-
-    fn peer_flags(val: &AttrSet) -> u8 {
-        if let AttrData::Value(val) = &val
-            .attr_set
-            .get(&AttrKey::new(PEER_ATTR_TYPE_FLAGS))
-            .unwrap()
-            .data
-        {
-            return u8::from_be_bytes(val[..].try_into().unwrap());
-        }
-
-        panic!();
     }
 
     pub fn peers(&self) -> impl Iterator<Item = (&NodeId, PeerInfo)> {
@@ -135,47 +104,68 @@ impl<T> Lsa<Valid<T>> {
     }
 
     fn to_peer_info(value: &AttrValue) -> PeerInfo {
-        if let AttrData::Set(set) = &value.data {
-            let metric = Self::peer_metric(set);
+        let set = value.data.set().unwrap();
 
-            let peer_flags = Self::peer_flags(set);
-            let is_customer = (peer_flags & PEER_FLAGS_CUSTOMER) != 0;
-            let is_transit = (peer_flags & PEER_FLAGS_TRANSIT) != 0;
+        let metric = Self::peer_metric(set);
 
-            return PeerInfo {
-                metric,
-                is_customer,
-                is_transit,
-            };
+        let peer_flags = Self::peer_flags(set);
+        let is_customer = (peer_flags & PEER_FLAGS_CUSTOMER) != 0;
+        let is_transit = (peer_flags & PEER_FLAGS_TRANSIT) != 0;
+
+        PeerInfo {
+            metric,
+            is_customer,
+            is_transit,
         }
+    }
 
-        panic!();
+    fn peer_metric(val: &AttrSet) -> u16 {
+        u16::from_be_bytes(
+            val.attr_set
+                .get(&AttrKey::new(PEER_ATTR_TYPE_METRIC))
+                .unwrap()
+                .data
+                .value()
+                .unwrap()
+                .try_into()
+                .unwrap(),
+        )
+    }
+
+    fn peer_flags(val: &AttrSet) -> u8 {
+        val.attr_set
+            .get(&AttrKey::new(PEER_ATTR_TYPE_FLAGS))
+            .unwrap()
+            .data
+            .value()
+            .unwrap()[0]
     }
 
     pub fn node_name(&self) -> Option<&str> {
-        if let AttrData::Value(val) = &self
-            .root
-            .attr_set
-            .get(&AttrKey::new(ATTR_TYPE_NODE_NAME))?
-            .data
-        {
-            return Some(str::from_utf8(&val[..]).unwrap());
-        }
-
-        panic!();
+        Some(
+            str::from_utf8(
+                self.root
+                    .attr_set
+                    .get(&AttrKey::new(ATTR_TYPE_NODE_NAME))?
+                    .data
+                    .value()
+                    .unwrap(),
+            )
+            .unwrap(),
+        )
     }
 
     pub fn version(&self) -> u64 {
-        if let AttrData::Value(val) = &self
-            .root
-            .attr_set
-            .get(&AttrKey::new(ATTR_TYPE_VERSION))
-            .unwrap()
-            .data
-        {
-            return u64::from_be_bytes(val[..].try_into().unwrap());
-        }
-
-        panic!();
+        u64::from_be_bytes(
+            self.root
+                .attr_set
+                .get(&AttrKey::new(ATTR_TYPE_VERSION))
+                .unwrap()
+                .data
+                .value()
+                .unwrap()
+                .try_into()
+                .unwrap(),
+        )
     }
 }

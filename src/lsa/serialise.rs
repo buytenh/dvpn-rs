@@ -59,7 +59,7 @@ fn serialise_attr(dst: &mut Vec<u8>, signed_only: bool, key: &AttrKey, value: &A
     if value.is_signed {
         flags |= LSA_ATTR_FLAG_SIGNED;
     }
-    if let AttrData::Set(_) = value.data {
+    if value.data.is_set() {
         flags |= LSA_ATTR_FLAG_DATA_IS_TLV;
     }
     serialise_integer(dst, flags);

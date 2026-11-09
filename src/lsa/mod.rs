@@ -108,12 +108,6 @@ pub struct AttrValue {
     data: AttrData,
 }
 
-#[derive(Clone, Debug, Eq, PartialEq)]
-enum AttrData {
-    Value(Box<[u8]>),
-    Set(AttrSet),
-}
-
 impl AttrValue {
     pub fn new<T: Into<Box<[u8]>>>(is_signed: bool, value: T) -> Self {
         AttrValue {
@@ -126,6 +120,42 @@ impl AttrValue {
         AttrValue {
             is_signed,
             data: AttrData::Set(set),
+        }
+    }
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+enum AttrData {
+    Value(Box<[u8]>),
+    Set(AttrSet),
+}
+
+impl AttrData {
+    pub fn is_value(&self) -> bool {
+        match self {
+            AttrData::Value(_) => true,
+            AttrData::Set(_) => false,
+        }
+    }
+
+    pub fn is_set(&self) -> bool {
+        match self {
+            AttrData::Value(_) => false,
+            AttrData::Set(_) => true,
+        }
+    }
+
+    pub fn value(&self) -> Option<&[u8]> {
+        match self {
+            AttrData::Value(value) => Some(value),
+            AttrData::Set(_) => None,
+        }
+    }
+
+    pub fn set(&self) -> Option<&AttrSet> {
+        match self {
+            AttrData::Value(_) => None,
+            AttrData::Set(set) => Some(set),
         }
     }
 }
