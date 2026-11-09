@@ -30,7 +30,7 @@ pub async fn hostmon(config: Option<&str>) -> Result<(), Error> {
     let dgp_monitor = dgp::connect_monitor(&config.local_id, |updates| {
         if !shutdown.get() {
             for update in updates {
-                let addr = update.node_id().to_orchid();
+                let addr = update.id().to_orchid();
                 let old_name = update.old_lsa().and_then(|lsa| lsa.node_name());
                 let new_name = update.new_lsa().and_then(|lsa| lsa.node_name());
 

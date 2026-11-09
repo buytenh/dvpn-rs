@@ -92,7 +92,7 @@ impl<T: Debug> LsaUpdate<T> {
         LsaUpdate::Del { lsa }
     }
 
-    pub fn node_id(&self) -> &NodeId {
+    pub fn id(&self) -> &NodeId {
         match &self {
             LsaUpdate::Add { lsa } => lsa.id(),
             LsaUpdate::Mod { old_lsa, .. } => old_lsa.id(),
@@ -125,13 +125,13 @@ impl<T: Debug> LsaUpdate<T> {
     }
 
     pub fn combine(self, subsequent: Self) -> Result<Option<Self>, Error> {
-        if self.node_id() != subsequent.node_id() {
+        if self.id() != subsequent.id() {
             return Err(Error::new(
                 ErrorKind::InvalidData,
                 format!(
                     "LsaUpdate::combine() called with self {} and subsequent {}",
-                    self.node_id(),
-                    subsequent.node_id(),
+                    self.id(),
+                    subsequent.id(),
                 ),
             ));
         }
@@ -188,15 +188,15 @@ mod test {
     use crate::lsa::{Lsa, Valid, valid::Local};
 
     #[test]
-    fn test_node_id() {
+    fn test_id() {
         let mut lsa_local =
             Lsa::<Valid<Local>>::new(PKey::from_rsa(Rsa::generate(512).unwrap()).unwrap(), None);
 
         let lsa_rib = Arc::new(lsa_local.sign());
 
-        assert_eq!(LsaUpdate::new_add(&lsa_rib).node_id(), lsa_local.id());
+        assert_eq!(LsaUpdate::new_add(&lsa_rib).id(), lsa_local.id());
 
-        assert_eq!(LsaUpdate::new_del(lsa_rib).node_id(), lsa_local.id());
+        assert_eq!(LsaUpdate::new_del(lsa_rib).id(), lsa_local.id());
     }
 
     #[test]

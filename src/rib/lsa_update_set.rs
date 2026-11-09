@@ -49,7 +49,7 @@ impl<T: Debug> LsaUpdateSet<T> {
     }
 
     pub fn insert(&mut self, update: LsaUpdate<T>) {
-        let node_id = *update.node_id();
+        let node_id = *update.id();
 
         let old_version = update.old_lsa().map(|lsa| lsa.version());
         let new_version = update.new_lsa().map(|lsa| lsa.version());
@@ -111,7 +111,7 @@ impl<T: Debug> LsaUpdateSet<T> {
 
     pub fn pop_first(&mut self) -> Option<LsaUpdate<T>> {
         self.seq_to_update.pop_first().map(|(seq, update)| {
-            let seq2 = self.nodeid_to_update_seq.remove(update.node_id()).unwrap();
+            let seq2 = self.nodeid_to_update_seq.remove(update.id()).unwrap();
 
             if seq != seq2 {
                 panic!(
@@ -126,7 +126,7 @@ impl<T: Debug> LsaUpdateSet<T> {
             debug!(
                 self.name,
                 seq,
-                node_id = ?update.node_id(),
+                node_id = ?update.id(),
                 old_version = format_args!("{:010x?}", old_version),
                 new_version = format_args!("{:010x?}", new_version),
                 "dequeuing update"

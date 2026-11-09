@@ -34,7 +34,7 @@ pub async fn mkhosts(config: Option<&str>, suffix: &Option<String>) -> Result<()
     let monitor = dgp::connect_monitor(&config.local_id, |updates| {
         if let Some(sender) = shutdown_tx.take() {
             for update in updates {
-                let addr = update.node_id().to_orchid();
+                let addr = update.id().to_orchid();
                 let new_name = update.new_lsa().and_then(|lsa| lsa.node_name());
 
                 if let Some(new_name) = new_name {

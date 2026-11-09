@@ -148,7 +148,7 @@ impl LocRib {
         let mut updates_out = Vec::<LsaUpdate<Rib>>::new();
 
         for update in updates_in {
-            let node_id = *update.node_id();
+            let node_id = *update.id();
 
             let previous_best = self.best_lsa(&node_id).cloned();
 

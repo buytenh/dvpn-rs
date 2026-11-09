@@ -41,7 +41,7 @@ impl<T> LsaSet<T> {
 impl LsaSet<Remote> {
     pub fn update_adj_rib(&mut self, updates: &[LsaUpdate<Remote>]) {
         for update in updates {
-            let id = *update.node_id();
+            let id = *update.id();
 
             match update {
                 LsaUpdate::Add { lsa } => {
