@@ -50,10 +50,7 @@ impl Lsa<Valid<Local>> {
         let mut attr_set = BTreeMap::new();
 
         attr_set.insert(
-            AttrKey {
-                attr_type: ATTR_TYPE_ADV_PATH,
-                key: None,
-            },
+            AttrKey::new(ATTR_TYPE_ADV_PATH),
             AttrValue {
                 is_signed: false,
                 data: AttrData::Value(node_id.id()[..].into()),
@@ -62,10 +59,7 @@ impl Lsa<Valid<Local>> {
 
         if let Some(node_name) = node_name {
             attr_set.insert(
-                AttrKey {
-                    attr_type: ATTR_TYPE_NODE_NAME,
-                    key: None,
-                },
+                AttrKey::new(ATTR_TYPE_NODE_NAME),
                 AttrValue {
                     is_signed: true,
                     data: AttrData::Value(node_name.as_bytes().into()),
@@ -74,10 +68,7 @@ impl Lsa<Valid<Local>> {
         }
 
         attr_set.insert(
-            AttrKey {
-                attr_type: ATTR_TYPE_VERSION,
-                key: None,
-            },
+            AttrKey::new(ATTR_TYPE_VERSION),
             AttrValue {
                 is_signed: true,
                 data: AttrData::Value(Box::new((Self::system_time_version() - 1).to_be_bytes())),
@@ -85,10 +76,7 @@ impl Lsa<Valid<Local>> {
         );
 
         attr_set.insert(
-            AttrKey {
-                attr_type: ATTR_TYPE_PUBKEY,
-                key: None,
-            },
+            AttrKey::new(ATTR_TYPE_PUBKEY),
             AttrValue {
                 is_signed: true,
                 data: AttrData::Value(pkey.public_key_to_der().unwrap().into_boxed_slice()),
@@ -116,10 +104,7 @@ impl Lsa<Valid<Local>> {
         let mut attr_set = BTreeMap::new();
 
         attr_set.insert(
-            AttrKey {
-                attr_type: PEER_ATTR_TYPE_METRIC,
-                key: None,
-            },
+            AttrKey::new(PEER_ATTR_TYPE_METRIC),
             AttrValue {
                 is_signed: true,
                 data: AttrData::Value(Box::new(info.metric.to_be_bytes())),
@@ -127,10 +112,7 @@ impl Lsa<Valid<Local>> {
         );
 
         attr_set.insert(
-            AttrKey {
-                attr_type: PEER_ATTR_TYPE_FLAGS,
-                key: None,
-            },
+            AttrKey::new(PEER_ATTR_TYPE_FLAGS),
             AttrValue {
                 is_signed: true,
                 data: AttrData::Value(Box::new([if info.is_customer {
@@ -146,10 +128,7 @@ impl Lsa<Valid<Local>> {
         );
 
         self.root.attr_set.insert(
-            AttrKey {
-                attr_type: ATTR_TYPE_PEER,
-                key: Some(node_id.id()[..].into()),
-            },
+            AttrKey::new_with_key(ATTR_TYPE_PEER, &node_id.id()[..]),
             AttrValue {
                 is_signed: true,
                 data: AttrData::Set(AttrSet { attr_set }),
@@ -158,10 +137,9 @@ impl Lsa<Valid<Local>> {
     }
 
     pub fn del_peer(&mut self, node_id: &NodeId) {
-        self.root.attr_set.remove(&AttrKey {
-            attr_type: ATTR_TYPE_PEER,
-            key: Some(node_id.id()[..].into()),
-        });
+        self.root
+            .attr_set
+            .remove(&AttrKey::new_with_key(ATTR_TYPE_PEER, &node_id.id()[..]));
     }
 
     pub fn sign(&mut self) -> Lsa<Valid<Rib>> {
@@ -185,10 +163,7 @@ impl Lsa<Valid<Local>> {
         }
 
         self.root.attr_set.insert(
-            AttrKey {
-                attr_type: ATTR_TYPE_VERSION,
-                key: None,
-            },
+            AttrKey::new(ATTR_TYPE_VERSION),
             AttrValue {
                 is_signed: true,
                 data: AttrData::Value(Box::new(new_version.to_be_bytes())),
@@ -202,10 +177,7 @@ impl Lsa<Valid<Local>> {
         };
 
         lsa_signed.root.attr_set.insert(
-            AttrKey {
-                attr_type: ATTR_TYPE_SIGNATURE,
-                key: None,
-            },
+            AttrKey::new(ATTR_TYPE_SIGNATURE),
             AttrValue {
                 is_signed: false,
                 data: AttrData::Value(

@@ -42,12 +42,7 @@ impl Lsa<Unverified> {
     // For debugging purposes.
     // This has to perform all the sanity checks, as the LSA is unverified.
     pub fn version(&self) -> Option<u64> {
-        let key = AttrKey {
-            attr_type: ATTR_TYPE_VERSION,
-            key: None,
-        };
-
-        if let Some(val) = self.root.attr_set.get(&key)
+        if let Some(val) = self.root.attr_set.get(&AttrKey::new(ATTR_TYPE_VERSION))
             && val.is_signed
             && let AttrData::Value(val) = &val.data
             && let Ok(val) = TryInto::<&[u8; 8]>::try_into(&**val)

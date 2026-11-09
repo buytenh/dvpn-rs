@@ -54,96 +54,31 @@ impl PartialOrd for AttrKey {
 }
 
 #[test]
-fn test_cmp_key() {
-    let a = AttrKey {
-        attr_type: 1,
-        key: None,
-    };
+fn test() {
+    assert!(AttrKey::new(1) < AttrKey::new(2));
 
-    let b = AttrKey {
-        attr_type: 2,
-        key: None,
-    };
+    assert_eq!(AttrKey::new(1), AttrKey::new(1));
 
-    assert!(a < b);
-    assert!(a == a);
-    assert!(b > a);
-}
+    assert!(AttrKey::new(2) > AttrKey::new(1));
 
-#[test]
-fn test_cmp_key_nokey() {
-    let a = AttrKey {
-        attr_type: 1,
-        key: None,
-    };
+    assert!(AttrKey::new(1) < AttrKey::new_with_key(1, &[0x00u8][..]));
 
-    let b = AttrKey {
-        attr_type: 1,
-        key: Some(Box::from([0x00])),
-    };
+    assert_eq!(
+        AttrKey::new_with_key(1, &[0x00u8][..]),
+        AttrKey::new_with_key(1, &[0x00u8][..])
+    );
 
-    assert!(a < b);
-    assert!(a == a);
-}
+    assert!(
+        AttrKey::new_with_key(1, &[0x00u8][..]) < AttrKey::new_with_key(1, &[0x00u8, 0x00u8][..])
+    );
 
-#[test]
-fn test_cmp_keys() {
-    let a = AttrKey {
-        attr_type: 1,
-        key: Some(Box::from([0x00])),
-    };
+    assert!(
+        AttrKey::new_with_key(1, &[0x00u8, 0x00][..]) < AttrKey::new_with_key(1, &[0x01u8][..])
+    );
 
-    let b = AttrKey {
-        attr_type: 1,
-        key: Some(Box::from([0x01])),
-    };
+    assert!(AttrKey::new_with_key(1, &[0x00u8][..]) < AttrKey::new_with_key(1, &[0x01u8][..]));
 
-    assert!(a < b);
-    assert!(a == a);
-}
-
-#[test]
-fn test_cmp_prefix() {
-    let a = AttrKey {
-        attr_type: 1,
-        key: Some(Box::from([0x00, 0x00])),
-    };
-
-    let b = AttrKey {
-        attr_type: 1,
-        key: Some(Box::from([0x01])),
-    };
-
-    assert!(a < b);
-    assert!(a == a);
-}
-
-#[test]
-fn test_cmp_prefix2() {
-    let a = AttrKey {
-        attr_type: 1,
-        key: Some(Box::from([0x00])),
-    };
-
-    let b = AttrKey {
-        attr_type: 1,
-        key: Some(Box::from([0x01, 0x00])),
-    };
-
-    assert!(a < b);
-}
-
-#[test]
-fn test_cmp_length() {
-    let a = AttrKey {
-        attr_type: 1,
-        key: Some(Box::from([0x00])),
-    };
-
-    let b = AttrKey {
-        attr_type: 1,
-        key: Some(Box::from([0x00, 0x00])),
-    };
-
-    assert!(a < b);
+    assert!(
+        AttrKey::new_with_key(1, &[0x00u8][..]) < AttrKey::new_with_key(1, &[0x01u8, 0x00][..])
+    );
 }

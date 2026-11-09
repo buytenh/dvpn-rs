@@ -33,16 +33,13 @@ use crate::{
 
 impl<T> Lsa<Valid<T>> {
     pub fn adv_path(&self) -> &[NodeId] {
-        let value = self
+        if let AttrData::Value(val) = &self
             .root
             .attr_set
-            .get(&AttrKey {
-                attr_type: ATTR_TYPE_ADV_PATH,
-                key: None,
-            })
-            .unwrap();
-
-        if let AttrData::Value(val) = &value.data {
+            .get(&AttrKey::new(ATTR_TYPE_ADV_PATH))
+            .unwrap()
+            .data
+        {
             return NodeId::slice_from_bytes(val).unwrap();
         }
 
@@ -50,16 +47,13 @@ impl<T> Lsa<Valid<T>> {
     }
 
     pub fn adv_path_len(&self) -> usize {
-        let value = self
+        if let AttrData::Value(val) = &self
             .root
             .attr_set
-            .get(&AttrKey {
-                attr_type: ATTR_TYPE_ADV_PATH,
-                key: None,
-            })
-            .unwrap();
-
-        if let AttrData::Value(val) = &value.data {
+            .get(&AttrKey::new(ATTR_TYPE_ADV_PATH))
+            .unwrap()
+            .data
+        {
             return val.len() / NODE_ID_LEN;
         }
 
@@ -67,16 +61,13 @@ impl<T> Lsa<Valid<T>> {
     }
 
     pub fn adv_path_element(&self, index: usize) -> &NodeId {
-        let value = self
+        if let AttrData::Value(val) = &self
             .root
             .attr_set
-            .get(&AttrKey {
-                attr_type: ATTR_TYPE_ADV_PATH,
-                key: None,
-            })
-            .unwrap();
-
-        if let AttrData::Value(val) = &value.data {
+            .get(&AttrKey::new(ATTR_TYPE_ADV_PATH))
+            .unwrap()
+            .data
+        {
             let offset = index * NODE_ID_LEN;
 
             let node_id_bytes: &[u8; NODE_ID_LEN] =
@@ -99,15 +90,12 @@ impl<T> Lsa<Valid<T>> {
     }
 
     fn peer_metric(val: &AttrSet) -> u16 {
-        let value = val
+        if let AttrData::Value(val) = &val
             .attr_set
-            .get(&AttrKey {
-                attr_type: PEER_ATTR_TYPE_METRIC,
-                key: None,
-            })
-            .unwrap();
-
-        if let AttrData::Value(val) = &value.data {
+            .get(&AttrKey::new(PEER_ATTR_TYPE_METRIC))
+            .unwrap()
+            .data
+        {
             return u16::from_be_bytes(val[..].try_into().unwrap());
         }
 
@@ -115,19 +103,35 @@ impl<T> Lsa<Valid<T>> {
     }
 
     fn peer_flags(val: &AttrSet) -> u8 {
-        let value = val
+        if let AttrData::Value(val) = &val
             .attr_set
-            .get(&AttrKey {
-                attr_type: PEER_ATTR_TYPE_FLAGS,
-                key: None,
-            })
-            .unwrap();
-
-        if let AttrData::Value(val) = &value.data {
+            .get(&AttrKey::new(PEER_ATTR_TYPE_FLAGS))
+            .unwrap()
+            .data
+        {
             return u8::from_be_bytes(val[..].try_into().unwrap());
         }
 
         panic!();
+    }
+
+    pub fn peers(&self) -> impl Iterator<Item = (&NodeId, PeerInfo)> {
+        self.root.attr_set.iter().filter_map(|(k, v)| {
+            if k.attr_type == ATTR_TYPE_PEER {
+                let node_id_bytes: &[u8; NODE_ID_LEN] =
+                    k.key.as_ref().unwrap()[..].try_into().unwrap();
+
+                Some((node_id_bytes.into(), Self::to_peer_info(v)))
+            } else {
+                None
+            }
+        })
+    }
+
+    pub fn peer_info(&self, peer_id: &NodeId) -> Option<PeerInfo> {
+        Some(Self::to_peer_info(self.root.attr_set.get(
+            &AttrKey::new_with_key(ATTR_TYPE_PEER, &peer_id.id()[..]),
+        )?))
     }
 
     fn to_peer_info(value: &AttrValue) -> PeerInfo {
@@ -148,35 +152,13 @@ impl<T> Lsa<Valid<T>> {
         panic!();
     }
 
-    pub fn peers(&self) -> impl Iterator<Item = (&NodeId, PeerInfo)> {
-        self.root.attr_set.iter().filter_map(|(k, v)| {
-            if k.attr_type == ATTR_TYPE_PEER {
-                let node_id_bytes: &[u8; NODE_ID_LEN] =
-                    k.key.as_ref().unwrap()[..].try_into().unwrap();
-
-                Some((node_id_bytes.into(), Self::to_peer_info(v)))
-            } else {
-                None
-            }
-        })
-    }
-
-    pub fn peer_info(&self, peer_id: &NodeId) -> Option<PeerInfo> {
-        let value = self.root.attr_set.get(&AttrKey {
-            attr_type: ATTR_TYPE_PEER,
-            key: Some(peer_id.id()[..].into()),
-        })?;
-
-        Some(Self::to_peer_info(value))
-    }
-
     pub fn node_name(&self) -> Option<&str> {
-        let value = self.root.attr_set.get(&AttrKey {
-            attr_type: ATTR_TYPE_NODE_NAME,
-            key: None,
-        })?;
-
-        if let AttrData::Value(val) = &value.data {
+        if let AttrData::Value(val) = &self
+            .root
+            .attr_set
+            .get(&AttrKey::new(ATTR_TYPE_NODE_NAME))?
+            .data
+        {
             return Some(str::from_utf8(&val[..]).unwrap());
         }
 
@@ -184,16 +166,13 @@ impl<T> Lsa<Valid<T>> {
     }
 
     pub fn version(&self) -> u64 {
-        let value = self
+        if let AttrData::Value(val) = &self
             .root
             .attr_set
-            .get(&AttrKey {
-                attr_type: ATTR_TYPE_VERSION,
-                key: None,
-            })
-            .unwrap();
-
-        if let AttrData::Value(val) = &value.data {
+            .get(&AttrKey::new(ATTR_TYPE_VERSION))
+            .unwrap()
+            .data
+        {
             return u64::from_be_bytes(val[..].try_into().unwrap());
         }
 

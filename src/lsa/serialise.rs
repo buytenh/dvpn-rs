@@ -132,10 +132,7 @@ mod test {
             ]),
             root: AttrSet {
                 attr_set: BTreeMap::from([(
-                    AttrKey {
-                        attr_type: 1,
-                        key: None,
-                    },
+                    AttrKey::new(1),
                     AttrValue {
                         is_signed: false,
                         data: AttrData::Value(Box::new([0xaa])),

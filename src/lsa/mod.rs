@@ -80,6 +80,22 @@ pub struct AttrKey {
     key: Option<Box<[u8]>>,
 }
 
+impl AttrKey {
+    pub fn new(attr_type: u64) -> Self {
+        AttrKey {
+            attr_type,
+            key: None,
+        }
+    }
+
+    pub fn new_with_key<T: Into<Box<[u8]>>>(attr_type: u64, key: T) -> Self {
+        AttrKey {
+            attr_type,
+            key: Some(key.into()),
+        }
+    }
+}
+
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct AttrValue {
     is_signed: bool,

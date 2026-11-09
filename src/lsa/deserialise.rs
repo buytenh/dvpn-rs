@@ -178,29 +178,26 @@ impl<'a> LsaDeserialiseBuf<'a> {
 
             let flags = self.deserialise_integer()?;
 
-            let key = AttrKey {
-                attr_type,
-                key: if (flags & LSA_ATTR_FLAG_HAS_KEY) != 0 {
-                    let keylen = self.deserialise_integer()?;
+            let key = if (flags & LSA_ATTR_FLAG_HAS_KEY) != 0 {
+                let keylen = self.deserialise_integer()?;
 
-                    let keylen = usize::try_from(keylen).map_err(|err| {
-                        Error::new(
-                            ErrorKind::InvalidData,
-                            format!("LSA AttrSet parsing error: {}", err),
-                        )
-                    })?;
+                let keylen = usize::try_from(keylen).map_err(|err| {
+                    Error::new(
+                        ErrorKind::InvalidData,
+                        format!("LSA AttrSet parsing error: {}", err),
+                    )
+                })?;
 
-                    let keybytes = self.take_bytes(keylen).ok_or_else(|| {
-                        Error::new(
-                            ErrorKind::InvalidData,
-                            "LSA parsing error: truncated key in AttrSet",
-                        )
-                    })?;
+                let keybytes = self.take_bytes(keylen).ok_or_else(|| {
+                    Error::new(
+                        ErrorKind::InvalidData,
+                        "LSA parsing error: truncated key in AttrSet",
+                    )
+                })?;
 
-                    Some((*keybytes).into())
-                } else {
-                    None
-                },
+                AttrKey::new_with_key(attr_type, keybytes)
+            } else {
+                AttrKey::new(attr_type)
             };
 
             if attr_set.contains_key(&key) {

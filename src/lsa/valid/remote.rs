@@ -46,10 +46,7 @@ impl Lsa<Valid<Remote>> {
         let value = self
             .root
             .attr_set
-            .get_mut(&AttrKey {
-                attr_type: ATTR_TYPE_ADV_PATH,
-                key: None,
-            })
+            .get_mut(&AttrKey::new(ATTR_TYPE_ADV_PATH))
             .unwrap();
 
         match &value.data {

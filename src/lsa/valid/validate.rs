@@ -69,10 +69,7 @@ impl Lsa<Unverified> {
     }
 
     fn validate_adv_path(&self) -> Result<(), String> {
-        match self.root.attr_set.get(&AttrKey {
-            attr_type: ATTR_TYPE_ADV_PATH,
-            key: None,
-        }) {
+        match self.root.attr_set.get(&AttrKey::new(ATTR_TYPE_ADV_PATH)) {
             None => Err("ADV_PATH missing".to_owned()),
             Some(val) => match val.is_signed {
                 true => Err("ADV_PATH is signed".to_owned()),
@@ -134,10 +131,7 @@ impl Lsa<Unverified> {
     }
 
     fn validate_peer_metric(peer_id: &NodeId, val: &AttrSet) -> Result<(), String> {
-        match val.attr_set.get(&AttrKey {
-            attr_type: PEER_ATTR_TYPE_METRIC,
-            key: None,
-        }) {
+        match val.attr_set.get(&AttrKey::new(PEER_ATTR_TYPE_METRIC)) {
             None => Err(format!("PEER {} has no METRIC", peer_id)),
             Some(val) => match val.is_signed {
                 false => Err(format!("PEER {} has METRIC that is not signed", peer_id)),
@@ -156,10 +150,7 @@ impl Lsa<Unverified> {
     }
 
     fn validate_peer_flags(peer_id: &NodeId, val: &AttrSet) -> Result<(), String> {
-        match val.attr_set.get(&AttrKey {
-            attr_type: PEER_ATTR_TYPE_FLAGS,
-            key: None,
-        }) {
+        match val.attr_set.get(&AttrKey::new(PEER_ATTR_TYPE_FLAGS)) {
             None => Err(format!("PEER {} has no PEER_FLAGS", peer_id)),
             Some(val) => match val.is_signed {
                 false => Err(format!(
@@ -183,10 +174,7 @@ impl Lsa<Unverified> {
     }
 
     fn validate_node_name(&self) -> Result<(), String> {
-        match self.root.attr_set.get(&AttrKey {
-            attr_type: ATTR_TYPE_NODE_NAME,
-            key: None,
-        }) {
+        match self.root.attr_set.get(&AttrKey::new(ATTR_TYPE_NODE_NAME)) {
             None => Ok(()),
             Some(val) => match val.is_signed {
                 false => Err("NODE_NAME is not signed".to_owned()),
@@ -205,10 +193,7 @@ impl Lsa<Unverified> {
     }
 
     fn validate_version(&self) -> Result<(), String> {
-        match self.root.attr_set.get(&AttrKey {
-            attr_type: ATTR_TYPE_VERSION,
-            key: None,
-        }) {
+        match self.root.attr_set.get(&AttrKey::new(ATTR_TYPE_VERSION)) {
             None => Err("VERSION missing".to_owned()),
             Some(val) => match val.is_signed {
                 false => Err("VERSION is not signed".to_owned()),
@@ -229,10 +214,7 @@ impl Lsa<Unverified> {
     }
 
     fn validate_pubkey(&self) -> Result<PKey<Public>, String> {
-        match self.root.attr_set.get(&AttrKey {
-            attr_type: ATTR_TYPE_PUBKEY,
-            key: None,
-        }) {
+        match self.root.attr_set.get(&AttrKey::new(ATTR_TYPE_PUBKEY)) {
             None => Err("PUBKEY missing".to_owned()),
             Some(val) => match val.is_signed {
                 false => Err("PUBKEY is not signed".to_owned()),
@@ -280,10 +262,7 @@ impl Lsa<Unverified> {
     }
 
     fn validate_signature(&self, pkey: PKey<Public>) -> Result<(), String> {
-        match self.root.attr_set.get(&AttrKey {
-            attr_type: ATTR_TYPE_SIGNATURE,
-            key: None,
-        }) {
+        match self.root.attr_set.get(&AttrKey::new(ATTR_TYPE_SIGNATURE)) {
             None => Err("SIGNATURE missing".to_owned()),
             Some(val) => match val.is_signed {
                 true => Err("SIGNATURE is signed".to_owned()),
