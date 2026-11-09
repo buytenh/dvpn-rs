@@ -152,6 +152,14 @@ impl AttrData {
         }
     }
 
+    #[cfg(test)]
+    pub fn value_mut(&mut self) -> Option<&mut [u8]> {
+        match self {
+            AttrData::Value(value) => Some(value),
+            AttrData::Set(_) => None,
+        }
+    }
+
     pub fn set(&self) -> Option<&AttrSet> {
         match self {
             AttrData::Value(_) => None,

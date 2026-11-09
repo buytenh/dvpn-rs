@@ -19,7 +19,7 @@
 
 use crate::lsa::{AttrKey, Lsa, attr::ATTR_TYPE_VERSION};
 
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub struct Unverified {
     serialised_length: usize,
 }

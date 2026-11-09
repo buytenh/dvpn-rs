@@ -108,7 +108,7 @@ impl Lsa<Unverified> {
             None => Err("PEER found without key".to_owned()),
             Some(ref key) => match key[..].try_into() {
                 Err(err) => Err(format!(
-                    "PEER found with invalid key ({:02x?}, {:#?})",
+                    "PEER found with invalid key ({:02x?}, {:?})",
                     key, err,
                 )),
                 Ok(id) => {
@@ -286,5 +286,216 @@ impl Lsa<Unverified> {
 
     fn serialise_for_signature_check(&self) -> Box<[u8]> {
         self.serialise_internal(true)
+    }
+}
+
+#[cfg(test)]
+mod test {
+    use std::collections::BTreeMap;
+
+    use openssl::{
+        ec::{EcGroup, EcKey},
+        nid::Nid,
+        pkey::PKey,
+    };
+
+    use crate::{
+        NodeId, lsa,
+        lsa::{
+            AttrKey, AttrSet, AttrValue, Lsa, PeerInfo, Unverified, Valid,
+            valid::{
+                Local,
+                validate::{ATTR_TYPE_ADV_PATH, ATTR_TYPE_PEER},
+            },
+        },
+    };
+
+    #[test]
+    fn test_adv_path() {
+        let lsa = test_lsa(|_lsa| {});
+
+        lsa.clone().validate().unwrap();
+
+        {
+            let mut lsa = lsa.clone();
+
+            lsa.root.attr_set.remove(&AttrKey::new(ATTR_TYPE_ADV_PATH));
+
+            assert_eq!(
+                lsa.validate().unwrap_err().first_validation_error(),
+                "ADV_PATH missing"
+            );
+        }
+
+        {
+            let mut lsa = lsa.clone();
+
+            lsa.root
+                .attr_set
+                .get_mut(&AttrKey::new(ATTR_TYPE_ADV_PATH))
+                .unwrap()
+                .is_signed = true;
+
+            assert_eq!(
+                lsa.validate().unwrap_err().first_validation_error(),
+                "ADV_PATH is signed"
+            );
+        }
+
+        {
+            let mut lsa = lsa.clone();
+
+            *lsa.root
+                .attr_set
+                .get_mut(&AttrKey::new(ATTR_TYPE_ADV_PATH))
+                .unwrap() = AttrValue::new_set(false, AttrSet::new(BTreeMap::new()));
+
+            assert_eq!(
+                lsa.validate().unwrap_err().first_validation_error(),
+                "ADV_PATH is a TLV"
+            );
+        }
+
+        {
+            let mut lsa = lsa.clone();
+
+            *lsa.root
+                .attr_set
+                .get_mut(&AttrKey::new(ATTR_TYPE_ADV_PATH))
+                .unwrap() = AttrValue::new(false, &[0x00][..]);
+
+            assert_eq!(
+                lsa.validate().unwrap_err().first_validation_error(),
+                "ADV_PATH has invalid length 1"
+            );
+        }
+
+        {
+            let mut lsa = lsa.clone();
+
+            *lsa.root
+                .attr_set
+                .get_mut(&AttrKey::new(ATTR_TYPE_ADV_PATH))
+                .unwrap() = AttrValue::new(false, &[][..]);
+
+            assert_eq!(
+                lsa.validate().unwrap_err().first_validation_error(),
+                "ADV_PATH is empty"
+            );
+        }
+
+        {
+            let mut lsa = lsa.clone();
+
+            lsa.root
+                .attr_set
+                .get_mut(&AttrKey::new(ATTR_TYPE_ADV_PATH))
+                .unwrap()
+                .data
+                .value_mut()
+                .unwrap()[0] ^= 0xff;
+
+            assert_eq!(
+                lsa.validate().unwrap_err().first_validation_error(),
+                "ADV_PATH doesn't start with node ID"
+            );
+        }
+    }
+
+    #[test]
+    fn test_peer() {
+        let peer_id = NodeId::new(&[
+            0x00, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08, 0x09, 0x0a, 0x0b, 0x0c, 0x0d,
+            0x0e, 0x0f, 0x00, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08, 0x09, 0x0a, 0x0b,
+            0x0c, 0x0d, 0x0e, 0x0f,
+        ]);
+
+        let lsa = test_lsa(|lsa| {
+            lsa.add_peer(
+                &peer_id,
+                &PeerInfo {
+                    metric: 0,
+                    is_customer: false,
+                    is_transit: false,
+                },
+            )
+        });
+
+        lsa.clone().validate().unwrap();
+
+        {
+            let mut lsa = lsa.clone();
+
+            lsa.root
+                .attr_set
+                .insert(AttrKey::new(ATTR_TYPE_PEER), AttrValue::new(true, &[][..]));
+
+            assert_eq!(
+                lsa.validate().unwrap_err().first_validation_error(),
+                "PEER found without key"
+            );
+        }
+
+        {
+            let mut lsa = lsa.clone();
+
+            lsa.root.attr_set.insert(
+                AttrKey::new_with_key(ATTR_TYPE_PEER, &[0x00][..]),
+                AttrValue::new(true, &[][..]),
+            );
+
+            assert_eq!(
+                lsa.validate().unwrap_err().first_validation_error(),
+                "PEER found with invalid key ([00], TryFromSliceError(()))"
+            );
+        }
+
+        {
+            let mut lsa = lsa.clone();
+
+            lsa.root
+                .attr_set
+                .get_mut(&AttrKey::new_with_key(ATTR_TYPE_PEER, &peer_id.id()[..]))
+                .unwrap()
+                .is_signed = false;
+
+            assert_eq!(
+                lsa.validate().unwrap_err().first_validation_error(),
+                "PEER 000g40o40k30e209185go38e1s0020g30g2gc1o81450m30d1o7g is not signed"
+            );
+        }
+
+        {
+            let mut lsa = lsa.clone();
+
+            *lsa.root
+                .attr_set
+                .get_mut(&AttrKey::new_with_key(ATTR_TYPE_PEER, &peer_id.id()[..]))
+                .unwrap() = AttrValue::new(true, &[][..]);
+
+            assert_eq!(
+                lsa.validate().unwrap_err().first_validation_error(),
+                "PEER 000g40o40k30e209185go38e1s0020g30g2gc1o81450m30d1o7g has non-TLV payload"
+            );
+        }
+    }
+
+    fn test_lsa<F>(modify: F) -> Lsa<Unverified>
+    where
+        F: FnOnce(&mut Lsa<Valid<Local>>),
+    {
+        let mut lsa_local = Lsa::<Valid<Local>>::new(
+            PKey::from_ec_key(
+                EcKey::generate(&EcGroup::from_curve_name(Nid::SECP192K1).unwrap()).unwrap(),
+            )
+            .unwrap(),
+            Some("testnode"),
+        );
+
+        modify(&mut lsa_local);
+
+        lsa::deserialise(lsa_local.sign().serialise())
+            .unwrap()
+            .unwrap()
     }
 }
