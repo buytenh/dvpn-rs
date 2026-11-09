@@ -96,6 +96,7 @@ pub async fn mkgraph(config: Option<&str>, mode: &Option<MkgraphMode>) -> Result
             rename(outfile_tmp, OUTFILE).unwrap();
 
             if !image_written {
+                #[allow(clippy::zombie_processes)]
                 Command::new("eog")
                     .arg(OUTFILE)
                     .stdin(Stdio::null())
@@ -290,7 +291,7 @@ impl Graph {
             true => None,
         };
 
-        for (_node_id, node) in &mut self.nodes {
+        for node in self.nodes.values_mut() {
             let attributes = if node.local_node {
                 Some("color=blue fontcolor=blue".to_owned())
             } else if node.missing_lsa {
@@ -349,7 +350,7 @@ impl Graph {
     }
 
     fn draw_spf(&mut self) {
-        for (_node_id, node) in &mut self.nodes {
+        for node in self.nodes.values_mut() {
             let label = if node.metric != 0 {
                 format!("{} ({})", node.name, node.metric)
             } else {
@@ -402,7 +403,7 @@ impl Graph {
         writeln!(out, "digraph dvpn {{").unwrap();
         writeln!(out, "\trankdir = LR;").unwrap();
 
-        for (_node_id, node) in &self.nodes {
+        for node in self.nodes.values() {
             if let Some(draw) = node.draw.as_ref() {
                 if let Some(attributes) = draw.attributes.as_ref() {
                     writeln!(out, "\t\"{}\" [ {} ];", node.name, attributes).unwrap();

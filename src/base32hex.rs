@@ -242,11 +242,11 @@ fn decode_one(byte: u8) -> Result<u64, Error> {
         return Ok(u64::from(byte - b'0'));
     }
 
-    if byte >= b'a' && byte <= b'v' {
+    if (b'a'..=b'v').contains(&byte) {
         return Ok(10 + u64::from(byte - b'a'));
     }
 
-    if byte >= b'A' && byte <= b'V' {
+    if (b'A'..=b'V').contains(&byte) {
         return Ok(10 + u64::from(byte - b'A'));
     }
 
