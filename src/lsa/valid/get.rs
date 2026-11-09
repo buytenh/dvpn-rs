@@ -169,3 +169,80 @@ impl<T> Lsa<Valid<T>> {
         )
     }
 }
+
+#[cfg(test)]
+mod test {
+    use openssl::{
+        ec::{EcGroup, EcKey},
+        nid::Nid,
+        pkey::PKey,
+    };
+
+    use crate::{
+        NodeId,
+        lsa::{
+            AttrKey, AttrValue, Lsa, PeerInfo, Valid,
+            valid::{Local, get::ATTR_TYPE_VERSION},
+        },
+    };
+
+    #[test]
+    fn test() {
+        let pkey = PKey::from_ec_key(
+            EcKey::generate(&EcGroup::from_curve_name(Nid::SECP192K1).unwrap()).unwrap(),
+        )
+        .unwrap();
+
+        let local_id = NodeId::from_pkey(&pkey).unwrap();
+
+        let mut lsa = Lsa::<Valid<Local>>::new(pkey, Some("test_get"));
+
+        let peer_id = NodeId::new(&[
+            0x00, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08, 0x09, 0x0a, 0x0b, 0x0c, 0x0d,
+            0x0e, 0x0f, 0x00, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08, 0x09, 0x0a, 0x0b,
+            0x0c, 0x0d, 0x0e, 0x0f,
+        ]);
+
+        lsa.add_peer(
+            &peer_id,
+            &PeerInfo {
+                metric: 12345,
+                is_customer: true,
+                is_transit: true,
+            },
+        );
+
+        lsa.root.attr_set.insert(
+            AttrKey::new(ATTR_TYPE_VERSION),
+            AttrValue::new(true, 0x1122334455667788u64.to_be_bytes()),
+        );
+
+        let lsa = lsa.sign_internal();
+
+        assert_eq!(lsa.adv_path(), &[local_id]);
+
+        assert_eq!(lsa.adv_path_len(), 1);
+
+        assert_eq!(*lsa.adv_path_element(0), local_id);
+
+        assert!(lsa.adv_path_contains(&local_id));
+
+        assert_eq!(lsa.peers().collect::<Vec<_>>().len(), 1);
+
+        for (peer_id2, peer_info) in lsa.peers() {
+            assert_eq!(peer_id, *peer_id2);
+
+            assert_eq!(peer_info.metric, 12345);
+            assert_eq!(peer_info.is_customer, true);
+            assert_eq!(peer_info.is_transit, true);
+        }
+
+        assert_eq!(lsa.peer_info(&peer_id).unwrap().metric, 12345);
+        assert_eq!(lsa.peer_info(&peer_id).unwrap().is_customer, true);
+        assert_eq!(lsa.peer_info(&peer_id).unwrap().is_transit, true);
+
+        assert_eq!(lsa.node_name().unwrap(), "test_get");
+
+        assert_eq!(lsa.version(), 0x1122334455667788);
+    }
+}
