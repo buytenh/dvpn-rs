@@ -30,7 +30,7 @@ impl LocRib {
     pub fn subscribe_notifications(&mut self) -> watch::Receiver<()> {
         let (tx, rx) = watch::channel(());
 
-        for node_id in self.lsas.keys() {
+        for node_id in self.lsa_sets.keys() {
             if self.best_lsa(node_id).is_some() {
                 tx.send(()).unwrap();
                 break;
@@ -50,7 +50,7 @@ impl LocRib {
 
         let mut update_set = LsaUpdateSet::new(name);
 
-        for node_id in self.lsas.keys() {
+        for node_id in self.lsa_sets.keys() {
             if let Some(best_lsa) = self.best_lsa(node_id) {
                 update_set.insert(LsaUpdate::new_add(best_lsa));
             }

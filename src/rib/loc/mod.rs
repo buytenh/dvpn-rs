@@ -44,13 +44,18 @@ use crate::{
 pub struct LocRib {
     local_id: NodeId,
     version_filter: LsaVersionFilter,
-    lsas: BTreeMap<NodeId, MinHeap<NodeId, LocRibLsa>>,
+    lsa_sets: BTreeMap<NodeId, LocRibLsaSet>,
 
     #[allow(clippy::type_complexity)]
     pub subscribers: Vec<(
         tokio::sync::watch::Sender<()>,
         Option<Arc<Mutex<LsaUpdateSet<Rib>>>>,
     )>,
+}
+
+#[derive(Debug, Default)]
+struct LocRibLsaSet {
+    lsas: MinHeap<NodeId, LocRibLsa>,
 }
 
 #[derive(Debug)]
@@ -64,7 +69,7 @@ impl LocRib {
         LocRib {
             local_id,
             version_filter: LsaVersionFilter::new(),
-            lsas: BTreeMap::new(),
+            lsa_sets: BTreeMap::new(),
             subscribers: Vec::new(),
         }
     }
@@ -77,7 +82,7 @@ impl LocRib {
         self.version_filter.update(&lsa);
 
         Self::lsa_insert(
-            &mut self.lsas,
+            &mut self.lsa_sets,
             &self.local_id,
             LocRibLsa::Valid(Arc::new(lsa), Instant::now()),
         );
@@ -89,17 +94,17 @@ impl LocRib {
         self.broadcast(updates_out);
     }
 
-    fn lsa_insert(
-        lsas: &mut BTreeMap<NodeId, MinHeap<NodeId, LocRibLsa>>,
-        peer_id: &NodeId,
-        lsa: LocRibLsa,
-    ) {
+    fn lsa_insert(lsa_sets: &mut BTreeMap<NodeId, LocRibLsaSet>, peer_id: &NodeId, lsa: LocRibLsa) {
         let node_id = match &lsa {
             LocRibLsa::Valid(lsa, _) => lsa.id(),
             LocRibLsa::Invalid(lsa, _) => lsa.id(),
         };
 
-        lsas.entry(*node_id).or_default().insert(*peer_id, lsa);
+        lsa_sets
+            .entry(*node_id)
+            .or_default()
+            .lsas
+            .insert(*peer_id, lsa);
     }
 
     fn check_if_best_lsa_changed(
@@ -166,7 +171,7 @@ impl LocRib {
                     );
 
                     Self::lsa_insert(
-                        &mut self.lsas,
+                        &mut self.lsa_sets,
                         peer_id,
                         LocRibLsa::Invalid(lsa, reject_reason),
                     );
@@ -174,7 +179,7 @@ impl LocRib {
                     self.check_if_best_lsa_changed(&mut updates_out, &node_id, previous_best);
                 } else {
                     Self::lsa_insert(
-                        &mut self.lsas,
+                        &mut self.lsa_sets,
                         peer_id,
                         LocRibLsa::Valid(
                             Arc::new((*lsa).clone().rib(&self.local_id)),
@@ -186,9 +191,9 @@ impl LocRib {
                 }
             } else if old_lsa.is_some() {
                 if self
-                    .lsas
+                    .lsa_sets
                     .get_mut(&node_id)
-                    .map(|heap| heap.remove(peer_id))
+                    .map(|lsa_set| lsa_set.lsas.remove(peer_id))
                     .is_none()
                 {
                     panic!(
@@ -233,8 +238,9 @@ impl LsaCollection for LocRib {
     type T = Rib;
 
     fn best_lsa(&self, node_id: &NodeId) -> Option<&Arc<Lsa<Valid<Rib>>>> {
-        if let Some(node_heap) = self.lsas.get(node_id)
-            && let Some((_peer_id, LocRibLsa::Valid(lsa, _insertion_time))) = node_heap.peek_first()
+        if let Some(lsa_set) = self.lsa_sets.get(node_id)
+            && let Some((_peer_id, LocRibLsa::Valid(lsa, _insertion_time))) =
+                lsa_set.lsas.peek_first()
             && self.version_filter.check(lsa).is_ok()
         {
             Some(lsa)
