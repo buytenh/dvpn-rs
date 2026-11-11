@@ -81,8 +81,6 @@ impl LocRib {
 
         let previous_best = self.best_lsa(&local_id).cloned();
 
-        self.version_filter.update(&lsa);
-
         self.lsa_insert(&local_id, LocRibLsa::Valid(Arc::new(lsa), Instant::now()));
 
         let mut updates_out = Vec::<LsaUpdate<Rib>>::new();
@@ -103,13 +101,7 @@ impl LocRib {
             let (old_lsa, new_lsa) = update.split();
 
             if let Some(lsa) = new_lsa {
-                let node_id = lsa.id();
-
-                self.version_filter.update(&lsa);
-
                 if let Err(reject_reason) = self.check_remote_valid(peer_id, &lsa) {
-                    let node_id = *node_id;
-
                     tracing::info!(
                         local_id = ?self.local_id,
                         ?peer_id,
@@ -119,8 +111,6 @@ impl LocRib {
                     );
 
                     self.lsa_insert(peer_id, LocRibLsa::Invalid(lsa, reject_reason));
-
-                    self.check_if_best_lsa_changed(&mut updates_out, &node_id, previous_best);
                 } else {
                     self.lsa_insert(
                         peer_id,
@@ -129,8 +119,6 @@ impl LocRib {
                             Instant::now(),
                         ),
                     );
-
-                    self.check_if_best_lsa_changed(&mut updates_out, node_id, previous_best);
                 }
             } else if old_lsa.is_some() {
                 if self
@@ -144,9 +132,9 @@ impl LocRib {
                         peer_id, node_id
                     );
                 }
-
-                self.check_if_best_lsa_changed(&mut updates_out, &node_id, previous_best);
             }
+
+            self.check_if_best_lsa_changed(&mut updates_out, &node_id, previous_best);
         }
 
         self.broadcast(updates_out);
@@ -177,6 +165,11 @@ impl LocRib {
     }
 
     fn lsa_insert(&mut self, peer_id: &NodeId, lsa: LocRibLsa) {
+        match &lsa {
+            LocRibLsa::Valid(lsa, _) => self.version_filter.update(lsa),
+            LocRibLsa::Invalid(lsa, _) => self.version_filter.update(lsa),
+        }
+
         let node_id = match &lsa {
             LocRibLsa::Valid(lsa, _) => lsa.id(),
             LocRibLsa::Invalid(lsa, _) => lsa.id(),
