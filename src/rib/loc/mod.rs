@@ -77,52 +77,54 @@ impl LocRib {
 
         assert_eq!(*lsa.id(), local_id);
 
-        let previous_best = self.best_lsa(&local_id).cloned();
+        let mut updates_out = Vec::new();
 
-        self.lsa_insert(&local_id, LocRibLsa::Valid(Arc::new(lsa), Instant::now()));
-
-        let mut updates_out = Vec::<LsaUpdate<Rib>>::new();
-
-        self.check_if_best_lsa_changed(&mut updates_out, &self.local_id, previous_best);
+        self.lsa_insert(
+            &mut updates_out,
+            &local_id,
+            LocRibLsa::Valid(Arc::new(lsa), Instant::now()),
+        );
 
         self.broadcast(updates_out);
     }
 
     pub fn update_remote(&mut self, peer_id: &NodeId, updates_in: Vec<LsaUpdate<Remote>>) {
-        let mut updates_out = Vec::<LsaUpdate<Rib>>::new();
+        let mut updates_out = Vec::new();
 
         for update in updates_in {
-            let node_id = *update.id();
-
-            let previous_best = self.best_lsa(&node_id).cloned();
-
             let (old_lsa, new_lsa) = update.split();
 
             if let Some(lsa) = new_lsa {
-                if let Err(reject_reason) = self.check_remote_valid(peer_id, &lsa) {
-                    tracing::info!(
-                        local_id = ?self.local_id,
-                        ?peer_id,
-                        ?node_id,
-                        reject_reason,
-                        "received invalid LSA from peer"
-                    );
+                match self.check_remote_valid(peer_id, &lsa) {
+                    Ok(()) => {
+                        self.lsa_insert(
+                            &mut updates_out,
+                            peer_id,
+                            LocRibLsa::Valid(
+                                Arc::new((*lsa).clone().rib(&self.local_id)),
+                                Instant::now(),
+                            ),
+                        );
+                    }
+                    Err(reject_reason) => {
+                        tracing::info!(
+                            local_id = ?self.local_id,
+                            ?peer_id,
+                            node_id = ?lsa.id(),
+                            reject_reason,
+                            "received invalid LSA from peer"
+                        );
 
-                    self.lsa_insert(peer_id, LocRibLsa::Invalid(lsa, reject_reason));
-                } else {
-                    self.lsa_insert(
-                        peer_id,
-                        LocRibLsa::Valid(
-                            Arc::new((*lsa).clone().rib(&self.local_id)),
-                            Instant::now(),
-                        ),
-                    );
+                        self.lsa_insert(
+                            &mut updates_out,
+                            peer_id,
+                            LocRibLsa::Invalid(lsa, reject_reason),
+                        );
+                    }
                 }
-            } else if old_lsa.is_some() {
-                self.lsa_delete(peer_id, &node_id);
+            } else if let Some(lsa) = old_lsa {
+                self.lsa_delete(&mut updates_out, peer_id, lsa.id());
             }
-
-            self.check_if_best_lsa_changed(&mut updates_out, &node_id, previous_best);
         }
 
         self.broadcast(updates_out);
@@ -152,50 +154,65 @@ impl LocRib {
         Ok(())
     }
 
-    fn lsa_insert(&mut self, peer_id: &NodeId, lsa: LocRibLsa) {
+    fn lsa_insert(
+        &mut self,
+        updates_out: &mut Vec<LsaUpdate<Rib>>,
+        peer_id: &NodeId,
+        lsa: LocRibLsa,
+    ) {
         let node_id = *lsa.id();
 
-        let lsa_set = self.lsa_sets.entry(node_id).or_default();
+        self.lsa_op(updates_out, &node_id, |lsa_set| {
+            if lsa_set.highest_version_seen < lsa.version() {
+                if lsa_set.highest_version_seen != 0 {
+                    debug!(
+                        node_id = ?lsa.id(),
+                        old_version = format_args!("{:#012x}", lsa_set.highest_version_seen),
+                        version = format_args!("{:#012x}", lsa.version()),
+                        "updating highest LSA version seen"
+                    );
+                } else {
+                    debug!(
+                        node_id = ?lsa.id(),
+                        version = format_args!("{:#012x}", lsa.version()),
+                        "updating highest LSA version seen"
+                    );
+                }
 
-        if lsa_set.highest_version_seen < lsa.version() {
-            if lsa_set.highest_version_seen != 0 {
-                debug!(
-                    node_id = ?lsa.id(),
-                    old_version = format_args!("{:#012x}", lsa_set.highest_version_seen),
-                    version = format_args!("{:#012x}", lsa.version()),
-                    "updating highest LSA version seen"
-                );
-            } else {
-                debug!(
-                    node_id = ?lsa.id(),
-                    version = format_args!("{:#012x}", lsa.version()),
-                    "updating highest LSA version seen"
+                lsa_set.highest_version_seen = lsa.version();
+            }
+
+            lsa_set.lsas.insert(*peer_id, lsa);
+        });
+    }
+
+    fn lsa_delete(
+        &mut self,
+        updates_out: &mut Vec<LsaUpdate<Rib>>,
+        peer_id: &NodeId,
+        node_id: &NodeId,
+    ) {
+        self.lsa_op(updates_out, node_id, |lsa_set| {
+            if lsa_set.lsas.remove(peer_id).is_none() {
+                panic!(
+                    "LOC-RIB: Received spurious deletion from {} for {}",
+                    peer_id, node_id
                 );
             }
-            lsa_set.highest_version_seen = lsa.version();
-        }
-
-        lsa_set.lsas.insert(*peer_id, lsa);
+        });
     }
 
-    fn lsa_delete(&mut self, peer_id: &NodeId, node_id: &NodeId) {
-        let lsa_set = self.lsa_sets.get_mut(node_id).unwrap();
+    fn lsa_op<F>(&mut self, updates_out: &mut Vec<LsaUpdate<Rib>>, node_id: &NodeId, op: F)
+    where
+        F: FnOnce(&mut LocRibLsaSet),
+    {
+        let node_id = *node_id;
 
-        if lsa_set.lsas.remove(peer_id).is_none() {
-            panic!(
-                "LOC-RIB: Received spurious deletion from {} for {}",
-                peer_id, node_id
-            );
-        }
-    }
+        let previous_best = self.best_lsa(&node_id).cloned();
 
-    fn check_if_best_lsa_changed(
-        &self,
-        updates_out: &mut Vec<LsaUpdate<Rib>>,
-        node_id: &NodeId,
-        previous_best: Option<Arc<Lsa<Valid<Rib>>>>,
-    ) {
-        let best = self.best_lsa(node_id);
+        op(self.lsa_sets.entry(node_id).or_default());
+
+        let best = self.best_lsa(&node_id);
 
         if let Some(previous_best) = previous_best {
             if let Some(best) = best {
