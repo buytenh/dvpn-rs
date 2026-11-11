@@ -75,17 +75,15 @@ impl LocRib {
     }
 
     pub fn update_local_lsa(&mut self, lsa: Lsa<Valid<Rib>>) {
-        assert_eq!(self.local_id, *lsa.id());
+        let local_id = self.local_id;
 
-        let previous_best = self.best_lsa(&self.local_id).cloned();
+        assert_eq!(*lsa.id(), local_id);
+
+        let previous_best = self.best_lsa(&local_id).cloned();
 
         self.version_filter.update(&lsa);
 
-        Self::lsa_insert(
-            &mut self.lsa_sets,
-            &self.local_id,
-            LocRibLsa::Valid(Arc::new(lsa), Instant::now()),
-        );
+        self.lsa_insert(&local_id, LocRibLsa::Valid(Arc::new(lsa), Instant::now()));
 
         let mut updates_out = Vec::<LsaUpdate<Rib>>::new();
 
@@ -120,16 +118,11 @@ impl LocRib {
                         "received invalid LSA from peer"
                     );
 
-                    Self::lsa_insert(
-                        &mut self.lsa_sets,
-                        peer_id,
-                        LocRibLsa::Invalid(lsa, reject_reason),
-                    );
+                    self.lsa_insert(peer_id, LocRibLsa::Invalid(lsa, reject_reason));
 
                     self.check_if_best_lsa_changed(&mut updates_out, &node_id, previous_best);
                 } else {
-                    Self::lsa_insert(
-                        &mut self.lsa_sets,
+                    self.lsa_insert(
                         peer_id,
                         LocRibLsa::Valid(
                             Arc::new((*lsa).clone().rib(&self.local_id)),
@@ -183,13 +176,13 @@ impl LocRib {
         Ok(())
     }
 
-    fn lsa_insert(lsa_sets: &mut BTreeMap<NodeId, LocRibLsaSet>, peer_id: &NodeId, lsa: LocRibLsa) {
+    fn lsa_insert(&mut self, peer_id: &NodeId, lsa: LocRibLsa) {
         let node_id = match &lsa {
             LocRibLsa::Valid(lsa, _) => lsa.id(),
             LocRibLsa::Invalid(lsa, _) => lsa.id(),
         };
 
-        lsa_sets
+        self.lsa_sets
             .entry(*node_id)
             .or_default()
             .lsas
