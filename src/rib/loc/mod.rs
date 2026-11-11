@@ -119,17 +119,7 @@ impl LocRib {
                     );
                 }
             } else if old_lsa.is_some() {
-                if self
-                    .lsa_sets
-                    .get_mut(&node_id)
-                    .map(|lsa_set| lsa_set.lsas.remove(peer_id))
-                    .is_none()
-                {
-                    panic!(
-                        "LOC-RIB: Received spurious deletion from {} for {}",
-                        peer_id, node_id
-                    );
-                }
+                self.lsa_delete(peer_id, &node_id);
             }
 
             self.check_if_best_lsa_changed(&mut updates_out, &node_id, previous_best);
@@ -186,6 +176,17 @@ impl LocRib {
         }
 
         lsa_set.lsas.insert(*peer_id, lsa);
+    }
+
+    fn lsa_delete(&mut self, peer_id: &NodeId, node_id: &NodeId) {
+        let lsa_set = self.lsa_sets.get_mut(node_id).unwrap();
+
+        if lsa_set.lsas.remove(peer_id).is_none() {
+            panic!(
+                "LOC-RIB: Received spurious deletion from {} for {}",
+                peer_id, node_id
+            );
+        }
     }
 
     fn check_if_best_lsa_changed(
