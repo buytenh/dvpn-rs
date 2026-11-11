@@ -94,56 +94,6 @@ impl LocRib {
         self.broadcast(updates_out);
     }
 
-    fn lsa_insert(lsa_sets: &mut BTreeMap<NodeId, LocRibLsaSet>, peer_id: &NodeId, lsa: LocRibLsa) {
-        let node_id = match &lsa {
-            LocRibLsa::Valid(lsa, _) => lsa.id(),
-            LocRibLsa::Invalid(lsa, _) => lsa.id(),
-        };
-
-        lsa_sets
-            .entry(*node_id)
-            .or_default()
-            .lsas
-            .insert(*peer_id, lsa);
-    }
-
-    fn check_if_best_lsa_changed(
-        &self,
-        updates_out: &mut Vec<LsaUpdate<Rib>>,
-        node_id: &NodeId,
-        previous_best: Option<Arc<Lsa<Valid<Rib>>>>,
-    ) {
-        let best = self.best_lsa(node_id);
-
-        if let Some(previous_best) = previous_best {
-            if let Some(best) = best {
-                if !Arc::ptr_eq(&previous_best, best) {
-                    updates_out.push(LsaUpdate::new_mod(previous_best, best).unwrap());
-                }
-            } else {
-                updates_out.push(LsaUpdate::new_del(previous_best));
-            }
-        } else if let Some(best) = best {
-            updates_out.push(LsaUpdate::new_add(best));
-        }
-    }
-
-    fn broadcast(&mut self, updates_out: Vec<LsaUpdate<Rib>>) {
-        if !updates_out.is_empty() {
-            self.subscribers.retain(|(tx, update_set)| {
-                if let Some(update_set) = update_set {
-                    let mut update_set = update_set.lock().unwrap();
-
-                    for update in &updates_out {
-                        update_set.insert(update.clone());
-                    }
-                }
-
-                tx.send(()).is_ok()
-            });
-        }
-    }
-
     pub fn update_remote(&mut self, peer_id: &NodeId, updates_in: Vec<LsaUpdate<Remote>>) {
         let mut updates_out = Vec::<LsaUpdate<Rib>>::new();
 
@@ -231,6 +181,56 @@ impl LocRib {
         }
 
         Ok(())
+    }
+
+    fn lsa_insert(lsa_sets: &mut BTreeMap<NodeId, LocRibLsaSet>, peer_id: &NodeId, lsa: LocRibLsa) {
+        let node_id = match &lsa {
+            LocRibLsa::Valid(lsa, _) => lsa.id(),
+            LocRibLsa::Invalid(lsa, _) => lsa.id(),
+        };
+
+        lsa_sets
+            .entry(*node_id)
+            .or_default()
+            .lsas
+            .insert(*peer_id, lsa);
+    }
+
+    fn check_if_best_lsa_changed(
+        &self,
+        updates_out: &mut Vec<LsaUpdate<Rib>>,
+        node_id: &NodeId,
+        previous_best: Option<Arc<Lsa<Valid<Rib>>>>,
+    ) {
+        let best = self.best_lsa(node_id);
+
+        if let Some(previous_best) = previous_best {
+            if let Some(best) = best {
+                if !Arc::ptr_eq(&previous_best, best) {
+                    updates_out.push(LsaUpdate::new_mod(previous_best, best).unwrap());
+                }
+            } else {
+                updates_out.push(LsaUpdate::new_del(previous_best));
+            }
+        } else if let Some(best) = best {
+            updates_out.push(LsaUpdate::new_add(best));
+        }
+    }
+
+    fn broadcast(&mut self, updates_out: Vec<LsaUpdate<Rib>>) {
+        if !updates_out.is_empty() {
+            self.subscribers.retain(|(tx, update_set)| {
+                if let Some(update_set) = update_set {
+                    let mut update_set = update_set.lock().unwrap();
+
+                    for update in &updates_out {
+                        update_set.insert(update.clone());
+                    }
+                }
+
+                tx.send(()).is_ok()
+            });
+        }
     }
 }
 
