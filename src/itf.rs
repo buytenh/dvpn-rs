@@ -18,12 +18,14 @@
  */
 
 use std::{
+    ffi::CString,
     fs::File,
     io::{Error, Write},
     net::Ipv6Addr,
     process::Command,
 };
 
+use libc::if_nametoindex;
 use tracing::{debug, trace};
 
 trait CommandRun {
@@ -125,4 +127,8 @@ pub fn set_state(itf: &str, up: bool) -> Result<(), Error> {
     }
 
     Ok(())
+}
+
+pub fn ifindex(itf: &str) -> Result<u32, Error> {
+    Ok(unsafe { if_nametoindex(CString::new(itf)?.as_ptr()) })
 }

@@ -19,7 +19,6 @@
 
 use std::{
     collections::BTreeMap,
-    ffi::CString,
     io::{Error, ErrorKind},
     net::SocketAddr,
     os::fd::AsRawFd,
@@ -27,7 +26,6 @@ use std::{
     sync::{Arc, Mutex},
 };
 
-use libc::if_nametoindex;
 use openssl::{
     pkey::{PKey, Private},
     ssl::{
@@ -177,12 +175,7 @@ async fn listen_connection(
 
             let raw_fd = tls_stream.get_ref().get_ref().as_raw_fd();
 
-            let itf = tun::new("dvpn%d", tconn_mtu(raw_fd, tconn_protocol), &local_id)?;
-
-            let ifindex = unsafe { if_nametoindex(CString::new(itf.name())?.as_ptr()) };
-
-            // TODO: make this non-lethal
-            assert_ne!(ifindex, 0);
+            let tun = tun::new("dvpn%d", tconn_mtu(raw_fd, tconn_protocol), &local_id)?;
 
             // This must be declared before peer_guard, so that peer_guard
             // is dropped first in case this Future is cancelled.
@@ -191,14 +184,14 @@ async fn listen_connection(
             // tconn_shutdown_rx must be declared before peer_guard, so that
             // peer_guard is dropped first in case this Future is cancelled.
             let (tconn_shutdown_rx, mut peer_guard) = dgp_task
-                .new_direct_peer(&name, &peer_id, itf.name(), ifindex, false, peer_type)
+                .new_direct_peer(&name, &peer_id, tun.name(), false, peer_type)
                 .await;
 
             tokio::select! {
                 ret = tconn_shutdown_rx => {
                     tconn_shutdown_feedback_tx = Some(ret);
                 },
-                ret = bridge_tun(tls_stream, &itf, tconn_protocol) => {
+                ret = bridge_tun(tls_stream, &tun, tconn_protocol) => {
                     if let Err(err) = ret {
                         debug!(
                             ?local_id,
@@ -207,7 +200,7 @@ async fn listen_connection(
                             name,
                             ?peer_id,
                             ?peer_type,
-                            itf = itf.name(),
+                            itf = tun.name(),
                             ?err,
                             "tun bridging error"
                         );
@@ -221,7 +214,7 @@ async fn listen_connection(
                         name,
                         ?peer_id,
                         ?peer_type,
-                        itf = itf.name(),
+                        itf = tun.name(),
                         previous_metric,
                         rtt,
                         "updating peer RTT"

@@ -18,7 +18,6 @@
  */
 
 use std::{
-    ffi::CString,
     io::{Error, ErrorKind},
     os::fd::AsRawFd,
     pin::Pin,
@@ -26,7 +25,6 @@ use std::{
     time::Duration,
 };
 
-use libc::if_nametoindex;
 use openssl::{
     pkey::{PKey, Private},
     ssl::{
@@ -134,12 +132,7 @@ pub async fn connect(
 
                         let raw_fd = tls_stream.get_ref().get_ref().as_raw_fd();
 
-                        let itf = tun::new("dvpn%d", tconn_mtu(raw_fd, tconn_protocol), &local_id)?;
-
-                        let ifindex = unsafe { if_nametoindex(CString::new(itf.name())?.as_ptr()) };
-
-                        // TODO: make this non-lethal
-                        assert_ne!(ifindex, 0);
+                        let tun = tun::new("dvpn%d", tconn_mtu(raw_fd, tconn_protocol), &local_id)?;
 
                         debug!(
                             ?local_id,
@@ -147,8 +140,7 @@ pub async fn connect(
                             hostname,
                             ?peer_id,
                             ?peer_type,
-                            itf = itf.name(),
-                            ifindex,
+                            itf = tun.name(),
                             "created tun interface"
                         );
 
@@ -159,14 +151,14 @@ pub async fn connect(
                         // tconn_shutdown_rx must be declared before peer_guard, so that
                         // peer_guard is dropped first in case this Future is cancelled.
                         let (tconn_shutdown_rx, mut peer_guard) = dgp_task
-                            .new_direct_peer(&name, &peer_id, itf.name(), ifindex, true, peer_type)
+                            .new_direct_peer(&name, &peer_id, tun.name(), true, peer_type)
                             .await;
 
                         tokio::select! {
                             ret = tconn_shutdown_rx => {
                                 tconn_shutdown_feedback_tx = Some(ret);
                             },
-                            ret = bridge_tun(tls_stream, &itf, tconn_protocol) => {
+                            ret = bridge_tun(tls_stream, &tun, tconn_protocol) => {
                                 if let Err(err) = ret {
                                     debug!(
                                         ?local_id,
@@ -174,7 +166,7 @@ pub async fn connect(
                                         hostname,
                                         ?peer_id,
                                         ?peer_type,
-                                        itf = itf.name(),
+                                        itf = tun.name(),
                                         ?err,
                                         "tun bridging error"
                                     );
@@ -187,7 +179,7 @@ pub async fn connect(
                                     hostname,
                                     ?peer_id,
                                     ?peer_type,
-                                    itf = itf.name(),
+                                    itf = tun.name(),
                                     previous_metric,
                                     rtt,
                                     "updating peer RTT"
