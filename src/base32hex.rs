@@ -106,8 +106,8 @@ pub fn encode(data: &[u8]) -> String {
 
     debug_assert!(str::from_utf8(&encoded).is_ok());
 
-    // SAFETY: `encoded` is valid UTF-8, as all bytes in BASE32 are ASCII
-    // bytes (<= 127), which is checked by the compile-time assert above.
+    // SAFETY: `encoded` is valid UTF-8, as all bytes in BASE32HEX are ASCII
+    // bytes (<= 127), which is checked by the compile-time assert up top.
     unsafe { String::from_utf8_unchecked(encoded) }
 }
 
@@ -123,7 +123,7 @@ pub fn decode<T: AsRef<[u8]>>(dst: &mut Vec<u8>, encoded: T) -> Result<(), Error
     while encoded.len() >= 8 {
         let (l, r) = encoded.split_at(8);
 
-        // eeeee | eeedd | ddddd | dcccc | ccccb | bbbbb | bbaaa | aaaaa
+        // aaaaa | aaabb | bbbbb | bcccc | ccccd | ddddd | ddeee | eeeee
         let val = (decode_one(l[0])? << 35)
             | (decode_one(l[1])? << 30)
             | (decode_one(l[2])? << 25)
@@ -151,6 +151,7 @@ pub fn decode<T: AsRef<[u8]>>(dst: &mut Vec<u8>, encoded: T) -> Result<(), Error
             ));
         }
         2 => {
+            // aaaaa | aaa00
             let val = (decode_one(encoded[0])? << 5) | decode_one(encoded[1])?;
 
             if (val & 0x3) != 0 {
@@ -169,6 +170,7 @@ pub fn decode<T: AsRef<[u8]>>(dst: &mut Vec<u8>, encoded: T) -> Result<(), Error
             ));
         }
         4 => {
+            // aaaaa | aaabb | bbbbb | b0000
             let val = (decode_one(encoded[0])? << 15)
                 | (decode_one(encoded[1])? << 10)
                 | (decode_one(encoded[2])? << 5)
@@ -185,6 +187,7 @@ pub fn decode<T: AsRef<[u8]>>(dst: &mut Vec<u8>, encoded: T) -> Result<(), Error
             dst.push(((val >> 4) & 0xff) as u8);
         }
         5 => {
+            // aaaaa | aaabb | bbbbb | bcccc | cccc0
             let val = (decode_one(encoded[0])? << 20)
                 | (decode_one(encoded[1])? << 15)
                 | (decode_one(encoded[2])? << 10)
@@ -209,6 +212,7 @@ pub fn decode<T: AsRef<[u8]>>(dst: &mut Vec<u8>, encoded: T) -> Result<(), Error
             ));
         }
         7 => {
+            // aaaaa | aaabb | bbbbb | bcccc | ccccd | ddddd | dd000
             let val = (decode_one(encoded[0])? << 30)
                 | (decode_one(encoded[1])? << 25)
                 | (decode_one(encoded[2])? << 20)
