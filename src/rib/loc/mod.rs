@@ -20,7 +20,6 @@
 mod cmp;
 mod handle;
 mod subscribe;
-mod version_filter;
 
 use std::{
     collections::BTreeMap,
@@ -29,7 +28,7 @@ use std::{
 };
 
 pub use handle::LocRibHandle;
-pub use version_filter::LsaVersionFilter;
+use tracing::{debug, warn};
 
 use crate::{
     MinHeap, NodeId,
@@ -43,7 +42,6 @@ use crate::{
 #[derive(Debug)]
 pub struct LocRib {
     local_id: NodeId,
-    version_filter: LsaVersionFilter,
     lsa_sets: BTreeMap<NodeId, LocRibLsaSet>,
 
     #[allow(clippy::type_complexity)]
@@ -55,6 +53,7 @@ pub struct LocRib {
 
 #[derive(Debug, Default)]
 struct LocRibLsaSet {
+    highest_version_seen: u64,
     lsas: MinHeap<NodeId, LocRibLsa>,
 }
 
@@ -68,7 +67,6 @@ impl LocRib {
     pub fn new(local_id: NodeId) -> LocRib {
         LocRib {
             local_id,
-            version_filter: LsaVersionFilter::new(),
             lsa_sets: BTreeMap::new(),
             subscribers: Vec::new(),
         }
@@ -165,21 +163,29 @@ impl LocRib {
     }
 
     fn lsa_insert(&mut self, peer_id: &NodeId, lsa: LocRibLsa) {
-        match &lsa {
-            LocRibLsa::Valid(lsa, _) => self.version_filter.update(lsa),
-            LocRibLsa::Invalid(lsa, _) => self.version_filter.update(lsa),
+        let node_id = *lsa.id();
+
+        let lsa_set = self.lsa_sets.entry(node_id).or_default();
+
+        if lsa_set.highest_version_seen < lsa.version() {
+            if lsa_set.highest_version_seen != 0 {
+                debug!(
+                    node_id = ?lsa.id(),
+                    old_version = format_args!("{:#012x}", lsa_set.highest_version_seen),
+                    version = format_args!("{:#012x}", lsa.version()),
+                    "updating highest LSA version seen"
+                );
+            } else {
+                debug!(
+                    node_id = ?lsa.id(),
+                    version = format_args!("{:#012x}", lsa.version()),
+                    "updating highest LSA version seen"
+                );
+            }
+            lsa_set.highest_version_seen = lsa.version();
         }
 
-        let node_id = match &lsa {
-            LocRibLsa::Valid(lsa, _) => lsa.id(),
-            LocRibLsa::Invalid(lsa, _) => lsa.id(),
-        };
-
-        self.lsa_sets
-            .entry(*node_id)
-            .or_default()
-            .lsas
-            .insert(*peer_id, lsa);
+        lsa_set.lsas.insert(*peer_id, lsa);
     }
 
     fn check_if_best_lsa_changed(
@@ -227,11 +233,36 @@ impl LsaCollection for LocRib {
         if let Some(lsa_set) = self.lsa_sets.get(node_id)
             && let Some((_peer_id, LocRibLsa::Valid(lsa, _insertion_time))) =
                 lsa_set.lsas.peek_first()
-            && self.version_filter.check(lsa).is_ok()
         {
-            Some(lsa)
-        } else {
-            None
+            debug_assert!(lsa.version() <= lsa_set.highest_version_seen);
+
+            if lsa.version() == lsa_set.highest_version_seen {
+                return Some(lsa);
+            }
+
+            warn!(
+                seen_version = format_args!("{:#012x}", lsa_set.highest_version_seen),
+                lsa_version = format_args!("{:#012x}", lsa.version()),
+                "rejecting older LSA"
+            );
+        }
+
+        None
+    }
+}
+
+impl LocRibLsa {
+    fn id(&self) -> &NodeId {
+        match self {
+            LocRibLsa::Valid(lsa, _) => lsa.id(),
+            LocRibLsa::Invalid(lsa, _) => lsa.id(),
+        }
+    }
+
+    fn version(&self) -> u64 {
+        match self {
+            LocRibLsa::Valid(lsa, _) => lsa.version(),
+            LocRibLsa::Invalid(lsa, _) => lsa.version(),
         }
     }
 }
