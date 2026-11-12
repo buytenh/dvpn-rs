@@ -19,6 +19,8 @@
 
 use std::io::{Error, ErrorKind};
 
+use crate::NODE_ID_LEN;
+
 // base32hex alphabet from RFC 4648
 const BASE32HEX: [u8; 32] = *b"0123456789abcdefghijklmnopqrstuv";
 
@@ -266,6 +268,82 @@ pub fn decode_as_vec<T: AsRef<[u8]>>(encoded: T) -> Result<Vec<u8>, Error> {
     decode(&mut dst, encoded)?;
 
     Ok(dst)
+}
+
+#[allow(dead_code)]
+pub const fn decode_nodeid(src: &[u8]) -> [u8; NODE_ID_LEN] {
+    if src.len() != 52 {
+        panic!("Argument should be 52 base32hex characters");
+    }
+
+    let mut dst: [u8; NODE_ID_LEN] = [0; NODE_ID_LEN];
+
+    let mut in_offset = 0;
+    let mut out_offset = 0;
+
+    while in_offset < src.len() {
+        let mut val = 0;
+
+        let mut j = 0;
+
+        while j < 8 && in_offset + j < src.len() {
+            let byte = src[in_offset + j];
+
+            match decode_one_const(byte) {
+                Ok(v) => {
+                    val = (val << 5) | v;
+                }
+                Err(_) => {
+                    panic!("Argument should be 52 base32hex characters");
+                }
+            }
+
+            j += 1;
+        }
+
+        in_offset += j;
+
+        if j == 8 {
+            dst[out_offset] = ((val >> 32) & 0xff) as u8;
+            dst[out_offset + 1] = ((val >> 24) & 0xff) as u8;
+            dst[out_offset + 2] = ((val >> 16) & 0xff) as u8;
+            dst[out_offset + 3] = ((val >> 8) & 0xff) as u8;
+            dst[out_offset + 4] = (val & 0xff) as u8;
+
+            out_offset += 5;
+        } else if j == 4 {
+            if (val & 0xf) != 0 {
+                panic!(
+                    "Argument has lower 4 bits in trailing base32hex encoded data group non-zero"
+                );
+            }
+
+            dst[out_offset] = ((val >> 12) & 0xff) as u8;
+            dst[out_offset + 1] = ((val >> 4) & 0xff) as u8;
+
+            out_offset += 2;
+        } else {
+            panic!();
+        }
+    }
+
+    dst
+}
+
+const fn decode_one_const(byte: u8) -> Result<u64, ()> {
+    if byte.is_ascii_digit() {
+        return Ok((byte - b'0') as u64);
+    }
+
+    if byte >= b'a' && byte <= b'v' {
+        return Ok(10 + ((byte - b'a') as u64));
+    }
+
+    if byte >= b'A' && byte <= b'V' {
+        return Ok(10 + ((byte - b'A') as u64));
+    }
+
+    Err(())
 }
 
 #[cfg(test)]

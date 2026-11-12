@@ -184,6 +184,7 @@ mod test {
             AttrKey, AttrValue, Lsa, PeerInfo, Valid,
             valid::{Local, get::ATTR_TYPE_VERSION},
         },
+        nodeid,
     };
 
     #[test]
@@ -197,11 +198,7 @@ mod test {
 
         let mut lsa = Lsa::<Valid<Local>>::new(pkey, Some("test_get"));
 
-        let peer_id = NodeId::new(&[
-            0x00, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08, 0x09, 0x0a, 0x0b, 0x0c, 0x0d,
-            0x0e, 0x0f, 0x00, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08, 0x09, 0x0a, 0x0b,
-            0x0c, 0x0d, 0x0e, 0x0f,
-        ]);
+        let peer_id = nodeid!("000g40o40k30e209185go38e1s0020g30g2gc1o81450m30d1o7g");
 
         lsa.add_peer(
             &peer_id,

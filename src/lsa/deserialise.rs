@@ -248,128 +248,129 @@ impl<'a> LsaDeserialiseBuf<'a> {
     }
 }
 
-#[test]
-fn test_integer() {
-    assert_eq!(
-        LsaDeserialiseBuf::new(&[0x00])
-            .deserialise_integer()
-            .unwrap(),
-        0,
-    );
+#[cfg(test)]
+mod test {
+    use crate::{
+        NodeId,
+        lsa::{AttrKey, AttrValue, Lsa, Unverified, deserialise, deserialise::LsaDeserialiseBuf},
+        nodeid,
+    };
 
-    assert_eq!(
-        LsaDeserialiseBuf::new(&[0x40])
-            .deserialise_integer()
-            .unwrap(),
-        0x40,
-    );
+    #[test]
+    fn test_integer() {
+        assert_eq!(
+            LsaDeserialiseBuf::new(&[0x00])
+                .deserialise_integer()
+                .unwrap(),
+            0,
+        );
 
-    assert_eq!(
-        LsaDeserialiseBuf::new(&[0x81, 0x00])
-            .deserialise_integer()
-            .unwrap(),
-        0x80,
-    );
+        assert_eq!(
+            LsaDeserialiseBuf::new(&[0x40])
+                .deserialise_integer()
+                .unwrap(),
+            0x40,
+        );
 
-    assert_eq!(
-        LsaDeserialiseBuf::new(&[0x81, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x00])
-            .deserialise_integer()
-            .unwrap(),
-        0x8000_0000_0000_0000,
-    );
+        assert_eq!(
+            LsaDeserialiseBuf::new(&[0x81, 0x00])
+                .deserialise_integer()
+                .unwrap(),
+            0x80,
+        );
 
-    assert!(
-        LsaDeserialiseBuf::new(&[0x82, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x00])
-            .deserialise_integer()
-            .is_err()
-    );
-}
+        assert_eq!(
+            LsaDeserialiseBuf::new(&[0x81, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x00])
+                .deserialise_integer()
+                .unwrap(),
+            0x8000_0000_0000_0000,
+        );
 
-#[test]
-fn test_empty() {
-    deserialise(&[]).unwrap_err();
-}
+        assert!(
+            LsaDeserialiseBuf::new(&[0x82, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x00])
+                .deserialise_integer()
+                .is_err()
+        );
+    }
 
-#[test]
-fn test_keepalive() {
-    assert!(deserialise(&[0x00]).unwrap().is_none());
-}
+    #[test]
+    fn test_empty() {
+        deserialise(&[]).unwrap_err();
+    }
 
-#[test]
-fn test_truncated() {
-    deserialise(&[0x20]).unwrap_err();
-}
+    #[test]
+    fn test_keepalive() {
+        assert!(deserialise(&[0x00]).unwrap().is_none());
+    }
 
-#[test]
-fn test_withdraw() {
-    let lsa: Lsa<Unverified> = deserialise(&[
-        0x20, // LSA length
-        0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa,
-        0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa,
-        0xaa, 0xaa, // node ID
-    ])
-    .unwrap()
-    .unwrap();
+    #[test]
+    fn test_truncated() {
+        deserialise(&[0x20]).unwrap_err();
+    }
 
-    assert_eq!(
-        lsa.id(),
-        &NodeId::new(&[
+    #[test]
+    fn test_withdraw() {
+        let lsa: Lsa<Unverified> = deserialise(&[
+            0x20, // LSA length
             0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa,
             0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa,
-            0xaa, 0xaa, 0xaa, 0xaa
+            0xaa, 0xaa, 0xaa, 0xaa, // node ID
         ])
-    );
+        .unwrap()
+        .unwrap();
 
-    assert!(lsa.root.attr_set.is_empty());
-}
+        assert_eq!(
+            *lsa.id(),
+            nodeid!("lalalalalalalalalalalalalalalalalalalalalalalalalal0")
+        );
 
-#[test]
-fn test_simple() {
-    let mut lsa: Lsa<Unverified> = deserialise(&[
-        0x24, // LSA length
-        0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa,
-        0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa,
-        0xaa, 0xaa, // node ID
-        0x01, // attr_type
-        0x00, // flags
-        0x01, // value length
-        0xaa, // value
-    ])
-    .unwrap()
-    .unwrap();
+        assert!(lsa.root.attr_set.is_empty());
+    }
 
-    assert_eq!(
-        lsa.id(),
-        &NodeId::new(&[
+    #[test]
+    fn test_simple() {
+        let mut lsa: Lsa<Unverified> = deserialise(&[
+            0x24, // LSA length
             0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa,
             0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa,
-            0xaa, 0xaa, 0xaa, 0xaa
+            0xaa, 0xaa, 0xaa, 0xaa, // node ID
+            0x01, // attr_type
+            0x00, // flags
+            0x01, // value length
+            0xaa, // value
         ])
-    );
+        .unwrap()
+        .unwrap();
 
-    let (key, value) = lsa.root.attr_set.pop_first().unwrap();
+        assert_eq!(
+            *lsa.id(),
+            nodeid!("lalalalalalalalalalalalalalalalalalalalalalalalalal0")
+        );
 
-    assert_eq!(key, AttrKey::new(1));
-    assert_eq!(value, AttrValue::new(false, &[0xaa][..]));
+        let (key, value) = lsa.root.attr_set.pop_first().unwrap();
 
-    assert!(lsa.root.attr_set.is_empty());
-}
+        assert_eq!(key, AttrKey::new(1));
+        assert_eq!(value, AttrValue::new(false, &[0xaa][..]));
 
-#[test]
-fn test_duplicate_key() {
-    deserialise(&[
-        0x28, // LSA length
-        0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa,
-        0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa,
-        0xaa, 0xaa, // node ID
-        0x01, // attr_type
-        0x00, // flags
-        0x01, // value length
-        0xaa, // value
-        0x01, // attr_type
-        0x00, // flags
-        0x01, // value length
-        0xaa, // value
-    ])
-    .unwrap_err();
+        assert!(lsa.root.attr_set.is_empty());
+    }
+
+    #[test]
+    fn test_duplicate_key() {
+        deserialise(&[
+            0x28, // LSA length
+            0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa,
+            0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa,
+            0xaa, 0xaa, 0xaa, 0xaa, // node ID
+            0x01, // attr_type
+            0x00, // flags
+            0x01, // value length
+            0xaa, // value
+            0x01, // attr_type
+            0x00, // flags
+            0x01, // value length
+            0xaa, // value
+        ])
+        .unwrap_err();
+    }
 }

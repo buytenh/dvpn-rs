@@ -41,7 +41,7 @@ pub struct NodeId {
     id: NodeIdBytes,
 }
 
-type NodeIdBytes = [u8; NODE_ID_LEN];
+pub type NodeIdBytes = [u8; NODE_ID_LEN];
 
 impl NodeId {
     pub fn new(id: &NodeIdBytes) -> NodeId {
@@ -121,9 +121,19 @@ impl NodeId {
     }
 }
 
+#[macro_export]
+macro_rules! nodeid {
+    ($s:expr) => {{
+        const NODEID_BYTES: $crate::nodeid::NodeIdBytes =
+            $crate::base32hex::decode_nodeid(($s).as_bytes());
+
+        NodeId::new(&NODEID_BYTES)
+    }};
+}
+
 impl Debug for NodeId {
     fn fmt(&self, f: &mut Formatter<'_>) -> Result<(), std::fmt::Error> {
-        write!(f, "NodeId({})", self)
+        write!(f, "nodeid!(\"{}\")", self)
     }
 }
 
@@ -171,12 +181,22 @@ impl FromStr for NodeId {
 }
 
 #[test]
-fn test_base32hex() {
+fn test_macro() {
     let node_id = NodeId::new(&[
         0x00, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08, 0x09, 0x0a, 0x0b, 0x0c, 0x0d, 0x0e,
         0x0f, 0x10, 0x11, 0x12, 0x13, 0x14, 0x15, 0x16, 0x17, 0x18, 0x19, 0x1a, 0x1b, 0x1c, 0x1d,
         0x1e, 0x1f,
     ]);
+
+    assert_eq!(
+        nodeid!("000g40o40k30e209185go38e1s8124gj2gahc5oo34d1m70t3ofg"),
+        node_id
+    );
+}
+
+#[test]
+fn test_base32hex() {
+    let node_id = nodeid!("000g40o40k30e209185go38e1s8124gj2gahc5oo34d1m70t3ofg");
 
     let fmt = format!("{}", node_id);
 
@@ -192,11 +212,7 @@ fn test_base32hex() {
 
 #[test]
 fn test_hex() {
-    let node_id = NodeId::new(&[
-        0x00, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08, 0x09, 0x0a, 0x0b, 0x0c, 0x0d, 0x0e,
-        0x0f, 0x10, 0x11, 0x12, 0x13, 0x14, 0x15, 0x16, 0x17, 0x18, 0x19, 0x1a, 0x1b, 0x1c, 0x1d,
-        0x1e, 0x1f,
-    ]);
+    let node_id = nodeid!("000g40o40k30e209185go38e1s8124gj2gahc5oo34d1m70t3ofg");
 
     let fmt = format!("{:#}", node_id);
 
@@ -210,11 +226,7 @@ fn test_hex() {
 
 #[test]
 fn test_hex_narrow() {
-    let node_id = NodeId::new(&[
-        0x00, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08, 0x09, 0x0a, 0x0b, 0x0c, 0x0d, 0x0e,
-        0x0f, 0x00, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08, 0x09, 0x0a, 0x0b, 0x0c, 0x0d,
-        0x0e, 0x0f,
-    ]);
+    let node_id = nodeid!("000g40o40k30e209185go38e1s0020g30g2gc1o81450m30d1o7g");
 
     let fmt = format!("{:#}", node_id);
 
@@ -234,11 +246,7 @@ fn test_hex_narrow() {
 
 #[test]
 fn test_hostname() {
-    let node_id = NodeId::new(&[
-        0x00, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08, 0x09, 0x0a, 0x0b, 0x0c, 0x0d, 0x0e,
-        0x0f, 0x10, 0x11, 0x12, 0x13, 0x14, 0x15, 0x16, 0x17, 0x18, 0x19, 0x1a, 0x1b, 0x1c, 0x1d,
-        0x1e, 0x1f,
-    ]);
+    let node_id = nodeid!("000g40o40k30e209185go38e1s8124gj2gahc5oo34d1m70t3ofg");
 
     assert_eq!(
         NodeId::from_hostname("z2bq000g40o40k30e209185go38e1s8124gj2gahc5oo34d1m70t3ofg"),

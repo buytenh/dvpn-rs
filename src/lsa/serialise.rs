@@ -125,16 +125,13 @@ mod test {
     use crate::{
         NodeId,
         lsa::{AttrKey, AttrSet, AttrValue, Lsa},
+        nodeid,
     };
 
     #[test]
     fn test_serialise() {
         let lsa = Lsa {
-            id: NodeId::new(&[
-                0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa,
-                0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa,
-                0xaa, 0xaa, 0xaa, 0xaa,
-            ]),
+            id: nodeid!("lalalalalalalalalalalalalalalalalalalalalalalalalal0"),
             root: AttrSet {
                 attr_set: BTreeMap::from([(AttrKey::new(1), AttrValue::new(false, &[0xaa][..]))]),
             },
