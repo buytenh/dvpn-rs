@@ -15,8 +15,8 @@ openssl = "=0.10.81"
 rand = "=0.8.8"
 socket2 = { version = "=0.6.5", features =  ["all"] }
 time = { version = "=0.3.55", features = ["formatting", "local-offset"] }
-tokio = { version = "=1.51.6", features = ["full"] }
+tokio = { version = "=1.54.1", features = ["full"] }
 tokio-openssl = "=0.6.3"
-tokio-tun = "=0.11.2"
+tokio-tun = "=1.0.0"
 tracing = "=0.1.44"
 tracing-subscriber = { version = "=0.3.23", features = ["env-filter", "json"] }

@@ -32,7 +32,7 @@ use crate::tconn::alpn::TconnProtocol;
 //    1 TLS encrypted content type
 //
 // That is, total encapsulation overhead is 24/25 bytes.
-pub fn tconn_mtu(raw_fd: RawFd, alpn_protocol: TconnProtocol) -> u32 {
+pub fn tconn_mtu(raw_fd: RawFd, alpn_protocol: TconnProtocol) -> i32 {
     let max_seg = tcp_max_seg(raw_fd).unwrap_or(1448);
 
     let mtu = match alpn_protocol {
@@ -40,7 +40,7 @@ pub fn tconn_mtu(raw_fd: RawFd, alpn_protocol: TconnProtocol) -> u32 {
         TconnProtocol::V2 => max_seg - 5 - 2 - 16 - 1,
     };
 
-    mtu.clamp(1280, 1500)
+    mtu.clamp(1280, 1500).try_into().unwrap()
 }
 
 fn tcp_max_seg(raw_fd: RawFd) -> Result<u32, Error> {

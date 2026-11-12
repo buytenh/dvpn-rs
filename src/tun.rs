@@ -1,6 +1,6 @@
 /*
  * dvpn, a multipoint vpn implementation
- * Copyright (C) 2024 Lennert Buytenhek
+ * Copyright (C) 2024, 2026 Lennert Buytenhek
  *
  * This library is free software; you can redistribute it and/or modify
  * it under the terms of the GNU Lesser General Public License version
@@ -17,23 +17,22 @@
  * Boston, MA 02110-1301, USA.
  */
 
-use std::io::Error;
+use std::{io::Error, net::IpAddr};
 
 use tokio_tun::Tun;
 
-use crate::{NodeId, itf};
+use crate::NodeId;
 
-pub fn new(template: &str, mtu: u32, local_id: &NodeId) -> Result<Tun, Error> {
+pub fn new(template: &str, mtu: i32, local_id: &NodeId) -> Result<Tun, Error> {
     let tun = Tun::builder()
         .name(template)
-        .packet_info(true)
-        .try_build()
+        .address(IpAddr::V6(local_id.to_link_local()), 10)
+        .address(IpAddr::V6(local_id.to_orchid()), 128)
+        .mtu(mtu)
+        .packet_info()
+        .up()
+        .build_one()
         .map_err(|err| Error::other(format!("Error building TUN interface: {}", err)))?;
-
-    itf::set_mtu(tun.name(), mtu)?;
-    itf::set_state(tun.name(), true)?;
-    itf::add_v6_addr(tun.name(), &local_id.to_link_local(), 10)?;
-    itf::add_v6_addr(tun.name(), &local_id.to_orchid(), 128)?;
 
     Ok(tun)
 }

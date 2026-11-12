@@ -17,16 +17,9 @@
  * Boston, MA 02110-1301, USA.
  */
 
-use std::{
-    ffi::CString,
-    fs::File,
-    io::{Error, Write},
-    net::Ipv6Addr,
-    process::Command,
-};
+use std::{io::Error, net::Ipv6Addr, process::Command};
 
-use libc::if_nametoindex;
-use tracing::{debug, trace};
+use tracing::trace;
 
 trait CommandRun {
     fn run(&mut self) -> Result<(), Error>;
@@ -48,22 +41,6 @@ impl CommandRun for Command {
             }
         })
     }
-}
-
-pub fn add_v6_addr(itf: &str, addr: &Ipv6Addr, prefix_len: u8) -> Result<(), Error> {
-    debug!(
-        itf,
-        addr = format!("{}/{}", addr, prefix_len),
-        "adding interface address"
-    );
-
-    Command::new("ip")
-        .arg("addr")
-        .arg("add")
-        .arg(format!("{}/{}", addr, prefix_len))
-        .arg("dev")
-        .arg(itf)
-        .run()
 }
 
 pub fn add_v6_route_direct(addr: &Ipv6Addr, itf: &str) -> Result<(), Error> {
@@ -94,41 +71,4 @@ pub fn del_v6_route_direct(addr: &Ipv6Addr, itf: &str) -> Result<(), Error> {
         .arg("dev")
         .arg(itf)
         .run()
-}
-
-pub fn set_mtu(itf: &str, mtu: u32) -> Result<(), Error> {
-    debug!(itf, mtu, "setting interface MTU");
-
-    Command::new("ip")
-        .arg("link")
-        .arg("set")
-        .arg(itf)
-        .arg("mtu")
-        .arg(format!("{}", mtu))
-        .run()
-}
-
-pub fn set_state(itf: &str, up: bool) -> Result<(), Error> {
-    if up {
-        debug!(itf, "bringing interface up");
-    } else {
-        debug!(itf, "bringing interface down");
-    }
-
-    Command::new("ip")
-        .arg("link")
-        .arg("set")
-        .arg(itf)
-        .arg(if up { "up" } else { "down " })
-        .run()?;
-
-    if up {
-        File::create(format!("/proc/sys/net/ipv6/conf/{}/disable_ipv6", itf))?.write_all(b"0")?;
-    }
-
-    Ok(())
-}
-
-pub fn ifindex(itf: &str) -> Result<u32, Error> {
-    Ok(unsafe { if_nametoindex(CString::new(itf)?.as_ptr()) })
 }

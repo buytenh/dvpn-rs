@@ -88,7 +88,7 @@ where
             buf[0..2].copy_from_slice(&u16::to_ne_bytes(0)); // flags
             buf[2..4].copy_from_slice(&u16::to_be_bytes(IPV6_ETHERTYPE)); // proto
 
-            tun.send_all(&buf[..4 + len]).await?;
+            tun.send(&buf[..4 + len]).await?;
         } else {
             trace!(itf = tun.name(), "received keepalive from tconn");
         }
@@ -106,7 +106,7 @@ where
     loop {
         match timeout_at(deadline, tun.recv(&mut buf[..])).await {
             Ok(ret) => {
-                let n = ret?;
+                let n = ret?.len();
 
                 let buf = &mut buf[..n];
 

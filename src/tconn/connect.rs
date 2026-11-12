@@ -134,6 +134,8 @@ pub async fn connect(
 
                         let tun = tun::new("dvpn%d", tconn_mtu(raw_fd, tconn_protocol), &local_id)?;
 
+                        let ifindex = tun.index().unwrap();
+
                         debug!(
                             ?local_id,
                             name,
@@ -141,6 +143,7 @@ pub async fn connect(
                             ?peer_id,
                             ?peer_type,
                             itf = tun.name(),
+                            ifindex,
                             "created tun interface"
                         );
 
@@ -151,7 +154,7 @@ pub async fn connect(
                         // tconn_shutdown_rx must be declared before peer_guard, so that
                         // peer_guard is dropped first in case this Future is cancelled.
                         let (tconn_shutdown_rx, mut peer_guard) = dgp_task
-                            .new_direct_peer(&name, &peer_id, tun.name(), true, peer_type)
+                            .new_direct_peer(&name, &peer_id, tun.name(), ifindex, true, peer_type)
                             .await;
 
                         tokio::select! {

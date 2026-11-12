@@ -53,6 +53,7 @@ impl DgpTask {
         name: &'a str,
         peer_id: &'a NodeId,
         itf: &'a str,
+        ifindex: u32,
         connect: bool,
         peer_type: PeerType,
     ) -> (oneshot::Receiver<oneshot::Sender<()>>, DirectPeerGuard<'a>) {
@@ -65,11 +66,6 @@ impl DgpTask {
             ?peer_type,
             "establishing new direct peer",
         );
-
-        let ifindex = itf::ifindex(itf).unwrap();
-
-        // TODO: make this non-lethal
-        assert_ne!(ifindex, 0);
 
         let metric = None;
         let is_customer = peer_type.is_customer();
