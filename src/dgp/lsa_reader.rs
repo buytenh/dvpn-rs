@@ -20,6 +20,7 @@
 use std::io::{Error, ErrorKind};
 
 use tokio::io::{AsyncRead, AsyncReadExt};
+use tracing::info;
 
 use crate::{
     dgp::LSA_MAX_SIZE,
@@ -66,9 +67,17 @@ impl<'a, R: AsyncRead + Unpin> LsaReader<'a, R> {
                     if self.offset + lsa_length > self.buf.capacity() {
                         self.scoot();
 
-                        // TODO: should not happen as we allocate LSA_MAX_SIZE capacity
+                        // This should not happen, as we allocate LSA_MAX_SIZE capacity.
+                        // (If it does happen for some reason, we need to shrink the buffer
+                        // again at some point.)
                         if lsa_length > self.buf.capacity() {
-                            // TODO: shrink the buffer again at some point
+                            info!(
+                                buf_len = self.buf.len(),
+                                buf_capacity = self.buf.capacity(),
+                                lsa_length,
+                                "extending LsaReader buffer"
+                            );
+
                             self.buf.reserve(lsa_length - self.buf.len());
                         }
                     }
