@@ -73,7 +73,9 @@ where
                 continue;
             }
             Ok(Ok(Some(lsa))) => {
-                total_batch_size += lsa.serialised_length();
+                let lsa_serialised_length = lsa.serialised_length();
+
+                total_batch_size += lsa_serialised_length;
 
                 debug!(
                     ?local_id,
@@ -81,6 +83,7 @@ where
                     ?peer_id,
                     id = ?lsa.id(),
                     version = format_args!("{:010x?}", lsa.version()),
+                    lsa_serialised_length,
                     total_batch_size,
                     "received LSA"
                 );
@@ -115,7 +118,9 @@ where
                     break;
                 }
                 Ok(Ok(Some(lsa))) => {
-                    total_batch_size += lsa.serialised_length();
+                    let lsa_serialised_length = lsa.serialised_length();
+
+                    total_batch_size += lsa_serialised_length;
 
                     debug!(
                         ?local_id,
@@ -123,6 +128,7 @@ where
                         ?peer_id,
                         id = ?lsa.id(),
                         version = format_args!("{:010x?}", lsa.version()),
+                        lsa_serialised_length,
                         total_batch_size,
                         "received follow-up LSA"
                     );
