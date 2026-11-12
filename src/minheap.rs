@@ -153,6 +153,10 @@ where
 
         (value_key.1, value_key.0)
     }
+
+    pub fn heap(&self) -> &[(V, K)] {
+        &self.heap
+    }
 }
 
 impl<K: Clone + Eq + Hash, V> Default for MinHeap<K, V>

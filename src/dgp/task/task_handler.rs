@@ -27,6 +27,7 @@ use std::{
 use futures::StreamExt;
 use openssl::pkey::{PKey, Private};
 use tokio::{
+    signal::unix::{SignalKind, signal},
     sync::{mpsc, oneshot, watch},
     task::spawn,
 };
@@ -109,6 +110,16 @@ pub async fn dgp_task(
 
     let mut listens = FuturePool::new();
 
+    let mut rib_dump_handler = pin!(async {
+        let mut stream = signal(SignalKind::user_defined1()).unwrap();
+
+        loop {
+            stream.recv().await;
+
+            println!("{}", loc_rib_handle.inner.lock().unwrap());
+        }
+    });
+
     let mut dgp_local_lsa_updater = pin!(dgp_local_lsa_updater(
         local_lsa_update_rx,
         &dgp_task_state_handle,
@@ -168,6 +179,7 @@ pub async fn dgp_task(
             },
             _ = connects.next() => { },
             _ = listens.next() => { },
+            _ = &mut rib_dump_handler => { running = false; },
             _ = &mut dgp_local_lsa_updater => { running = false; },
             _ = &mut dgp_monitor => { running = false; },
             _ = &mut route_builder => { running = false; },

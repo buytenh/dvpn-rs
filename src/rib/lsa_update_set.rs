@@ -17,10 +17,7 @@
  * Boston, MA 02110-1301, USA.
  */
 
-use std::{
-    collections::{BTreeMap, HashMap},
-    fmt::Debug,
-};
+use std::{collections::BTreeMap, fmt::Debug};
 
 use tracing::debug;
 
@@ -32,7 +29,7 @@ pub struct LsaUpdateSet<T> {
     name: String,
 
     next_seq: u64,
-    nodeid_to_update_seq: HashMap<NodeId, u64>,
+    nodeid_to_update_seq: BTreeMap<NodeId, u64>,
     seq_to_update: BTreeMap<u64, LsaUpdate<T>>,
 }
 
@@ -43,7 +40,7 @@ impl<T: Debug> LsaUpdateSet<T> {
         LsaUpdateSet {
             name,
             next_seq: 0,
-            nodeid_to_update_seq: HashMap::new(),
+            nodeid_to_update_seq: BTreeMap::new(),
             seq_to_update: BTreeMap::new(),
         }
     }

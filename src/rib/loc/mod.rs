@@ -18,6 +18,7 @@
  */
 
 mod cmp;
+mod display;
 mod handle;
 mod subscribe;
 mod update;
@@ -58,7 +59,7 @@ struct LocRibLsaSet {
     lsas: MinHeap<NodeId, LocRibLsa>,
 }
 
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub enum LocRibLsa {
     Valid(Arc<Lsa<Valid<Rib>>>, Instant),
     Invalid(Arc<Lsa<Valid<Remote>>>, String),
