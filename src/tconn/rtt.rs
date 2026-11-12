@@ -32,26 +32,34 @@ pub async fn rtt_monitor<'a, F>(
     peer_guard: &mut DirectPeerGuard<'a>,
     log_metric_change: F,
 ) where
-    F: Fn(Option<u16>, Option<u16>),
+    F: Fn(Option<u16>, Option<u16>, Option<u16>, &VecDeque<u16>),
 {
     let mut rtts = VecDeque::new();
 
     loop {
         sleep(SAMPLE_INTERVAL).await;
 
-        if rtts.len() >= NUM_SAMPLES {
-            rtts.pop_front();
-        }
+        let removed_sample = if rtts.len() >= NUM_SAMPLES {
+            rtts.pop_front()
+        } else {
+            None
+        };
         rtts.push_back(tcp_rtt(raw_fd).unwrap());
 
         let metric = rtts.iter().min().copied();
 
-        trace!(raw_fd, metric, ?rtts, "new RTT sample");
+        trace!(
+            name = peer_guard.name(),
+            metric,
+            removed_sample,
+            ?rtts,
+            "RTT sampled"
+        );
 
         let previous_metric = peer_guard.update_metric(metric);
 
         if previous_metric != metric {
-            log_metric_change(previous_metric, metric);
+            log_metric_change(previous_metric, metric, removed_sample, &rtts);
         }
     }
 }

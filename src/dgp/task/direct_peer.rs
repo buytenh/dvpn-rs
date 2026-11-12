@@ -251,6 +251,10 @@ impl DirectPeer {
 }
 
 impl<'a> DirectPeerGuard<'a> {
+    pub fn name(&self) -> &str {
+        self.name
+    }
+
     pub fn update_metric(&mut self, metric: Option<u16>) -> Option<u16> {
         let prev_metric = self.metric;
 

@@ -221,20 +221,26 @@ async fn listen_connection(
                         );
                     }
                 },
-                _ = rtt_monitor(raw_fd, &mut peer_guard, |previous_metric, rtt| {
-                    info!(
-                        ?local_id,
-                        ?listen_addr,
-                        ?remote_addr,
-                        name,
-                        ?peer_id,
-                        ?peer_type,
-                        itf = tun.name(),
-                        previous_metric,
-                        rtt,
-                        "updating peer RTT"
-                    );
-                }) => { },
+                _ = rtt_monitor(
+                    raw_fd,
+                    &mut peer_guard,
+                    |previous_metric, metric, removed_sample, rtts| {
+                        info!(
+                            ?local_id,
+                            ?listen_addr,
+                            ?remote_addr,
+                            name,
+                            ?peer_id,
+                            ?peer_type,
+                            itf = tun.name(),
+                            previous_metric,
+                            metric,
+                            removed_sample,
+                            ?rtts,
+                            "updating peer metric"
+                        );
+                    },
+                ) => { },
             }
 
             peer_guard.sync_stop_dgp().await;
