@@ -92,6 +92,7 @@ pub async fn listen(
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 async fn listen_connection(
     local_id: NodeId,
     pkey: Arc<PKey<Private>>,

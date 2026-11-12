@@ -115,6 +115,7 @@ impl DgpTask {
                         inner.local_lsa.add_peer(
                             peer_id,
                             &PeerInfo {
+                                #[allow(clippy::unnecessary_literal_unwrap)]
                                 metric: metric.unwrap_or(METRIC_UNKNOWN),
                                 is_customer,
                                 is_transit,

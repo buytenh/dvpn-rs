@@ -116,6 +116,7 @@ impl<T: Debug> LsaUpdate<T> {
         }
     }
 
+    #[allow(clippy::type_complexity)]
     pub fn split(self) -> (Option<Arc<Lsa<Valid<T>>>>, Option<Arc<Lsa<Valid<T>>>>) {
         match self {
             LsaUpdate::Add { lsa } => (None, Some(lsa)),

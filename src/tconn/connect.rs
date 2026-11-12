@@ -50,6 +50,7 @@ use crate::{
 
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
 
+#[allow(clippy::too_many_arguments)]
 pub async fn connect(
     local_id: NodeId,
     pkey: Arc<PKey<Private>>,
