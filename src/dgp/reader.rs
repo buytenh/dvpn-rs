@@ -37,6 +37,7 @@ use crate::{
 };
 
 const BATCH_TIME: Duration = Duration::from_millis(100);
+const BATCH_SIZE_CUTOFF: usize = 1048576;
 
 pub async fn reader<T, F>(
     stream: &mut T,
@@ -63,6 +64,8 @@ where
     loop {
         debug_assert_eq!(updates.len(), 0);
 
+        let mut total_batch_size = 0;
+
         match timeout(KEEPALIVE_TIMEOUT, lsa_reader.read()).await {
             Ok(Ok(None)) => {
                 trace!(?local_id, name, ?peer_id, "received keepalive");
@@ -70,12 +73,15 @@ where
                 continue;
             }
             Ok(Ok(Some(lsa))) => {
+                total_batch_size += lsa.serialised_length();
+
                 debug!(
                     ?local_id,
                     name,
                     ?peer_id,
                     id = ?lsa.id(),
                     version = format_args!("{:010x?}", lsa.version()),
+                    total_batch_size,
                     "received LSA"
                 );
 
@@ -95,20 +101,29 @@ where
 
         let batch_until = Instant::now() + BATCH_TIME;
 
-        loop {
+        while total_batch_size < BATCH_SIZE_CUTOFF {
             match timeout_at(batch_until, lsa_reader.read()).await {
                 Ok(Ok(None)) => {
-                    debug!(?local_id, name, ?peer_id, "end of batch");
+                    debug!(
+                        ?local_id,
+                        name,
+                        ?peer_id,
+                        total_batch_size,
+                        "received end of batch marker"
+                    );
 
                     break;
                 }
                 Ok(Ok(Some(lsa))) => {
+                    total_batch_size += lsa.serialised_length();
+
                     debug!(
                         ?local_id,
                         name,
                         ?peer_id,
                         id = ?lsa.id(),
                         version = format_args!("{:010x?}", lsa.version()),
+                        total_batch_size,
                         "received follow-up LSA"
                     );
 
@@ -118,11 +133,27 @@ where
                 }
                 Ok(Err(err)) => return Err(err),
                 Err(_) => {
-                    info!(?local_id, name, ?peer_id, "batch read timeout");
+                    info!(
+                        ?local_id,
+                        name,
+                        ?peer_id,
+                        total_batch_size,
+                        "batch read timeout"
+                    );
 
                     break;
                 }
             }
+        }
+
+        if total_batch_size >= BATCH_SIZE_CUTOFF {
+            debug!(
+                ?local_id,
+                name,
+                ?peer_id,
+                total_batch_size,
+                "splitting up oversized batch"
+            );
         }
 
         adj_rib_in.update(take(&mut updates));
