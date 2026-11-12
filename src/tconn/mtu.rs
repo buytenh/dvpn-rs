@@ -40,10 +40,10 @@ pub fn tconn_mtu(raw_fd: RawFd, alpn_protocol: TconnProtocol) -> i32 {
         TconnProtocol::V2 => max_seg - 5 - 2 - 16 - 1,
     };
 
-    mtu.clamp(1280, 1500).try_into().unwrap()
+    mtu.clamp(1280, 1500)
 }
 
-fn tcp_max_seg(raw_fd: RawFd) -> Result<u32, Error> {
+fn tcp_max_seg(raw_fd: RawFd) -> Result<i32, Error> {
     let mut max_seg: i32 = 0;
 
     let mut len = mem::size_of_val(&max_seg) as libc::socklen_t;
@@ -58,8 +58,12 @@ fn tcp_max_seg(raw_fd: RawFd) -> Result<u32, Error> {
         )
     };
 
-    if res == 0 && usize::try_from(len) == Ok(mem::size_of_val(&max_seg)) {
-        Ok(max_seg as u32)
+    if res == 0 {
+        if usize::try_from(len) == Ok(mem::size_of_val(&max_seg)) && max_seg >= 556 {
+            Ok(max_seg)
+        } else {
+            Ok(556)
+        }
     } else {
         Err(Error::last_os_error())
     }
