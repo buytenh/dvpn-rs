@@ -79,8 +79,6 @@ impl Display for LocRib {
                     }
                 }
             }
-
-            writeln!(f)?;
         }
 
         writeln!(f, "subscribers:")?;
