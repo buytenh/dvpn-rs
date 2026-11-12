@@ -49,7 +49,7 @@ pub async fn dgp_local_lsa_updater(
         while let Err(refill_moment) = tbf.try_consume_token() {
             info!(
                 wait = ?refill_moment.duration_since(Instant::now()),
-                "throttling local LSA update"
+                "throttling local LSA insertion into LOC-RIB"
             );
 
             if let Ok(Err(_)) = timeout_at(refill_moment, local_lsa_update_rx.changed()).await {
@@ -61,7 +61,7 @@ pub async fn dgp_local_lsa_updater(
 
         debug!(
             version = format_args!("{:#012x}", local_lsa.version()),
-            "updating local LSA"
+            "inserting updated local LSA into LOC-RIB"
         );
 
         loc_rib_handle.update_local_lsa(local_lsa);

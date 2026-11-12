@@ -130,7 +130,7 @@ impl Lsa<Valid<Local>> {
         debug!(
             local_id = ?self.id(),
             new_version = format_args!("{:#012x}", new_version),
-            "bumping local LSA version"
+            "signing local LSA"
         );
 
         let system_time_version = Self::system_time_version();
@@ -140,7 +140,7 @@ impl Lsa<Valid<Local>> {
                 local_id = ?self.id(),
                 new_version = format_args!("{:#012x}", new_version),
                 system_time_version = format_args!("{:#012x}", system_time_version),
-                "new local LSA version is beyond current time"
+                "new local LSA version is past current current time"
             );
         }
 
