@@ -125,7 +125,7 @@ impl<'a, T: LsaCollection> Display for LsaCollectionValue<'a, T> {
         {
             let mut need_space = false;
 
-            for node_id in val.iter() {
+            for node_id in val {
                 if replace(&mut need_space, true) {
                     f.write_str(" ")?;
                 }

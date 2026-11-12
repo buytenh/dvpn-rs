@@ -40,10 +40,12 @@ pub struct DirectPeerGuard<'a> {
     name: &'a str,
     peer_id: &'a NodeId,
     itf: &'a str,
-    metric: u16,
+    metric: Option<u16>,
     is_customer: bool,
     is_transit: bool,
 }
+
+const METRIC_UNKNOWN: u16 = 10000;
 
 impl DgpTask {
     pub async fn new_direct_peer<'a>(
@@ -69,7 +71,7 @@ impl DgpTask {
         // TODO: make this non-lethal
         assert_ne!(ifindex, 0);
 
-        let metric = 10000;
+        let metric = None;
         let is_customer = peer_type.is_customer();
         let is_transit = peer_type.is_transit();
 
@@ -117,7 +119,7 @@ impl DgpTask {
                         inner.local_lsa.add_peer(
                             peer_id,
                             &PeerInfo {
-                                metric,
+                                metric: metric.unwrap_or(METRIC_UNKNOWN),
                                 is_customer,
                                 is_transit,
                             },
@@ -252,7 +254,7 @@ impl DirectPeer {
 }
 
 impl<'a> DirectPeerGuard<'a> {
-    pub fn update_metric(&mut self, metric: u16) -> u16 {
+    pub fn update_metric(&mut self, metric: Option<u16>) -> Option<u16> {
         let prev_metric = self.metric;
 
         if prev_metric != metric {
@@ -261,7 +263,7 @@ impl<'a> DirectPeerGuard<'a> {
             inner.local_lsa.add_peer(
                 self.peer_id,
                 &PeerInfo {
-                    metric,
+                    metric: metric.unwrap_or(METRIC_UNKNOWN),
                     is_customer: self.is_customer,
                     is_transit: self.is_transit,
                 },

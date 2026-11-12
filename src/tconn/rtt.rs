@@ -32,7 +32,7 @@ pub async fn rtt_monitor<'a, F>(
     peer_guard: &mut DirectPeerGuard<'a>,
     log_metric_change: F,
 ) where
-    F: Fn(u16, u16),
+    F: Fn(Option<u16>, Option<u16>),
 {
     let mut rtts = VecDeque::new();
 
@@ -44,7 +44,7 @@ pub async fn rtt_monitor<'a, F>(
         }
         rtts.push_back(tcp_rtt(raw_fd).unwrap());
 
-        let metric = rtts.iter().min().copied().unwrap_or(10000);
+        let metric = rtts.iter().min().copied();
 
         trace!(raw_fd, metric, ?rtts, "new RTT sample");
 
