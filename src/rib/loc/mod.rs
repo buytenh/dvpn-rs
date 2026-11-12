@@ -48,6 +48,7 @@ pub struct LocRib {
 
     #[allow(clippy::type_complexity)]
     pub subscribers: Vec<(
+        String,
         tokio::sync::watch::Sender<()>,
         Option<Arc<Mutex<LsaUpdateSet<Rib>>>>,
     )>,

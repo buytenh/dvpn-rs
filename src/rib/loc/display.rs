@@ -83,10 +83,10 @@ impl Display for LocRib {
 
         writeln!(f, "subscribers:")?;
 
-        for (_sender, set) in &self.subscribers {
+        for (name, _sender, set) in &self.subscribers {
             match set {
                 None => {
-                    writeln!(f, "    [notifications-only]")?;
+                    writeln!(f, "    [notifications only: \"{}\"]", name)?;
                 }
                 Some(set) => {
                     writeln!(f, "    {:?}", set.lock().unwrap())?;

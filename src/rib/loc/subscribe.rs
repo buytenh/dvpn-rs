@@ -27,7 +27,9 @@ use crate::{
 };
 
 impl LocRib {
-    pub fn subscribe_notifications(&mut self) -> watch::Receiver<()> {
+    pub fn subscribe_notifications(&mut self, name: impl Into<String>) -> watch::Receiver<()> {
+        let name = name.into();
+
         let (tx, rx) = watch::channel(());
 
         for node_id in self.lsa_sets.keys() {
@@ -37,18 +39,20 @@ impl LocRib {
             }
         }
 
-        self.subscribers.push((tx, None));
+        self.subscribers.push((name, tx, None));
 
         rx
     }
 
     pub fn subscribe_updates(
         &mut self,
-        name: String,
+        name: impl Into<String>,
     ) -> (watch::Receiver<()>, Arc<Mutex<LsaUpdateSet<Rib>>>) {
+        let name = name.into();
+
         let (tx, rx) = watch::channel(());
 
-        let mut update_set = LsaUpdateSet::new(name);
+        let mut update_set = LsaUpdateSet::new(&name);
 
         for node_id in self.lsa_sets.keys() {
             if let Some(best_lsa) = self.best_lsa(node_id) {
@@ -62,7 +66,7 @@ impl LocRib {
 
         let update_set = Arc::new(Mutex::new(update_set));
 
-        self.subscribers.push((tx, Some(update_set.clone())));
+        self.subscribers.push((name, tx, Some(update_set.clone())));
 
         (rx, update_set)
     }

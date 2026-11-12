@@ -34,7 +34,7 @@ pub async fn route_builder(
     dgp_task_state_handle: &DgpTaskStateHandle,
     loc_rib_handle: &LocRibHandle,
 ) {
-    let mut rx = loc_rib_handle.subscribe_notifications();
+    let mut rx = loc_rib_handle.subscribe_notifications("route builder");
 
     // Permit a maximum of 5 route table recomputations per second, with a burst of 5.
     let mut tbf = Tbf::new(5, 5);

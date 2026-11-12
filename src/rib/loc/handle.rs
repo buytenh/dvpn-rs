@@ -44,11 +44,14 @@ impl LocRibHandle {
         }
     }
 
-    pub fn subscribe_notifications(&self) -> Receiver<()> {
-        self.inner.lock().unwrap().subscribe_notifications()
+    pub fn subscribe_notifications(&self, name: impl Into<String>) -> Receiver<()> {
+        self.inner.lock().unwrap().subscribe_notifications(name)
     }
 
-    pub fn subscribe_updates(&self, name: String) -> (Receiver<()>, Arc<Mutex<LsaUpdateSet<Rib>>>) {
+    pub fn subscribe_updates(
+        &self,
+        name: impl Into<String>,
+    ) -> (Receiver<()>, Arc<Mutex<LsaUpdateSet<Rib>>>) {
         self.inner.lock().unwrap().subscribe_updates(name)
     }
 

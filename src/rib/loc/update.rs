@@ -191,7 +191,7 @@ impl LocRib {
 
     fn broadcast(&mut self, updates_out: Vec<LsaUpdate<Rib>>) {
         if !updates_out.is_empty() {
-            self.subscribers.retain(|(tx, update_set)| {
+            self.subscribers.retain(|(_name, tx, update_set)| {
                 if let Some(update_set) = update_set {
                     let mut update_set = update_set.lock().unwrap();
 
