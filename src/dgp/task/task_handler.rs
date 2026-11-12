@@ -110,16 +110,6 @@ pub async fn dgp_task(
 
     let mut listens = FuturePool::new();
 
-    let mut rib_dump_handler = pin!(async {
-        let mut stream = signal(SignalKind::user_defined1()).unwrap();
-
-        loop {
-            stream.recv().await;
-
-            println!("{}", loc_rib_handle.inner.lock().unwrap());
-        }
-    });
-
     let mut dgp_local_lsa_updater = pin!(dgp_local_lsa_updater(
         local_lsa_update_rx,
         &dgp_task_state_handle,
@@ -134,55 +124,62 @@ pub async fn dgp_task(
         &loc_rib_handle,
     ));
 
-    let mut running = true;
+    let mut rib_dump_handler = pin!(async {
+        let mut stream = signal(SignalKind::user_defined1()).unwrap();
 
-    // TODO: find a cleaner way to prevent: `async fn` resumed after completion
-    while running {
-        tokio::select! {
-            cmd = dgp_command_rx.recv() => {
-                let Some(cmd) = cmd else {
-                    break;
-                };
+        loop {
+            stream.recv().await;
 
-                match cmd {
-                    DgpCommand::Connect {
+            println!("{}", loc_rib_handle.inner.lock().unwrap());
+        }
+    });
+
+    loop {
+        let ret = tokio::select! {
+            ret = dgp_command_rx.recv() => ret.ok_or(()).map(Some),
+            _ = connects.next() => Ok(None),
+            _ = listens.next() => Ok(None),
+            _ = &mut dgp_local_lsa_updater => Err(()),
+            _ = &mut dgp_monitor => Err(()),
+            _ = &mut route_builder => Err(()),
+            _ = &mut rib_dump_handler => Err(()),
+        };
+
+        match ret {
+            Ok(None) => {}
+            Ok(Some(cmd)) => match cmd {
+                DgpCommand::Connect {
+                    name,
+                    peer_id,
+                    ifindex,
+                    dgp_shutdown_rx,
+                } => {
+                    connects.push(peer_connect(
+                        &local_id,
                         name,
                         peer_id,
                         ifindex,
+                        &loc_rib_handle,
                         dgp_shutdown_rx,
-                    } => {
-                        connects.push(peer_connect(
-                            &local_id,
-                            name,
-                            peer_id,
-                            ifindex,
-                            &loc_rib_handle,
-                            dgp_shutdown_rx,
-                        ));
-                    }
-                    DgpCommand::Listen {
+                    ));
+                }
+                DgpCommand::Listen {
+                    name,
+                    peer_id,
+                    ifindex,
+                    dgp_shutdown_rx,
+                } => {
+                    listens.push(peer_listen(
+                        &local_id,
                         name,
                         peer_id,
                         ifindex,
+                        &loc_rib_handle,
                         dgp_shutdown_rx,
-                    } => {
-                        listens.push(peer_listen(
-                            &local_id,
-                            name,
-                            peer_id,
-                            ifindex,
-                            &loc_rib_handle,
-                            dgp_shutdown_rx,
-                        ));
-                    }
+                    ));
                 }
             },
-            _ = connects.next() => { },
-            _ = listens.next() => { },
-            _ = &mut rib_dump_handler => { running = false; },
-            _ = &mut dgp_local_lsa_updater => { running = false; },
-            _ = &mut dgp_monitor => { running = false; },
-            _ = &mut route_builder => { running = false; },
+            Err(_) => break,
         }
     }
 }
