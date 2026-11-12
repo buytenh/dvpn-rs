@@ -31,11 +31,11 @@ impl<'a, T: LsaCollection> Graph for &'a T {
         // TODO: don't build Vec here
         let mut edges = Vec::<(NodePlane<'a>, u16)>::new();
 
-        if !from.transit_disallowed {
-            edges.push((NodePlane::new(from.node, true), 0));
-        }
-
         if let Some(from_lsa) = self.best_lsa(from.node) {
+            if !from.transit_disallowed {
+                edges.push((NodePlane::new(from.node, true), 0));
+            }
+
             for (to_id, forward) in from_lsa.peers() {
                 if let Some(to_lsa) = self.best_lsa(to_id)
                     && let Some(reverse) = to_lsa.peer_info(from.node)
@@ -43,20 +43,21 @@ impl<'a, T: LsaCollection> Graph for &'a T {
                     let forward_transit = forward.is_transit && reverse.is_customer;
                     let forward_customer = forward.is_customer && reverse.is_transit;
 
-                    let mut to_transit_disallowed = None;
+                    let forward_epeer = !forward_transit && !forward_customer;
 
-                    if !from.transit_disallowed {
-                        if forward_transit {
-                            to_transit_disallowed = Some(false)
-                        } else if !forward_customer {
-                            to_transit_disallowed = Some(true)
-                        }
-                    } else if forward_customer {
-                        to_transit_disallowed = Some(true)
+                    // F_transit -> T_transit [-> T_nontransit] iff transit or ipeer
+                    if !from.transit_disallowed && forward_transit {
+                        edges.push((NodePlane::new(to_id, false), forward.metric));
                     }
 
-                    if let Some(to_transit_disallowed) = to_transit_disallowed {
-                        edges.push((NodePlane::new(to_id, to_transit_disallowed), forward.metric));
+                    // F_transit -> T_nontransit iff epeer
+                    if !from.transit_disallowed && forward_epeer {
+                        edges.push((NodePlane::new(to_id, true), forward.metric));
+                    }
+
+                    // [F_transit ->] F_nontransit -> T_nontransit iff ipeer or customer
+                    if from.transit_disallowed && forward_customer {
+                        edges.push((NodePlane::new(to_id, true), forward.metric));
                     }
                 }
             }
