@@ -194,7 +194,7 @@ pub async fn connect(
                                         "updating peer metric"
                                     );
                                 },
-                            ) => { },
+                            ) => {},
                         }
 
                         peer_guard.sync_stop_dgp().await;

@@ -78,7 +78,7 @@ pub async fn monitor(local_id: &NodeId, loc_rib_handle: &LocRibHandle) {
                     }
                 }
             },
-            _ = monitor_connections.next() => { },
+            _ = monitor_connections.next() => {},
         }
     }
 }

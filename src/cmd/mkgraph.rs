@@ -117,8 +117,8 @@ pub async fn mkgraph(config: Option<&str>, mode: &Option<MkgraphMode>) -> Result
     };
 
     tokio::select! {
-        _ = dgp_monitor => { },
-        _ = ctrl_c_monitor => { },
+        _ = dgp_monitor => {},
+        _ = ctrl_c_monitor => {},
     }
 
     if image_written {

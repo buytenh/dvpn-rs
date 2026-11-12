@@ -98,8 +98,8 @@ pub async fn rtmon(config: Option<&str>) -> Result<(), Error> {
     };
 
     tokio::select! {
-        _ = dgp_monitor => { },
-        _ = ctrl_c_monitor => { },
+        _ = dgp_monitor => {},
+        _ = ctrl_c_monitor => {},
     }
 
     Ok(())

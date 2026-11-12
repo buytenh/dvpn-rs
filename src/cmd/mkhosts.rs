@@ -47,8 +47,8 @@ pub async fn mkhosts(config: Option<&str>, suffix: &Option<String>) -> Result<()
     });
 
     tokio::select! {
-        _ = monitor => { },
-        _ = shutdown_rx => { },
+        _ = monitor => {},
+        _ = shutdown_rx => {},
         _ = time::sleep(Duration::from_secs(10)) => {
             eprintln!("timeout reading from remote")
         },

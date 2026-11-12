@@ -240,7 +240,7 @@ async fn listen_connection(
                             "updating peer metric"
                         );
                     },
-                ) => { },
+                ) => {},
             }
 
             peer_guard.sync_stop_dgp().await;
