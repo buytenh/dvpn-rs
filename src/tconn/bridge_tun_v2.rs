@@ -34,7 +34,7 @@ const IPV6_ETHERTYPE: u16 = 0x86DD;
 const KEEPALIVE_INTERVAL: u64 = 15;
 const KEEPALIVE_TIMEOUT: Duration = Duration::from_secs(20);
 
-const MAX_PACKET_SIZE: usize = 16384;
+const MAX_PACKET_SIZE: usize = 1500;
 
 pub async fn bridge_tun_v2<T>(stream: T, tun: &Tun) -> Result<(), Error>
 where
