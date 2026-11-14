@@ -22,6 +22,7 @@ mod cmd;
 use std::{io::Error, panic, process};
 
 use clap::{Parser, Subcommand};
+use tokio::runtime::{Builder, LocalOptions};
 
 #[derive(Debug, Parser)]
 struct Args {
@@ -129,8 +130,17 @@ pub enum MkgraphMode {
     Transit,
 }
 
-#[tokio::main]
-async fn main() -> Result<(), Error> {
+fn main() {
+    Builder::new_current_thread()
+        .enable_io()
+        .enable_time()
+        .build_local(LocalOptions::default())
+        .unwrap()
+        .block_on(async_main())
+        .unwrap();
+}
+
+async fn async_main() -> Result<(), Error> {
     {
         tracing_subscriber::fmt::fmt()
             .with_env_filter(tracing_subscriber::EnvFilter::from_default_env())

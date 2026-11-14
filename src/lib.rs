@@ -29,14 +29,18 @@ pub mod lsa;
 mod minheap;
 mod nodeid;
 pub mod rib;
+mod set_thread_name;
 mod spf;
 mod tbf;
 pub mod tconn;
+mod threaded_spawn;
 mod tun;
 
 pub use config::Config;
 pub use future_pool::FuturePool;
 pub use minheap::MinHeap;
 pub use nodeid::{NODE_ID_LEN, NodeId};
+pub use set_thread_name::set_thread_name;
 pub use spf::spf;
 pub use tbf::Tbf;
+pub use threaded_spawn::threaded_spawn;

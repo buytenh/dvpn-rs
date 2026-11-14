@@ -37,7 +37,6 @@ use openssl::{
 use tokio::{
     io::BufReader,
     net::{TcpListener, TcpStream},
-    spawn,
     time::timeout,
 };
 use tokio_openssl::SslStream;
@@ -47,10 +46,11 @@ use crate::{
     NodeId,
     config::PeerType,
     dgp::DgpTask,
+    set_thread_name,
     tconn::{
         ALPN_PROTOCOLS, HANDSHAKE_TIMEOUT, alpn::TconnProtocol, bridge_tun, rtt_monitor, tconn_mtu,
     },
-    tun,
+    threaded_spawn, tun,
 };
 
 pub async fn listen(
@@ -69,16 +69,19 @@ pub async fn listen(
         match listener.accept().await {
             Ok((stream, remote_addr)) => {
                 // TODO: save join handle somewhere
-                spawn(listen_connection(
-                    local_id,
-                    pkey.clone(),
-                    x509_certificate.clone(),
-                    dgp_task.clone(),
-                    listen_addr,
-                    stream,
-                    remote_addr,
-                    configured_peers.clone(),
-                ));
+                threaded_spawn(
+                    format!("{}", remote_addr),
+                    listen_connection(
+                        local_id,
+                        pkey.clone(),
+                        x509_certificate.clone(),
+                        dgp_task.clone(),
+                        listen_addr,
+                        stream,
+                        remote_addr,
+                        configured_peers.clone(),
+                    ),
+                );
             }
             Err(err) => {
                 info!(
@@ -173,6 +176,8 @@ async fn listen_connection(
                 ?tconn_protocol,
                 "TLS handshake complete",
             );
+
+            set_thread_name(&name);
 
             let raw_fd = tls_stream.get_ref().get_ref().as_raw_fd();
 

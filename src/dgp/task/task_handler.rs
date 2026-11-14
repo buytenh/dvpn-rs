@@ -28,8 +28,8 @@ use futures::StreamExt;
 use openssl::pkey::{PKey, Private};
 use tokio::{
     signal::unix::{SignalKind, signal},
+    spawn,
     sync::{mpsc, oneshot, watch},
-    task::spawn,
 };
 use tracing::debug;
 
