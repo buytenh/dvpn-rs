@@ -5,7 +5,7 @@ fn main() {
         "cargo:rustc-env=GIT_VERSION={}",
         String::from_utf8(
             Command::new("git")
-                .args(["describe", "--tags", "--always"])
+                .args(["describe", "--tags", "--always", "--dirty"])
                 .output()
                 .unwrap()
                 .stdout
