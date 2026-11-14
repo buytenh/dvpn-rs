@@ -119,7 +119,7 @@ async fn listen_connection(
     let ssl_ctx = server_ssl_context(&pkey, &x509_certificate, configured_peers.clone())?;
     let ssl = Ssl::new(&ssl_ctx)?;
 
-    let stream = BufReader::new(stream);
+    let stream = BufReader::with_capacity(65536, stream);
 
     let mut tls_stream = SslStream::new(ssl, stream)?;
 
