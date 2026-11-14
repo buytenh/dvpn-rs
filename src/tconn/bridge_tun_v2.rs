@@ -76,7 +76,7 @@ where
                 .await
                 .unwrap_or_else(|_| Err(Error::new(ErrorKind::TimedOut, "Packet read timeout")))?;
 
-            trace!(len, itf = tun.name(), "forwarding packet from tconn to tun");
+            trace!(itf = tun.name(), len, "forwarding packet from tconn to tun");
 
             buf[0..2].copy_from_slice(&u16::to_ne_bytes(0)); // flags
             buf[2..4].copy_from_slice(&u16::to_be_bytes(IPV6_ETHERTYPE)); // proto
@@ -88,63 +88,103 @@ where
     }
 }
 
-// TODO: coalesce records in the tun-to-tconn direction
+const MAX_TLS_RECORD_SIZE: usize = 16384;
+
 async fn tun_to_tconn<T>(stream: &mut T, tun: &Tun) -> Result<(), Error>
 where
     T: AsyncWrite + Unpin,
 {
-    let mut buf = [0; 4 + MAX_PACKET_SIZE];
+    let mut buf = [0; 2 + MAX_TLS_RECORD_SIZE];
 
     let mut deadline = Instant::now();
 
     loop {
-        match timeout_at(deadline, tun.recv(&mut buf[..])).await {
-            Ok(ret) => {
-                let n = ret?.len();
+        let mut offset: usize = 0;
 
-                let buf = &mut buf[..n];
+        loop {
+            let read_into = offset.saturating_sub(2);
+            let buf = &mut buf[read_into..];
 
-                if buf.len() < 4 {
-                    warn!(
-                        itf = tun.name(),
-                        len = buf.len(),
-                        "received undersized packet from tun interface"
-                    );
-                    continue;
-                }
-
-                let flags = u16::from_ne_bytes(buf[0..2].try_into().unwrap());
-                let proto = u16::from_be_bytes(buf[2..4].try_into().unwrap());
-
-                if flags != 0 || proto != IPV6_ETHERTYPE {
-                    warn!(
-                        itf = tun.name(),
-                        flags = format_args!("{:#06x}", flags),
-                        proto = format_args!("{:#06x}", proto),
-                        "received packet from tun interface with invalid flags or protocol",
-                    );
-                    continue;
-                }
-
-                let Ok(len) = u16::try_from(n - 4) else {
-                    warn!(
-                        itf = tun.name(),
-                        n, "unable to map received tun packet length to u16",
-                    );
-                    continue;
-                };
-
-                trace!(len, itf = tun.name(), "forwarding packet from tun to tconn");
-
-                buf[2..4].copy_from_slice(&len.to_be_bytes());
-                stream.write_all(&buf[2..]).await?;
+            if buf.len() < 4 + MAX_PACKET_SIZE {
+                break;
             }
-            Err(_) => {
-                trace!(itf = tun.name(), "sending tconn keepalive");
 
-                stream.write_all(&[0, 0]).await?;
+            // Save two trailing bytes of previous packet
+            let buf0 = buf[0];
+            let buf1 = buf[1];
+
+            let ret = if offset == 0 {
+                timeout_at(deadline, tun.recv(buf))
+                    .await
+                    .unwrap_or(Err(Error::from(ErrorKind::WouldBlock)))
+            } else {
+                tun.try_recv(buf)
+            }
+            .map(|pkt| pkt.len());
+
+            let flags = u16::from_ne_bytes(buf[0..2].try_into().unwrap());
+            let proto = u16::from_be_bytes(buf[2..4].try_into().unwrap());
+
+            // Restore two trailing bytes of previous packet
+            buf[0] = buf0;
+            buf[1] = buf1;
+
+            match ret {
+                Ok(n) => {
+                    if n < 4 {
+                        warn!(
+                            itf = tun.name(),
+                            len = buf.len(),
+                            "received undersized packet from tun interface"
+                        );
+                        continue;
+                    }
+
+                    if flags != 0 || proto != IPV6_ETHERTYPE {
+                        warn!(
+                            itf = tun.name(),
+                            flags = format_args!("{:#06x}", flags),
+                            proto = format_args!("{:#06x}", proto),
+                            "received packet from tun interface with invalid flags or protocol",
+                        );
+                        continue;
+                    }
+
+                    let Ok(len) = u16::try_from(n - 4) else {
+                        warn!(
+                            itf = tun.name(),
+                            n, "unable to map received tun packet length to u16",
+                        );
+                        continue;
+                    };
+
+                    trace!(
+                        itf = tun.name(),
+                        read_into, offset, len, "forwarding packet from tun to tconn"
+                    );
+
+                    buf[2..4].copy_from_slice(&len.to_be_bytes());
+
+                    offset = read_into + n;
+                }
+                Err(err) if err.kind() == ErrorKind::WouldBlock => {
+                    if offset == 0 {
+                        trace!(itf = tun.name(), "sending tconn keepalive");
+
+                        buf[2..4].copy_from_slice(&[0, 0]);
+
+                        offset = 4;
+                    }
+
+                    break;
+                }
+                Err(err) => {
+                    return Err(err);
+                }
             }
         }
+
+        stream.write_all(&buf[2..offset]).await?;
 
         deadline = Instant::now()
             + Duration::from_millis(
