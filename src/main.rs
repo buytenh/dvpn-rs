@@ -170,7 +170,8 @@ async fn async_main() -> Result<(), Error> {
         Some(Tool::ShowKeyIdHex { key }) => cmd::show_key_id_hex(key),
         Some(Tool::Version) => {
             println!(
-                "dvpn {} ({})",
+                "dvpn {} {} ({})",
+                env!("PROFILE"),
                 env!("CARGO_PKG_VERSION"),
                 env!("GIT_VERSION")
             );

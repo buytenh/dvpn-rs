@@ -13,5 +13,10 @@ fn main() {
         .unwrap()
     );
 
+    println!(
+        "cargo:rustc-env=PROFILE={}",
+        std::env::var("PROFILE").unwrap()
+    );
+
     println!("cargo:rustc-rerun-if-changed=.git/HEAD");
 }
