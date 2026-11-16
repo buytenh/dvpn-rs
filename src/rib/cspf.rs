@@ -32,7 +32,7 @@ impl<'a, T: LsaCollection> Graph for &'a T {
         let mut edges = Vec::<(NodePlane<'a>, u16)>::new();
 
         if let Some(from_lsa) = self.best_lsa(from.node) {
-            if !from.transit_disallowed {
+            if !from.transit_forgone {
                 edges.push((NodePlane::new(from.node, true), 0));
             }
 
@@ -46,17 +46,17 @@ impl<'a, T: LsaCollection> Graph for &'a T {
                     let forward_epeer = !forward_transit && !forward_customer;
 
                     // F_transit -> T_transit [-> T_nontransit] iff transit or ipeer
-                    if !from.transit_disallowed && forward_transit {
+                    if !from.transit_forgone && forward_transit {
                         edges.push((NodePlane::new(to_id, false), forward.metric));
                     }
 
                     // F_transit -> T_nontransit iff epeer
-                    if !from.transit_disallowed && forward_epeer {
+                    if !from.transit_forgone && forward_epeer {
                         edges.push((NodePlane::new(to_id, true), forward.metric));
                     }
 
                     // [F_transit ->] F_nontransit -> T_nontransit iff ipeer or customer
-                    if from.transit_disallowed && forward_customer {
+                    if from.transit_forgone && forward_customer {
                         edges.push((NodePlane::new(to_id, true), forward.metric));
                     }
                 }
@@ -70,14 +70,14 @@ impl<'a, T: LsaCollection> Graph for &'a T {
 #[derive(Clone, Copy, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub struct NodePlane<'a> {
     pub node: &'a NodeId,
-    pub transit_disallowed: bool,
+    pub transit_forgone: bool,
 }
 
 impl<'a> NodePlane<'a> {
-    pub fn new(node_id: &'a NodeId, transit_disallowed: bool) -> NodePlane<'a> {
+    pub fn new(node_id: &'a NodeId, transit_forgone: bool) -> NodePlane<'a> {
         NodePlane {
             node: node_id,
-            transit_disallowed,
+            transit_forgone,
         }
     }
 }
