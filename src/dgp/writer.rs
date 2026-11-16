@@ -41,17 +41,14 @@ const DAMPEN_TIME: Duration = Duration::from_millis(10);
 
 pub async fn writer<T>(
     stream: &mut T,
-    name: Option<&str>,
+    name: &str,
     peer_id: Option<&NodeId>,
     loc_rib_handle: &LocRibHandle,
 ) -> Result<(), Error>
 where
     T: AsyncWrite + Unpin,
 {
-    let (mut rx, update_set) = loc_rib_handle.subscribe_updates(match name {
-        None => "DGP-writer".to_owned(),
-        Some(name) => format!("DGP-writer({})", name),
-    });
+    let (mut rx, update_set) = loc_rib_handle.subscribe_updates(format!("DGP-writer({})", name));
 
     let mut send_keepalive_at = Instant::now() + Duration::from_millis(10);
 

@@ -96,7 +96,7 @@ async fn monitor_connection(
 
     let err = tokio::select! {
         ret = dgp::reader_dummy(&mut read_half) => { ret },
-        ret = dgp::writer(&mut write_half, Some(&name), None, loc_rib_handle) => { ret },
+        ret = dgp::writer(&mut write_half, &name, None, loc_rib_handle) => { ret },
     };
 
     debug!(

@@ -41,8 +41,7 @@ const BATCH_SIZE_CUTOFF: usize = 1048576;
 
 pub async fn reader<T, F>(
     stream: &mut T,
-    local_id: Option<&NodeId>,
-    name: Option<&str>,
+    name: &str,
     peer_id: &NodeId,
     update: F,
 ) -> Result<(), Error>
@@ -52,12 +51,7 @@ where
 {
     let mut lsa_reader = LsaReader::new(stream);
 
-    let mut adj_rib_in = AdjRibIn::new(
-        name.map(|name| name.to_string())
-            .unwrap_or_else(|| format!("{}", peer_id)),
-        local_id,
-        update,
-    );
+    let mut adj_rib_in = AdjRibIn::new(name.to_string(), update);
 
     let mut updates = Vec::new();
 
@@ -68,7 +62,7 @@ where
 
         match timeout(KEEPALIVE_TIMEOUT, lsa_reader.read()).await {
             Ok(Ok(None)) => {
-                trace!(?local_id, name, ?peer_id, "received keepalive");
+                trace!(name, ?peer_id, "received keepalive");
 
                 continue;
             }
@@ -78,7 +72,6 @@ where
                 total_batch_size += lsa_serialised_length;
 
                 debug!(
-                    ?local_id,
                     name,
                     ?peer_id,
                     id = ?lsa.id(),
@@ -91,12 +84,12 @@ where
                 updates.push(lsa);
             }
             Ok(Err(err)) => {
-                info!(?local_id, name, ?peer_id, ?err, "receive error");
+                info!(name, ?peer_id, ?err, "receive error");
 
                 return Err(err);
             }
             Err(_) => {
-                debug!(?local_id, name, ?peer_id, "keepalive timeout");
+                debug!(name, ?peer_id, "keepalive timeout");
 
                 return Err(Error::from(ErrorKind::TimedOut));
             }
@@ -108,7 +101,6 @@ where
             match timeout_at(batch_until, lsa_reader.read()).await {
                 Ok(Ok(None)) => {
                     debug!(
-                        ?local_id,
                         name,
                         ?peer_id,
                         total_batch_size,
@@ -123,7 +115,6 @@ where
                     total_batch_size += lsa_serialised_length;
 
                     debug!(
-                        ?local_id,
                         name,
                         ?peer_id,
                         id = ?lsa.id(),
@@ -139,13 +130,7 @@ where
                 }
                 Ok(Err(err)) => return Err(err),
                 Err(_) => {
-                    info!(
-                        ?local_id,
-                        name,
-                        ?peer_id,
-                        total_batch_size,
-                        "batch read timeout"
-                    );
+                    info!(name, ?peer_id, total_batch_size, "batch read timeout");
 
                     break;
                 }
@@ -154,7 +139,6 @@ where
 
         if total_batch_size >= BATCH_SIZE_CUTOFF {
             debug!(
-                ?local_id,
                 name,
                 ?peer_id,
                 total_batch_size,

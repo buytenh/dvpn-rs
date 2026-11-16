@@ -25,24 +25,17 @@ use crate::{NodeId, dgp, rib::LocRibHandle};
 
 pub async fn reader_writer(
     mut stream: TcpStream,
-    local_id: &NodeId,
     name: &str,
     peer_id: &NodeId,
     loc_rib_handle: &LocRibHandle,
 ) -> Result<(), Error> {
     let (mut read_half, mut write_half) = stream.split();
 
-    let reader = dgp::reader(
-        &mut read_half,
-        Some(local_id),
-        Some(name),
-        peer_id,
-        |updates| {
-            loc_rib_handle.update_remote(peer_id, updates);
-        },
-    );
+    let reader = dgp::reader(&mut read_half, name, peer_id, |updates| {
+        loc_rib_handle.update_remote(peer_id, updates);
+    });
 
-    let writer = dgp::writer(&mut write_half, Some(name), Some(peer_id), loc_rib_handle);
+    let writer = dgp::writer(&mut write_half, name, Some(peer_id), loc_rib_handle);
 
     tokio::select! {
         ret = reader => { ret },

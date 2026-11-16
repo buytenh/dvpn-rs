@@ -28,14 +28,12 @@ use crate::{
 };
 
 #[derive(Debug)]
-pub struct AdjRibIn<'a, F>
+pub struct AdjRibIn<F>
 where
     F: FnMut(Vec<LsaUpdate<Remote>>),
 {
     // For debug messages.
     instance_name: String,
-    // Reject received LSAs for this node ID as AdjRibInLsa::InvalidLocal(_).
-    local_id: Option<&'a NodeId>,
     update: F,
 
     serialised_bytes: usize,
@@ -45,20 +43,18 @@ where
 #[derive(Debug)]
 enum AdjRibInLsa {
     ValidRemote(Arc<Lsa<Valid<Remote>>>),
-    InvalidLocal(Lsa<Unverified>),
     InvalidRemote(Lsa<Invalid>),
 }
 
 const MAX_RIB_BYTES: usize = 1048576;
 
-impl<'a, F> AdjRibIn<'a, F>
+impl<F> AdjRibIn<F>
 where
     F: FnMut(Vec<LsaUpdate<Remote>>),
 {
-    pub fn new(instance_name: String, local_id: Option<&'a NodeId>, update: F) -> AdjRibIn<'a, F> {
+    pub fn new(instance_name: String, update: F) -> AdjRibIn<F> {
         AdjRibIn {
             instance_name,
-            local_id,
             update,
 
             serialised_bytes: 0,
@@ -80,20 +76,6 @@ where
 
     fn update_single(&mut self, updates: &mut Vec<LsaUpdate<Remote>>, lsa: Lsa<Unverified>) {
         if !lsa.is_withdrawal() {
-            if let Some(local_id) = self.local_id
-                && *local_id == *lsa.id()
-            {
-                info!(
-                    instance_name = self.instance_name,
-                    ?local_id,
-                    id = ?lsa.id(),
-                    ?lsa,
-                    "rejecting local node LSA received from peer"
-                );
-                self.insert(AdjRibInLsa::InvalidLocal(lsa));
-                return;
-            }
-
             if self.serialised_bytes + lsa.serialised_length() > MAX_RIB_BYTES {
                 info!(
                     instance_name = self.instance_name,
@@ -109,7 +91,6 @@ where
                 Err(lsa) => {
                     info!(
                         instance_name = self.instance_name,
-                        local_id = ?self.local_id,
                         id = ?lsa.id(),
                         first_validation_error = lsa.first_validation_error(),
                         ?lsa,
@@ -143,7 +124,6 @@ where
         } else {
             info!(
                 instance_name = self.instance_name,
-                local_id = ?self.local_id,
                 id = ?lsa.id(),
                 "received possibly spurious LSA deletion"
             );
@@ -181,7 +161,7 @@ where
     }
 }
 
-impl<'a, F> Drop for AdjRibIn<'a, F>
+impl<F> Drop for AdjRibIn<F>
 where
     F: FnMut(Vec<LsaUpdate<Remote>>),
 {
@@ -194,7 +174,6 @@ impl AdjRibInLsa {
     pub fn id(&self) -> &NodeId {
         match self {
             AdjRibInLsa::ValidRemote(lsa) => lsa.id(),
-            AdjRibInLsa::InvalidLocal(lsa) => lsa.id(),
             AdjRibInLsa::InvalidRemote(lsa) => lsa.id(),
         }
     }
@@ -202,7 +181,6 @@ impl AdjRibInLsa {
     pub fn serialised_length(&self) -> usize {
         match self {
             AdjRibInLsa::ValidRemote(lsa) => lsa.serialised_length(),
-            AdjRibInLsa::InvalidLocal(lsa) => lsa.serialised_length(),
             AdjRibInLsa::InvalidRemote(lsa) => lsa.serialised_length(),
         }
     }
