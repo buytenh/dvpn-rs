@@ -34,7 +34,7 @@ mod spf;
 mod tbf;
 pub mod tconn;
 mod threaded_spawn;
-mod tun;
+pub mod tun;
 
 pub use config::Config;
 pub use future_pool::FuturePool;

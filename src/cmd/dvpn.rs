@@ -24,7 +24,7 @@ use std::{
     time::Duration,
 };
 
-use dvpn::{Config, cert, dgp::DgpTask, tconn, threaded_spawn};
+use dvpn::{Config, cert, dgp::DgpTask, tconn, threaded_spawn, tun};
 use tokio::{signal, time::sleep};
 use tracing::debug;
 
@@ -38,6 +38,8 @@ pub async fn dvpn(config: Option<&str>) -> Result<(), Error> {
             .expect("no private key available")
             .clone(),
     );
+
+    let _tun_anchor = tun::new_addr_anchor(&config.local_id).unwrap();
 
     let x509_certificate = Arc::new(cert::generate_self_signed(&pkey).unwrap());
 

@@ -23,8 +23,21 @@ use tokio_tun::Tun;
 
 use crate::NodeId;
 
+pub fn new_addr_anchor(local_id: &NodeId) -> Result<Tun, Error> {
+    Tun::builder()
+        .name("dvpnaddr")
+        .address(IpAddr::V6(local_id.to_orchid()), 128)
+        .build_one()
+        .map_err(|err| {
+            Error::other(format!(
+                "Error building address anchor TUN interface: {}",
+                err
+            ))
+        })
+}
+
 pub fn new(template: &str, mtu: i32, local_id: &NodeId) -> Result<Tun, Error> {
-    let tun = Tun::builder()
+    Tun::builder()
         .name(template)
         .address(IpAddr::V6(local_id.to_link_local()), 10)
         .address(IpAddr::V6(local_id.to_orchid()), 128)
@@ -32,7 +45,5 @@ pub fn new(template: &str, mtu: i32, local_id: &NodeId) -> Result<Tun, Error> {
         .packet_info()
         .up()
         .build_one()
-        .map_err(|err| Error::other(format!("Error building TUN interface: {}", err)))?;
-
-    Ok(tun)
+        .map_err(|err| Error::other(format!("Error building TUN interface: {}", err)))
 }
