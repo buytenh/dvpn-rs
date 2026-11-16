@@ -110,7 +110,7 @@ pub trait CspfCollection: LsaCollection + Sized {
         let mut visited = HashSet::new();
 
         spf(
-            &self,
+            self,
             &NodePlane::new(root_id, false),
             |from_id, to_id, cost| {
                 //

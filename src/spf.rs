@@ -54,7 +54,7 @@ impl<T> PartialOrd for PredecessorCost<T> {
     }
 }
 
-pub fn spf<T, U, F>(graph: &T, root: &U, mut spf_tree_edge_found: F)
+pub fn spf<T, U, F>(graph: T, root: &U, mut spf_tree_edge_found: F)
 where
     T: Graph<Vertex = U>,
     U: Copy + Hash + Ord,
@@ -152,7 +152,7 @@ mod test {
         edges: &'a [(char, char, u16)],
     }
 
-    impl Graph for Edges<'_> {
+    impl Graph for &Edges<'_> {
         type Vertex = char;
 
         fn edges(&self, from: &char) -> impl Iterator<Item = (char, u16)> {
