@@ -101,39 +101,4 @@ fn test() {
             "ADV_PATH has invalid length 1"
         );
     }
-
-    {
-        let mut lsa = lsa.clone();
-
-        *lsa.root
-            .attr_set
-            .get_mut(&AttrKey::new(ATTR_TYPE_ADV_PATH))
-            .unwrap() = AttrValue::new(false, &[][..]);
-
-        let lsa = lsa::deserialise(lsa.sign().serialise()).unwrap().unwrap();
-
-        assert_eq!(
-            lsa.validate().unwrap_err().first_validation_error(),
-            "ADV_PATH is empty"
-        );
-    }
-
-    {
-        let mut lsa = lsa.clone();
-
-        lsa.root
-            .attr_set
-            .get_mut(&AttrKey::new(ATTR_TYPE_ADV_PATH))
-            .unwrap()
-            .data
-            .value_mut()
-            .unwrap()[0] ^= 0xff;
-
-        let lsa = lsa::deserialise(lsa.sign().serialise()).unwrap().unwrap();
-
-        assert_eq!(
-            lsa.validate().unwrap_err().first_validation_error(),
-            "ADV_PATH doesn't start with node ID"
-        );
-    }
 }

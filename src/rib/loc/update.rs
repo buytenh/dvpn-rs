@@ -100,6 +100,10 @@ impl LocRib {
 
         let adv_path = lsa.adv_path();
 
+        if !adv_path.ends_with(&[*lsa.id()]) {
+            return Err("LSA ADV_PATH doesn't start with node ID".to_owned());
+        }
+
         if adv_path.contains(&self.local_id) {
             return Err(format!(
                 "LSA ADV_PATH contains local node ID {}",
@@ -109,7 +113,7 @@ impl LocRib {
 
         if !adv_path.starts_with(&[*peer_id]) {
             return Err(format!(
-                "LSA received from {} but ADV_PATH starts with {}",
+                "LSA received from {} but ADV_PATH ends with {}",
                 peer_id, adv_path[0]
             ));
         }

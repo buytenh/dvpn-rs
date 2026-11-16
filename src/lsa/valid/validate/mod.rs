@@ -95,14 +95,8 @@ impl Lsa<Unverified> {
                 false => match &val.data {
                     AttrData::Set(_) => Err("ADV_PATH is a TLV".to_owned()),
                     AttrData::Value(val) => {
-                        let len = val.len();
-
-                        if (len % NODE_ID_LEN) != 0 {
-                            Err(format!("ADV_PATH has invalid length {}", len))
-                        } else if len < NODE_ID_LEN {
-                            Err("ADV_PATH is empty".to_owned())
-                        } else if val[len - NODE_ID_LEN..] != self.id.id()[..] {
-                            Err("ADV_PATH doesn't start with node ID".to_owned())
+                        if (val.len() % NODE_ID_LEN) != 0 {
+                            Err(format!("ADV_PATH has invalid length {}", val.len()))
                         } else {
                             Ok(())
                         }
