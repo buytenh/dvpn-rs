@@ -19,7 +19,7 @@ tokio = { version = "=1.54.1", features = ["full"] }
 tokio-openssl = "=0.6.3"
 tokio-tun = "=1.0.0"
 tracing = "=0.1.44"
-tracing-subscriber = { version = "=0.3.23", features = ["env-filter", "json"] }
+tracing-subscriber = { version = "=0.3.23", features = ["env-filter"] }
 
 [profile.release]
 debug = 1
