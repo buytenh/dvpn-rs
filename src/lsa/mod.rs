@@ -28,7 +28,6 @@ pub mod valid;
 mod wire;
 
 use std::{
-    borrow::Cow,
     collections::{BTreeMap, btree_map},
     fmt::Debug,
 };
@@ -37,6 +36,7 @@ pub use collection::LsaCollection;
 pub use deserialise::{deserialise, serialised_lsa_length};
 pub use invalid::Invalid;
 pub use serialise::serialise_withdrawal_into;
+use smallvec::SmallVec;
 pub use unverified::Unverified;
 pub use valid::{PeerInfo, Valid};
 
@@ -84,7 +84,7 @@ impl AttrSet {
 #[derive(Clone, Debug, Eq)]
 pub struct AttrKey {
     attr_type: u64,
-    key: Option<Cow<'static, [u8]>>,
+    key: Option<SmallVec<[u8; 32]>>,
 }
 
 impl AttrKey {
@@ -95,7 +95,7 @@ impl AttrKey {
         }
     }
 
-    pub fn new_with_key<T: Into<Cow<'static, [u8]>>>(attr_type: u64, key: T) -> Self {
+    pub fn new_with_key<T: Into<SmallVec<[u8; 32]>>>(attr_type: u64, key: T) -> Self {
         AttrKey {
             attr_type,
             key: Some(key.into()),
@@ -110,7 +110,7 @@ pub struct AttrValue {
 }
 
 impl AttrValue {
-    pub fn new<T: Into<Cow<'static, [u8]>>>(is_signed: bool, value: T) -> Self {
+    pub fn new<T: Into<SmallVec<[u8; 8]>>>(is_signed: bool, value: T) -> Self {
         AttrValue {
             is_signed,
             data: AttrData::Value(value.into()),
@@ -127,7 +127,7 @@ impl AttrValue {
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 enum AttrData {
-    Value(Cow<'static, [u8]>),
+    Value(SmallVec<[u8; 8]>),
     Set(AttrSet),
 }
 
@@ -153,9 +153,10 @@ impl AttrData {
         }
     }
 
-    pub fn value_mut(&mut self) -> Option<&mut Vec<u8>> {
+    #[cfg(test)]
+    pub fn value_mut(&mut self) -> Option<&mut SmallVec<[u8; 8]>> {
         match self {
-            AttrData::Value(value) => Some(value.to_mut()),
+            AttrData::Value(value) => Some(value),
             AttrData::Set(_) => None,
         }
     }

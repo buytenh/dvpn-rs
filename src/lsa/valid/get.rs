@@ -99,7 +99,7 @@ impl<T> Lsa<Valid<T>> {
 
     pub fn peer_info(&self, peer_id: &NodeId) -> Option<PeerInfo> {
         Some(Self::to_peer_info(self.root.attr_set.get(
-            &AttrKey::new_with_key(ATTR_TYPE_PEER, peer_id.id()[..].to_owned()),
+            &AttrKey::new_with_key(ATTR_TYPE_PEER, &peer_id.id()[..]),
         )?))
     }
 
@@ -213,7 +213,7 @@ mod test {
 
         lsa.root.attr_set.insert(
             AttrKey::new(ATTR_TYPE_VERSION),
-            AttrValue::new(true, version),
+            AttrValue::new(true, &version[..]),
         );
 
         let lsa = lsa.sign_internal();

@@ -95,7 +95,7 @@ fn test() {
 
         lsa.root
             .attr_set
-            .get_mut(&AttrKey::new_with_key(ATTR_TYPE_PEER, peer_id_bytes))
+            .get_mut(&AttrKey::new_with_key(ATTR_TYPE_PEER, &peer_id_bytes[..]))
             .unwrap()
             .is_signed = false;
 
@@ -112,7 +112,7 @@ fn test() {
 
         *lsa.root
             .attr_set
-            .get_mut(&AttrKey::new_with_key(ATTR_TYPE_PEER, peer_id_bytes))
+            .get_mut(&AttrKey::new_with_key(ATTR_TYPE_PEER, &peer_id_bytes[..]))
             .unwrap() = AttrValue::new(true, &[][..]);
 
         let lsa = lsa::deserialise(lsa.sign().serialise()).unwrap().unwrap();
@@ -128,7 +128,7 @@ fn test() {
 
         lsa.root
             .attr_set
-            .get_mut(&AttrKey::new_with_key(ATTR_TYPE_PEER, peer_id_bytes))
+            .get_mut(&AttrKey::new_with_key(ATTR_TYPE_PEER, &peer_id_bytes[..]))
             .unwrap()
             .data
             .set_mut()
@@ -149,7 +149,7 @@ fn test() {
 
         lsa.root
             .attr_set
-            .get_mut(&AttrKey::new_with_key(ATTR_TYPE_PEER, peer_id_bytes))
+            .get_mut(&AttrKey::new_with_key(ATTR_TYPE_PEER, &peer_id_bytes[..]))
             .unwrap()
             .data
             .set_mut()
@@ -172,7 +172,7 @@ fn test() {
 
         *lsa.root
             .attr_set
-            .get_mut(&AttrKey::new_with_key(ATTR_TYPE_PEER, peer_id_bytes))
+            .get_mut(&AttrKey::new_with_key(ATTR_TYPE_PEER, &peer_id_bytes[..]))
             .unwrap()
             .data
             .set_mut()
@@ -194,7 +194,7 @@ fn test() {
 
         *lsa.root
             .attr_set
-            .get_mut(&AttrKey::new_with_key(ATTR_TYPE_PEER, peer_id_bytes))
+            .get_mut(&AttrKey::new_with_key(ATTR_TYPE_PEER, &peer_id_bytes[..]))
             .unwrap()
             .data
             .set_mut()
@@ -216,7 +216,7 @@ fn test() {
 
         lsa.root
             .attr_set
-            .get_mut(&AttrKey::new_with_key(ATTR_TYPE_PEER, peer_id_bytes))
+            .get_mut(&AttrKey::new_with_key(ATTR_TYPE_PEER, &peer_id_bytes[..]))
             .unwrap()
             .data
             .set_mut()
@@ -237,7 +237,7 @@ fn test() {
 
         lsa.root
             .attr_set
-            .get_mut(&AttrKey::new_with_key(ATTR_TYPE_PEER, peer_id_bytes))
+            .get_mut(&AttrKey::new_with_key(ATTR_TYPE_PEER, &peer_id_bytes[..]))
             .unwrap()
             .data
             .set_mut()
@@ -260,7 +260,7 @@ fn test() {
 
         *lsa.root
             .attr_set
-            .get_mut(&AttrKey::new_with_key(ATTR_TYPE_PEER, peer_id_bytes))
+            .get_mut(&AttrKey::new_with_key(ATTR_TYPE_PEER, &peer_id_bytes[..]))
             .unwrap()
             .data
             .set_mut()
@@ -282,7 +282,7 @@ fn test() {
 
         *lsa.root
             .attr_set
-            .get_mut(&AttrKey::new_with_key(ATTR_TYPE_PEER, peer_id_bytes))
+            .get_mut(&AttrKey::new_with_key(ATTR_TYPE_PEER, &peer_id_bytes[..]))
             .unwrap()
             .data
             .set_mut()

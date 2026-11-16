@@ -199,7 +199,7 @@ impl<'a> LsaDeserialiseBuf<'a> {
                     )
                 })?;
 
-                AttrKey::new_with_key(attr_type, keybytes.to_owned())
+                AttrKey::new_with_key(attr_type, keybytes)
             } else {
                 AttrKey::new(attr_type)
             };
@@ -238,7 +238,7 @@ impl<'a> LsaDeserialiseBuf<'a> {
                     LsaDeserialiseBuf::new(valuebytes).deserialise_attr_set()?,
                 )
             } else {
-                AttrValue::new(is_signed, valuebytes.to_owned())
+                AttrValue::new(is_signed, valuebytes)
             };
 
             attr_set.insert(key, value);

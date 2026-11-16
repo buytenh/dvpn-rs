@@ -51,22 +51,19 @@ impl Lsa<Valid<Local>> {
 
         attr_set.insert(
             AttrKey::new(ATTR_TYPE_ADV_PATH),
-            AttrValue::new(false, node_id.id()[..].to_owned()),
+            AttrValue::new(false, &node_id.id()[..]),
         );
 
         if let Some(node_name) = node_name {
             attr_set.insert(
                 AttrKey::new(ATTR_TYPE_NODE_NAME),
-                AttrValue::new(true, node_name.as_bytes().to_owned()),
+                AttrValue::new(true, node_name.as_bytes()),
             );
         }
 
         attr_set.insert(
             AttrKey::new(ATTR_TYPE_VERSION),
-            AttrValue::new(
-                true,
-                (Self::system_time_version() - 1).to_be_bytes()[..].to_owned(),
-            ),
+            AttrValue::new(true, &(Self::system_time_version() - 1).to_be_bytes()[..]),
         );
 
         attr_set.insert(
@@ -96,7 +93,7 @@ impl Lsa<Valid<Local>> {
 
         attr_set.insert(
             AttrKey::new(PEER_ATTR_TYPE_METRIC),
-            AttrValue::new(true, info.metric.to_be_bytes()[..].to_owned()),
+            AttrValue::new(true, &info.metric.to_be_bytes()[..]),
         );
 
         let flags = match (info.is_transit, info.is_customer) {
@@ -108,20 +105,19 @@ impl Lsa<Valid<Local>> {
 
         attr_set.insert(
             AttrKey::new(PEER_ATTR_TYPE_FLAGS),
-            AttrValue::new(true, flags),
+            AttrValue::new(true, &flags[..]),
         );
 
         self.root.attr_set.insert(
-            AttrKey::new_with_key(ATTR_TYPE_PEER, node_id.id()[..].to_owned()),
+            AttrKey::new_with_key(ATTR_TYPE_PEER, &node_id.id()[..]),
             AttrValue::new_set(true, AttrSet::new(attr_set)),
         );
     }
 
     pub fn del_peer(&mut self, node_id: &NodeId) {
-        self.root.attr_set.remove(&AttrKey::new_with_key(
-            ATTR_TYPE_PEER,
-            node_id.id()[..].to_owned(),
-        ));
+        self.root
+            .attr_set
+            .remove(&AttrKey::new_with_key(ATTR_TYPE_PEER, &node_id.id()[..]));
     }
 
     pub fn sign(&mut self) -> Lsa<Valid<Rib>> {
@@ -146,7 +142,7 @@ impl Lsa<Valid<Local>> {
 
         self.root.attr_set.insert(
             AttrKey::new(ATTR_TYPE_VERSION),
-            AttrValue::new(true, new_version.to_be_bytes()[..].to_owned()),
+            AttrValue::new(true, &new_version.to_be_bytes()[..]),
         );
 
         self.sign_internal()

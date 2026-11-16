@@ -13,6 +13,7 @@ libc = "=0.2.191"
 light-ini = "=0.2.1"
 openssl = "=0.10.81"
 rand = "=0.8.8"
+smallvec = { version = "=1.11.0", features = ["const_generics"] }
 socket2 = { version = "=0.6.5", features =  ["all"] }
 time = { version = "=0.3.55", features = ["formatting", "local-offset"] }
 tokio = { version = "=1.54.1", features = ["full"] }
