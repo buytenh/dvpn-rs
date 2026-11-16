@@ -49,6 +49,8 @@ enum AdjRibInLsa {
     InvalidRemote(Lsa<Invalid>),
 }
 
+const MAX_RIB_BYTES: usize = 1048576;
+
 impl<'a, F> AdjRibIn<'a, F>
 where
     F: FnMut(Vec<LsaUpdate<Remote>>),
@@ -92,6 +94,17 @@ where
                 return;
             }
 
+            if self.serialised_bytes + lsa.serialised_length() > MAX_RIB_BYTES {
+                info!(
+                    instance_name = self.instance_name,
+                    self.serialised_bytes,
+                    id = ?lsa.id(),
+                    ?lsa,
+                    "dropping received LSA due to RIB size limit reached"
+                );
+                return;
+            }
+
             match lsa.validate() {
                 Err(lsa) => {
                     info!(
@@ -132,7 +145,7 @@ where
                 instance_name = self.instance_name,
                 local_id = ?self.local_id,
                 id = ?lsa.id(),
-                "received spurious LSA deletion"
+                "received possibly spurious LSA deletion"
             );
         }
     }
