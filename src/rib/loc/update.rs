@@ -98,19 +98,19 @@ impl LocRib {
             return Err("LSA is for local node".to_owned());
         }
 
-        if lsa.adv_path_contains(&self.local_id) {
+        let adv_path = lsa.adv_path();
+
+        if adv_path.contains(&self.local_id) {
             return Err(format!(
                 "LSA ADV_PATH contains local node ID {}",
                 self.local_id
             ));
         }
 
-        let first_adv_path_node = lsa.adv_path_element(0);
-
-        if peer_id != first_adv_path_node {
+        if !adv_path.starts_with(&[*peer_id]) {
             return Err(format!(
                 "LSA received from {} but ADV_PATH starts with {}",
-                peer_id, first_adv_path_node
+                peer_id, adv_path[0]
             ));
         }
 
