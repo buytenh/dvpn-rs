@@ -43,10 +43,10 @@ pub async fn dgp_local_lsa_updater(
     loc_rib_handle: &LocRibHandle,
 ) {
     // Permit a maximum of 5 local LSA updates per second, with a burst of 5.
-    let mut tbf = Tbf::new(5, 5);
+    let mut tbf = Tbf::new(5, 5, Instant::now());
 
     while local_lsa_update_rx.changed().await.is_ok() {
-        while let Err(refill_moment) = tbf.try_consume_token() {
+        while let Err(refill_moment) = tbf.try_consume_token(Instant::now) {
             info!(
                 wait = ?refill_moment.duration_since(Instant::now()),
                 "throttling local LSA insertion into LOC-RIB"

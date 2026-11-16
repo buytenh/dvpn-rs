@@ -37,10 +37,10 @@ pub async fn route_builder(
     let mut rx = loc_rib_handle.subscribe_notifications("route builder");
 
     // Permit a maximum of 5 route table recomputations per second, with a burst of 5.
-    let mut tbf = Tbf::new(5, 5);
+    let mut tbf = Tbf::new(5, 5, Instant::now());
 
     while rx.changed().await.is_ok() {
-        while let Err(refill_moment) = tbf.try_consume_token() {
+        while let Err(refill_moment) = tbf.try_consume_token(Instant::now) {
             info!(
                 wait = ?refill_moment.duration_since(Instant::now()),
                 "throttling routing table update"

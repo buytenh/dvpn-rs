@@ -18,6 +18,7 @@
  */
 
 #![feature(gethostname)]
+#![feature(thread_sleep_until)]
 
 mod base32hex;
 pub mod cert;
