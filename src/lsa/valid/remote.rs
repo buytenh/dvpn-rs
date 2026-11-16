@@ -99,8 +99,6 @@ mod test {
 
         let lsa = lsa.rib(&prepend_id);
 
-        assert_eq!(lsa.adv_path_len(), 2);
-        assert_eq!(*lsa.adv_path_element(0), prepend_id);
-        assert_eq!(*lsa.adv_path_element(1), local_id);
+        assert_eq!(lsa.adv_path(), [prepend_id, local_id]);
     }
 }

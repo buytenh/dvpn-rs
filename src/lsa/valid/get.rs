@@ -45,45 +45,6 @@ impl<T> Lsa<Valid<T>> {
         .unwrap()
     }
 
-    pub fn adv_path_len(&self) -> usize {
-        self.root
-            .attr_set
-            .get(&AttrKey::new(ATTR_TYPE_ADV_PATH))
-            .unwrap()
-            .data
-            .value()
-            .unwrap()
-            .len()
-            / NODE_ID_LEN
-    }
-
-    pub fn adv_path_element(&self, index: usize) -> &NodeId {
-        let val = &self
-            .root
-            .attr_set
-            .get(&AttrKey::new(ATTR_TYPE_ADV_PATH))
-            .unwrap()
-            .data
-            .value()
-            .unwrap();
-
-        let offset = index * NODE_ID_LEN;
-
-        let node_id_bytes: &[u8; NODE_ID_LEN] = val[offset..][..NODE_ID_LEN].try_into().unwrap();
-
-        node_id_bytes.into()
-    }
-
-    pub fn adv_path_contains(&self, node_id: &NodeId) -> bool {
-        for i in 0..self.adv_path_len() {
-            if self.adv_path_element(i) == node_id {
-                return true;
-            }
-        }
-
-        false
-    }
-
     pub fn peers(&self) -> impl Iterator<Item = (&NodeId, PeerInfo)> {
         self.root.attr_set.iter().filter_map(|(k, v)| {
             if k.attr_type == ATTR_TYPE_PEER {
@@ -219,12 +180,6 @@ mod test {
         let lsa = lsa.sign_internal();
 
         assert_eq!(lsa.adv_path(), &[local_id]);
-
-        assert_eq!(lsa.adv_path_len(), 1);
-
-        assert_eq!(*lsa.adv_path_element(0), local_id);
-
-        assert!(lsa.adv_path_contains(&local_id));
 
         assert_eq!(lsa.peers().collect::<Vec<_>>().len(), 1);
 

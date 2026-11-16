@@ -109,7 +109,7 @@ fn map_lsa<'a>(
         }
 
         if let Some(peer_id) = peer_id
-            && lsa_ref.adv_path_contains(peer_id)
+            && lsa_ref.adv_path().contains(peer_id)
         {
             return None;
         }
