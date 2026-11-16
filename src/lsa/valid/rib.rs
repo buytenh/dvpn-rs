@@ -46,6 +46,10 @@ impl Lsa<Valid<Rib>> {
         }
     }
 
+    pub fn serialised_length(&self) -> usize {
+        self.state.kind.serialised.len()
+    }
+
     pub fn serialise(&self) -> &[u8] {
         &self.state.kind.serialised
     }

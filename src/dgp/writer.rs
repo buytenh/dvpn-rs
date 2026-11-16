@@ -28,11 +28,11 @@ use tokio::{
     time,
     time::{Instant, timeout_at},
 };
-use tracing::debug;
+use tracing::{debug, warn};
 
 use crate::{
     NodeId,
-    dgp::KEEPALIVE_INTERVAL,
+    dgp::{KEEPALIVE_INTERVAL, LSA_MAX_SIZE},
     lsa::{Lsa, Valid, serialise_withdrawal_into, valid::Rib},
     rib::LocRibHandle,
 };
@@ -105,14 +105,20 @@ fn map_lsa<'a>(
     lsa: Option<&'a Arc<Lsa<Valid<Rib>>>>,
     peer_id: Option<&NodeId>,
 ) -> Option<&'a Arc<Lsa<Valid<Rib>>>> {
-    if let Some(lsa_ref) = lsa.as_ref()
-        && let Some(peer_id) = peer_id
-        && lsa_ref.adv_path_contains(peer_id)
-    {
-        None
-    } else {
-        lsa
+    if let Some(lsa_ref) = lsa.as_ref() {
+        if lsa_ref.serialised_length() > LSA_MAX_SIZE {
+            warn!(?peer_id, node_id = ?lsa.map(|lsa| lsa.id()), "withholding oversized LSA");
+            return None;
+        }
+
+        if let Some(peer_id) = peer_id
+            && lsa_ref.adv_path_contains(peer_id)
+        {
+            return None;
+        }
     }
+
+    lsa
 }
 
 pub async fn writer_dummy<T>(stream: &mut T) -> Result<(), Error>
