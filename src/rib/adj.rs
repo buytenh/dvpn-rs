@@ -32,18 +32,16 @@ pub struct AdjRibIn<F>
 where
     F: FnMut(Vec<LsaUpdate<Remote>>),
 {
-    // For debug messages.
-    instance_name: String,
+    name: String,
     update: F,
-
     serialised_bytes: usize,
     lsas: BTreeMap<NodeId, AdjRibInLsa>,
 }
 
 #[derive(Debug)]
 enum AdjRibInLsa {
-    ValidRemote(Arc<Lsa<Valid<Remote>>>),
-    InvalidRemote(Lsa<Invalid>),
+    Valid(Arc<Lsa<Valid<Remote>>>),
+    Invalid(Lsa<Invalid>),
 }
 
 const MAX_RIB_BYTES: usize = 1048576;
@@ -52,11 +50,10 @@ impl<F> AdjRibIn<F>
 where
     F: FnMut(Vec<LsaUpdate<Remote>>),
 {
-    pub fn new(instance_name: String, update: F) -> AdjRibIn<F> {
+    pub fn new(name: String, update: F) -> AdjRibIn<F> {
         AdjRibIn {
-            instance_name,
+            name,
             update,
-
             serialised_bytes: 0,
             lsas: BTreeMap::new(),
         }
@@ -78,7 +75,7 @@ where
         if !lsa.is_withdrawal() {
             if self.serialised_bytes + lsa.serialised_length() > MAX_RIB_BYTES {
                 info!(
-                    instance_name = self.instance_name,
+                    name = self.name,
                     self.serialised_bytes,
                     id = ?lsa.id(),
                     ?lsa,
@@ -90,15 +87,15 @@ where
             match lsa.validate() {
                 Err(lsa) => {
                     info!(
-                        instance_name = self.instance_name,
+                        name = self.name,
                         id = ?lsa.id(),
                         first_validation_error = lsa.first_validation_error(),
                         ?lsa,
                         "rejecting invalid received LSA"
                     );
 
-                    if let Some(AdjRibInLsa::ValidRemote(old_lsa)) =
-                        self.insert(AdjRibInLsa::InvalidRemote(lsa))
+                    if let Some(AdjRibInLsa::Valid(old_lsa)) =
+                        self.insert(AdjRibInLsa::Invalid(lsa))
                     {
                         updates.push(LsaUpdate::new_del(old_lsa));
                     }
@@ -106,8 +103,8 @@ where
                 Ok(lsa) => {
                     let lsa = Arc::new(lsa);
 
-                    if let Some(AdjRibInLsa::ValidRemote(old_lsa)) =
-                        self.insert(AdjRibInLsa::ValidRemote(lsa.clone()))
+                    if let Some(AdjRibInLsa::Valid(old_lsa)) =
+                        self.insert(AdjRibInLsa::Valid(lsa.clone()))
                     {
                         updates.push(LsaUpdate::new_mod(old_lsa, lsa).unwrap());
                     } else {
@@ -118,12 +115,12 @@ where
         } else if let Some(old_lsa) = self.lsas.remove(lsa.id()) {
             self.serialised_bytes -= old_lsa.serialised_length();
 
-            if let AdjRibInLsa::ValidRemote(old_lsa) = old_lsa {
+            if let AdjRibInLsa::Valid(old_lsa) = old_lsa {
                 updates.push(LsaUpdate::new_del(old_lsa));
             }
         } else {
             info!(
-                instance_name = self.instance_name,
+                name = self.name,
                 id = ?lsa.id(),
                 "received possibly spurious LSA deletion"
             );
@@ -148,7 +145,7 @@ where
         for lsa in take(&mut self.lsas).into_values() {
             self.serialised_bytes -= lsa.serialised_length();
 
-            if let AdjRibInLsa::ValidRemote(lsa) = lsa {
+            if let AdjRibInLsa::Valid(lsa) = lsa {
                 updates.push(LsaUpdate::new_del(lsa));
             }
         }
@@ -173,15 +170,15 @@ where
 impl AdjRibInLsa {
     pub fn id(&self) -> &NodeId {
         match self {
-            AdjRibInLsa::ValidRemote(lsa) => lsa.id(),
-            AdjRibInLsa::InvalidRemote(lsa) => lsa.id(),
+            AdjRibInLsa::Valid(lsa) => lsa.id(),
+            AdjRibInLsa::Invalid(lsa) => lsa.id(),
         }
     }
 
     pub fn serialised_length(&self) -> usize {
         match self {
-            AdjRibInLsa::ValidRemote(lsa) => lsa.serialised_length(),
-            AdjRibInLsa::InvalidRemote(lsa) => lsa.serialised_length(),
+            AdjRibInLsa::Valid(lsa) => lsa.serialised_length(),
+            AdjRibInLsa::Invalid(lsa) => lsa.serialised_length(),
         }
     }
 }
