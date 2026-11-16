@@ -37,11 +37,11 @@ pub use reader_writer::reader_writer;
 pub use task::{DgpTask, DirectPeerGuard};
 pub use writer::{writer, writer_dummy};
 
+pub const LSA_MAX_SIZE: usize = 65536;
+
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
 
 const PORT: u16 = 173;
 
 const KEEPALIVE_INTERVAL: Duration = Duration::from_secs(10);
 const KEEPALIVE_TIMEOUT: Duration = Duration::from_secs(15);
-
-const LSA_MAX_SIZE: usize = 65536;

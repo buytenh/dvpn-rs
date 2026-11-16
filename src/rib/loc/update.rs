@@ -22,7 +22,8 @@ use std::{sync::Arc, time::Instant};
 use tracing::debug;
 
 use crate::{
-    NodeId,
+    NODE_ID_LEN, NodeId,
+    dgp::LSA_MAX_SIZE,
     lsa::{
         Lsa, LsaCollection, Valid,
         valid::{Remote, Rib},
@@ -111,6 +112,12 @@ impl LocRib {
                 "LSA received from {} but ADV_PATH starts with {}",
                 peer_id, first_adv_path_node
             ));
+        }
+
+        // Account for 2 extra bytes because increasing the ADV_PATH length could grow both
+        // the attribute length field and the total LSA length field by one byte each.
+        if lsa.serialised_length() + 2 + NODE_ID_LEN > LSA_MAX_SIZE {
+            return Err("LSA would be made oversized by ADV_PATH prepending".to_owned());
         }
 
         Ok(())
