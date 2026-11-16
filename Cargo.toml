@@ -14,9 +14,9 @@ light-ini = "=0.2.1"
 openssl = "=0.10.81"
 rand = "=0.8.8"
 smallvec = { version = "=1.11.0", features = ["const_generics"] }
-socket2 = { version = "=0.6.5", features =  ["all"] }
+socket2 = "=0.6.5"
 time = { version = "=0.3.55", features = ["formatting", "local-offset"] }
-tokio = { version = "=1.54.1", features = ["full"] }
+tokio = { version = "=1.54.1", features = ["io-util", "macros", "rt", "signal", "sync", "time"] }
 tokio-openssl = "=0.6.3"
 tokio-tun = "=1.0.0"
 tracing = "=0.1.44"
