@@ -17,10 +17,7 @@
  * Boston, MA 02110-1301, USA.
  */
 
-use std::{
-    collections::{BTreeMap, HashSet},
-    ops::ControlFlow,
-};
+use std::collections::{BTreeMap, HashSet};
 
 use crate::{NodeId, lsa::LsaCollection, spf, spf::Graph};
 
@@ -98,8 +95,6 @@ pub trait CspfCollection: LsaCollection + Sized {
             } else if from_id != *root_id {
                 nexthop.insert(to_id, *nexthop.get(&from_id).unwrap());
             }
-
-            ControlFlow::Continue(())
         });
 
         LsaCspfTree {
@@ -110,7 +105,7 @@ pub trait CspfCollection: LsaCollection + Sized {
 
     fn cspf<F>(&self, root_id: &NodeId, mut cspf_tree_edge_found: F)
     where
-        F: FnMut(NodeId, NodeId, u32) -> ControlFlow<(), ()>,
+        F: FnMut(NodeId, NodeId, u32),
     {
         let mut visited = HashSet::new();
 
@@ -129,9 +124,8 @@ pub trait CspfCollection: LsaCollection + Sized {
                 // We want to record only the true predecessor of each node, and we do this by only
                 // inserting a node if we visit it for the first time.
                 //
-                match visited.insert(*to_id.node) {
-                    true => cspf_tree_edge_found(*from_id.node, *to_id.node, cost),
-                    false => ControlFlow::Continue(()),
+                if visited.insert(*to_id.node) {
+                    cspf_tree_edge_found(*from_id.node, *to_id.node, cost);
                 }
             },
         );

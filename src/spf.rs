@@ -17,7 +17,7 @@
  * Boston, MA 02110-1301, USA.
  */
 
-use std::{cmp::Ordering, collections::HashSet, hash::Hash, ops::ControlFlow};
+use std::{cmp::Ordering, collections::HashSet, hash::Hash};
 
 use crate::MinHeap;
 
@@ -58,7 +58,7 @@ pub fn spf<T, U, F>(graph: &T, root: &U, mut spf_tree_edge_found: F)
 where
     T: Graph<Vertex = U>,
     U: Copy + Hash + Ord,
-    F: FnMut(U, U, u32) -> ControlFlow<(), ()>,
+    F: FnMut(U, U, u32),
 {
     let mut visited = HashSet::new();
     let mut unvisited_to_best_predecessor = MinHeap::new();
@@ -72,9 +72,7 @@ where
     );
 
     while let Some((from, pc)) = unvisited_to_best_predecessor.pop_first() {
-        if spf_tree_edge_found(pc.predecessor, from, pc.cost).is_break() {
-            break;
-        }
+        spf_tree_edge_found(pc.predecessor, from, pc.cost);
 
         visited.insert(from);
 
@@ -101,7 +99,7 @@ where
 
 #[cfg(test)]
 mod test {
-    use std::{collections::BTreeMap, ops::ControlFlow};
+    use std::collections::BTreeMap;
 
     use super::{Graph, spf};
 
@@ -145,8 +143,6 @@ mod test {
 
         spf(&edges, &root, |from, to, cost| {
             reachable.insert(to, (from, cost));
-
-            ControlFlow::Continue(())
         });
 
         reachable
