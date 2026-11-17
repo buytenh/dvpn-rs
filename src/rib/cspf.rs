@@ -19,7 +19,7 @@
 
 use std::collections::{BTreeMap, HashSet};
 
-use crate::{NodeId, lsa::LsaCollection, spf, spf::Graph};
+use crate::{NodeId, graph::Graph, lsa::LsaCollection, spf};
 
 impl<'a, T: LsaCollection> Graph for &'a T {
     type Vertex = NodePlane<'a>;

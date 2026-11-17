@@ -1,0 +1,445 @@
+/*
+ * dvpn, a multipoint vpn implementation
+ * Copyright (C) 2026 Lennert Buytenhek
+ *
+ * This library is free software; you can redistribute it and/or modify
+ * it under the terms of the GNU Lesser General Public License version
+ * 2.1 as published by the Free Software Foundation.
+ *
+ * This library is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU Lesser General Public License version 2.1 for more details.
+ *
+ * You should have received a copy of the GNU Lesser General Public
+ * License version 2.1 along with this library; if not, write to the
+ * Free Software Foundation, Inc., 51 Franklin Street - Fifth Floor,
+ * Boston, MA 02110-1301, USA.
+ */
+
+use std::{collections::HashMap, net::Ipv6Addr};
+
+use crate::{NodeId, find_reachable_nodes, lsa::LsaCollection, rib::NodePlane};
+
+//
+// Build a packet ingress filter for the following scenario:
+//
+//     A ~~~ B --- C ~~~ D
+//
+// where
+//
+//     A = packet source
+//     B = peer that the filtering node receives the packet from
+//     C = filtering node (typically the local node)
+//     D = packet destination
+//
+// Note that it is possible that A == B and/or C == D.
+//
+#[derive(Debug)]
+pub struct IngressFilter {
+    pub src_addrs: HashMap<Ipv6Addr, NodeRelationship>,
+    pub dst_addrs: HashMap<Ipv6Addr, NodeRelationship>,
+    pub link_local_src: Ipv6Addr,
+    pub link_local_dst: Ipv6Addr,
+}
+
+#[derive(Debug, Eq, PartialEq)]
+pub enum NodeRelationship {
+    TransitEpeer,
+    IpeerCustomer,
+}
+
+impl IngressFilter {
+    pub fn new(
+        lsa_collection: &impl LsaCollection,
+        filtering_node_id: &NodeId,
+        peer_id: &NodeId,
+        peer_is_customer: bool,
+        peer_is_transit: bool,
+    ) -> Self {
+        // To determine the set of source addresses that packets sent from B to C can
+        // contain, run a reachability search starting from B and excluding C, keeping
+        // in mind the C -> B peer relationship.
+        let src_addrs = Self::classify_addrs(
+            lsa_collection,
+            filtering_node_id,
+            peer_id,
+            peer_is_customer,
+            peer_is_transit,
+        );
+
+        // To determine the set of destination addresses that packets sent from B to C
+        // can contain, run a reachability search starting from C and excluding B.
+        let dst_addrs =
+            Self::classify_addrs(lsa_collection, peer_id, filtering_node_id, true, true);
+
+        IngressFilter {
+            src_addrs,
+            dst_addrs,
+            link_local_src: peer_id.to_link_local(),
+            link_local_dst: filtering_node_id.to_link_local(),
+        }
+    }
+
+    fn classify_addrs(
+        lsa_collection: &impl LsaCollection,
+        exclude_id: &NodeId,
+        root_id: &NodeId,
+        check_customer: bool,
+        check_transit: bool,
+    ) -> HashMap<Ipv6Addr, NodeRelationship> {
+        let mut addrs = HashMap::new();
+
+        // For Ipeer/Customer peers, transitively label all nodes that
+        // can be reached through forward Ipeer/Customer edges.
+        if check_customer {
+            find_reachable_nodes(
+                lsa_collection,
+                &[NodePlane::new(exclude_id, true)],
+                &NodePlane::new(root_id, true),
+                |nodeplane| {
+                    assert!(
+                        addrs
+                            .insert(nodeplane.node.to_orchid(), NodeRelationship::IpeerCustomer)
+                            .is_none()
+                    );
+                },
+            );
+        }
+
+        // For Ipeer/Transit peers, transitively label all previously
+        // unlabeled nodes that can be reached through a sequence of
+        // edges that includes at most one forward Customer/Epeer edge.
+        if check_transit {
+            find_reachable_nodes(
+                lsa_collection,
+                &[
+                    NodePlane::new(exclude_id, false),
+                    NodePlane::new(exclude_id, true),
+                ],
+                &NodePlane::new(root_id, false),
+                |nodeplane| {
+                    addrs
+                        .entry(nodeplane.node.to_orchid())
+                        .or_insert(NodeRelationship::TransitEpeer);
+                },
+            );
+        }
+
+        // For Epeer peers, transitively label all nodes that can be
+        // reached through forward Ipeer/Customer edges.
+        if !check_customer && !check_transit {
+            find_reachable_nodes(
+                lsa_collection,
+                &[NodePlane::new(exclude_id, true)],
+                &NodePlane::new(root_id, true),
+                |nodeplane| {
+                    assert!(
+                        addrs
+                            .insert(nodeplane.node.to_orchid(), NodeRelationship::TransitEpeer)
+                            .is_none()
+                    );
+                },
+            );
+        }
+
+        addrs
+    }
+
+    pub fn ingress_check(&self, src: &Ipv6Addr, dst: &Ipv6Addr) -> bool {
+        if Self::is_orchid(src) && Self::is_orchid(dst) {
+            if let Some(src_host_type) = self.src_addrs.get(src)
+                && let Some(dst_host_type) = self.dst_addrs.get(dst)
+                && (*src_host_type == NodeRelationship::IpeerCustomer
+                    || *dst_host_type == NodeRelationship::IpeerCustomer)
+            {
+                return true;
+            }
+        } else if *src == self.link_local_src && *dst == self.link_local_dst {
+            return true;
+        }
+
+        false
+    }
+
+    fn is_orchid(addr: &Ipv6Addr) -> bool {
+        let seg = addr.segments();
+
+        seg[0] == 0x2001 && seg[1] == 0x2f
+    }
+}
+
+#[cfg(test)]
+mod test {
+    use std::sync::Arc;
+
+    use openssl::{
+        ec::{EcGroup, EcKey},
+        nid::Nid,
+        pkey::PKey,
+    };
+
+    use crate::{
+        NodeId, PeerType as PT,
+        lsa::{Lsa, PeerInfo, Valid, valid::Local},
+        rib::{LsaSet, ingress_filter::IngressFilter},
+    };
+
+    // Verify whether B should accept packets from A that have A as source
+    // address and C as destination address.
+    //
+    //     A --- B --- C
+    //
+    // a_is_to_b, c_is_to_b, ingress_check_result
+    const TEST_CASES3: [(PT, PT, bool); 16] = [
+        (PT::Epeer, PT::Epeer, false),
+        (PT::Epeer, PT::Customer, true),
+        (PT::Epeer, PT::Transit, false),
+        (PT::Epeer, PT::Ipeer, true),
+        (PT::Customer, PT::Epeer, true),
+        (PT::Customer, PT::Customer, true),
+        (PT::Customer, PT::Transit, true),
+        (PT::Customer, PT::Ipeer, true),
+        (PT::Transit, PT::Epeer, false),
+        (PT::Transit, PT::Customer, true),
+        (PT::Transit, PT::Transit, false),
+        (PT::Transit, PT::Ipeer, true),
+        (PT::Ipeer, PT::Epeer, true),
+        (PT::Ipeer, PT::Customer, true),
+        (PT::Ipeer, PT::Transit, true),
+        (PT::Ipeer, PT::Ipeer, true),
+    ];
+
+    #[test]
+    fn test3() {
+        let mut keys = Vec::new();
+
+        for _ in 0..3 {
+            keys.push(
+                PKey::from_ec_key(
+                    EcKey::generate(&EcGroup::from_curve_name(Nid::SECP192K1).unwrap()).unwrap(),
+                )
+                .unwrap(),
+            );
+        }
+
+        keys.sort_by_cached_key(|pkey| NodeId::from_pkey(pkey).unwrap());
+
+        let a_id = NodeId::from_pkey(&keys[0]).unwrap();
+        let b_id = NodeId::from_pkey(&keys[1]).unwrap();
+        let c_id = NodeId::from_pkey(&keys[2]).unwrap();
+
+        if false {
+            println!("a {}", a_id);
+            println!("b {}", b_id);
+            println!("c {}", c_id);
+            println!();
+        }
+
+        for (a_is_to_b, c_is_to_b, ingress_check_result) in &TEST_CASES3 {
+            let mut a = Lsa::<Valid<Local>>::new(keys[0].clone(), Some("a"));
+            let mut b = Lsa::<Valid<Local>>::new(keys[1].clone(), Some("b"));
+            let mut c = Lsa::<Valid<Local>>::new(keys[2].clone(), Some("c"));
+
+            let mut lsa_set = LsaSet::new();
+
+            fn peer_info(peer_type: PT) -> PeerInfo {
+                PeerInfo {
+                    metric: 1,
+                    is_customer: peer_type.is_customer(),
+                    is_transit: peer_type.is_transit(),
+                }
+            }
+
+            a.add_peer(&b_id, &peer_info(a_is_to_b.reverse()));
+            b.add_peer(&a_id, &peer_info(*a_is_to_b));
+
+            b.add_peer(&c_id, &peer_info(*c_is_to_b));
+            c.add_peer(&b_id, &peer_info(c_is_to_b.reverse()));
+
+            lsa_set.lsas.insert(a_id, Arc::new(a));
+            lsa_set.lsas.insert(b_id, Arc::new(b));
+            lsa_set.lsas.insert(c_id, Arc::new(c));
+
+            let ingress_filter = IngressFilter::new(
+                &lsa_set,
+                &b_id,
+                &a_id,
+                a_is_to_b.is_customer(),
+                a_is_to_b.is_transit(),
+            );
+
+            if false {
+                println!(
+                    "{:8} {:8} {:5} {:5}",
+                    format!("{:?}", a_is_to_b),
+                    format!("{:?}", c_is_to_b),
+                    ingress_filter.ingress_check(&a_id.to_orchid(), &c_id.to_orchid()),
+                    *ingress_check_result
+                );
+            }
+
+            assert_eq!(
+                ingress_filter.ingress_check(&a_id.to_orchid(), &c_id.to_orchid()),
+                *ingress_check_result
+            );
+        }
+    }
+
+    // Verify whether C should accept packets from B that have A as source
+    // address and D as destination address.
+    //
+    //     A --- B --- C --- D
+    //
+    // a_is_to_b, b_is_to_c, d_is_to_c, ingress_check_result
+    const TEST_CASES4: [(PT, PT, PT, bool); 64] = [
+        (PT::Epeer, PT::Epeer, PT::Epeer, false),
+        (PT::Epeer, PT::Epeer, PT::Customer, false),
+        (PT::Epeer, PT::Epeer, PT::Transit, false),
+        (PT::Epeer, PT::Epeer, PT::Ipeer, false),
+        (PT::Epeer, PT::Customer, PT::Epeer, false),
+        (PT::Epeer, PT::Customer, PT::Customer, false),
+        (PT::Epeer, PT::Customer, PT::Transit, false),
+        (PT::Epeer, PT::Customer, PT::Ipeer, false),
+        (PT::Epeer, PT::Transit, PT::Epeer, false),
+        (PT::Epeer, PT::Transit, PT::Customer, true),
+        (PT::Epeer, PT::Transit, PT::Transit, false),
+        (PT::Epeer, PT::Transit, PT::Ipeer, true),
+        (PT::Epeer, PT::Ipeer, PT::Epeer, false),
+        (PT::Epeer, PT::Ipeer, PT::Customer, true),
+        (PT::Epeer, PT::Ipeer, PT::Transit, false),
+        (PT::Epeer, PT::Ipeer, PT::Ipeer, true),
+        (PT::Customer, PT::Epeer, PT::Epeer, false),
+        (PT::Customer, PT::Epeer, PT::Customer, true),
+        (PT::Customer, PT::Epeer, PT::Transit, false),
+        (PT::Customer, PT::Epeer, PT::Ipeer, true),
+        (PT::Customer, PT::Customer, PT::Epeer, true),
+        (PT::Customer, PT::Customer, PT::Customer, true),
+        (PT::Customer, PT::Customer, PT::Transit, true),
+        (PT::Customer, PT::Customer, PT::Ipeer, true),
+        (PT::Customer, PT::Transit, PT::Epeer, false),
+        (PT::Customer, PT::Transit, PT::Customer, true),
+        (PT::Customer, PT::Transit, PT::Transit, false),
+        (PT::Customer, PT::Transit, PT::Ipeer, true),
+        (PT::Customer, PT::Ipeer, PT::Epeer, true),
+        (PT::Customer, PT::Ipeer, PT::Customer, true),
+        (PT::Customer, PT::Ipeer, PT::Transit, true),
+        (PT::Customer, PT::Ipeer, PT::Ipeer, true),
+        (PT::Transit, PT::Epeer, PT::Epeer, false),
+        (PT::Transit, PT::Epeer, PT::Customer, false),
+        (PT::Transit, PT::Epeer, PT::Transit, false),
+        (PT::Transit, PT::Epeer, PT::Ipeer, false),
+        (PT::Transit, PT::Customer, PT::Epeer, false),
+        (PT::Transit, PT::Customer, PT::Customer, false),
+        (PT::Transit, PT::Customer, PT::Transit, false),
+        (PT::Transit, PT::Customer, PT::Ipeer, false),
+        (PT::Transit, PT::Transit, PT::Epeer, false),
+        (PT::Transit, PT::Transit, PT::Customer, true),
+        (PT::Transit, PT::Transit, PT::Transit, false),
+        (PT::Transit, PT::Transit, PT::Ipeer, true),
+        (PT::Transit, PT::Ipeer, PT::Epeer, false),
+        (PT::Transit, PT::Ipeer, PT::Customer, true),
+        (PT::Transit, PT::Ipeer, PT::Transit, false),
+        (PT::Transit, PT::Ipeer, PT::Ipeer, true),
+        (PT::Ipeer, PT::Epeer, PT::Epeer, false),
+        (PT::Ipeer, PT::Epeer, PT::Customer, true),
+        (PT::Ipeer, PT::Epeer, PT::Transit, false),
+        (PT::Ipeer, PT::Epeer, PT::Ipeer, true),
+        (PT::Ipeer, PT::Customer, PT::Epeer, true),
+        (PT::Ipeer, PT::Customer, PT::Customer, true),
+        (PT::Ipeer, PT::Customer, PT::Transit, true),
+        (PT::Ipeer, PT::Customer, PT::Ipeer, true),
+        (PT::Ipeer, PT::Transit, PT::Epeer, false),
+        (PT::Ipeer, PT::Transit, PT::Customer, true),
+        (PT::Ipeer, PT::Transit, PT::Transit, false),
+        (PT::Ipeer, PT::Transit, PT::Ipeer, true),
+        (PT::Ipeer, PT::Ipeer, PT::Epeer, true),
+        (PT::Ipeer, PT::Ipeer, PT::Customer, true),
+        (PT::Ipeer, PT::Ipeer, PT::Transit, true),
+        (PT::Ipeer, PT::Ipeer, PT::Ipeer, true),
+    ];
+
+    #[test]
+    fn test4() {
+        let mut keys = Vec::new();
+
+        for _ in 0..4 {
+            keys.push(
+                PKey::from_ec_key(
+                    EcKey::generate(&EcGroup::from_curve_name(Nid::SECP192K1).unwrap()).unwrap(),
+                )
+                .unwrap(),
+            );
+        }
+
+        keys.sort_by_cached_key(|pkey| NodeId::from_pkey(pkey).unwrap());
+
+        let a_id = NodeId::from_pkey(&keys[0]).unwrap();
+        let b_id = NodeId::from_pkey(&keys[1]).unwrap();
+        let c_id = NodeId::from_pkey(&keys[2]).unwrap();
+        let d_id = NodeId::from_pkey(&keys[3]).unwrap();
+
+        if false {
+            println!("a {}", a_id);
+            println!("b {}", b_id);
+            println!("c {}", c_id);
+            println!("d {}", d_id);
+            println!();
+        }
+
+        for (a_is_to_b, b_is_to_c, d_is_to_c, ingress_check_result) in &TEST_CASES4 {
+            let mut a = Lsa::<Valid<Local>>::new(keys[0].clone(), Some("a"));
+            let mut b = Lsa::<Valid<Local>>::new(keys[1].clone(), Some("b"));
+            let mut c = Lsa::<Valid<Local>>::new(keys[2].clone(), Some("c"));
+            let mut d = Lsa::<Valid<Local>>::new(keys[3].clone(), Some("d"));
+
+            let mut lsa_set = LsaSet::new();
+
+            fn peer_info(peer_type: PT) -> PeerInfo {
+                PeerInfo {
+                    metric: 1,
+                    is_customer: peer_type.is_customer(),
+                    is_transit: peer_type.is_transit(),
+                }
+            }
+
+            a.add_peer(&b_id, &peer_info(a_is_to_b.reverse()));
+            b.add_peer(&a_id, &peer_info(*a_is_to_b));
+
+            b.add_peer(&c_id, &peer_info(b_is_to_c.reverse()));
+            c.add_peer(&b_id, &peer_info(*b_is_to_c));
+
+            c.add_peer(&d_id, &peer_info(*d_is_to_c));
+            d.add_peer(&c_id, &peer_info(d_is_to_c.reverse()));
+
+            lsa_set.lsas.insert(a_id, Arc::new(a));
+            lsa_set.lsas.insert(b_id, Arc::new(b));
+            lsa_set.lsas.insert(c_id, Arc::new(c));
+            lsa_set.lsas.insert(d_id, Arc::new(d));
+
+            let ingress_filter = IngressFilter::new(
+                &lsa_set,
+                &c_id,
+                &b_id,
+                b_is_to_c.is_customer(),
+                b_is_to_c.is_transit(),
+            );
+
+            if false {
+                println!(
+                    "{:8} {:8} {:8} {:5} {:5}",
+                    format!("{:?}", a_is_to_b),
+                    format!("{:?}", b_is_to_c),
+                    format!("{:?}", d_is_to_c),
+                    ingress_filter.ingress_check(&a_id.to_orchid(), &d_id.to_orchid()),
+                    *ingress_check_result
+                );
+            }
+
+            assert_eq!(
+                ingress_filter.ingress_check(&a_id.to_orchid(), &d_id.to_orchid()),
+                *ingress_check_result
+            );
+        }
+    }
+}

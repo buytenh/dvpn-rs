@@ -17,7 +17,11 @@
  * Boston, MA 02110-1301, USA.
  */
 
-use std::{cmp::Ordering, collections::HashSet, hash::Hash};
+use std::{
+    cmp::Ordering,
+    collections::{BTreeSet, HashSet},
+    hash::Hash,
+};
 
 use crate::MinHeap;
 
@@ -51,6 +55,37 @@ impl<T> PartialEq for PredecessorCost<T> {
 impl<T> PartialOrd for PredecessorCost<T> {
     fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
         Some(self.cmp(other))
+    }
+}
+
+pub fn find_reachable_nodes<T, U, F>(graph: T, exclude: &[U], root: &U, mut node_found: F)
+where
+    T: Graph<Vertex = U>,
+    U: Copy + Hash + Ord,
+    F: FnMut(U),
+{
+    let mut visited = HashSet::new();
+    let mut unvisited = BTreeSet::new();
+
+    for el in exclude {
+        visited.insert(*el);
+    }
+
+    unvisited.insert(*root);
+
+    while let Some(from) = unvisited.first() {
+        let from = *from;
+
+        node_found(from);
+
+        visited.insert(from);
+        unvisited.remove(&from);
+
+        for (to, _metric) in graph.edges(&from) {
+            if !visited.contains(&to) {
+                unvisited.insert(to);
+            }
+        }
     }
 }
 

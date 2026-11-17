@@ -19,6 +19,7 @@
 
 mod adj;
 mod cspf;
+mod ingress_filter;
 mod loc;
 mod lsa_set;
 mod lsa_update;
@@ -26,6 +27,7 @@ mod lsa_update_set;
 
 pub use adj::AdjRibIn;
 pub use cspf::{CspfCollection, LsaCspfTree, NodePlane};
+pub use ingress_filter::IngressFilter;
 pub use loc::LocRib;
 pub use lsa_set::LsaSet;
 pub use lsa_update::LsaUpdate;

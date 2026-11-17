@@ -70,6 +70,15 @@ impl PeerType {
             PeerType::Ipeer => true,
         }
     }
+
+    pub fn reverse(&self) -> Self {
+        match self {
+            PeerType::Epeer => PeerType::Epeer,
+            PeerType::Customer => PeerType::Transit,
+            PeerType::Transit => PeerType::Customer,
+            PeerType::Ipeer => PeerType::Ipeer,
+        }
+    }
 }
 
 impl Config {

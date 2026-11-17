@@ -65,6 +65,17 @@ enum Tool {
         config: Option<String>,
     },
 
+    #[command(long_flag = "mkfilters")]
+    Mkfilters {
+        /// Configuration file
+        #[arg(name = "config.ini", short)]
+        config: Option<String>,
+
+        /// Filtering node
+        #[arg(name = "node name")]
+        filtering_node: String,
+    },
+
     #[command(long_flag = "mkgraph")]
     Mkgraph {
         /// Configuration file
@@ -162,6 +173,10 @@ async fn async_main() -> Result<(), Error> {
         Some(Tool::Dbmon { config }) => cmd::dbmon(config.as_deref()).await,
         Some(Tool::Gencert { key }) => cmd::gencert(key),
         Some(Tool::Hostmon { config }) => cmd::hostmon(config.as_deref()).await,
+        Some(Tool::Mkfilters {
+            config,
+            filtering_node,
+        }) => cmd::mkfilters(config.as_deref(), filtering_node).await,
         Some(Tool::Mkgraph { config, mode }) => cmd::mkgraph(config.as_deref(), mode).await,
         Some(Tool::Mkhosts { config, suffix }) => cmd::mkhosts(config.as_deref(), suffix).await,
         Some(Tool::Rtmon { config }) => cmd::rtmon(config.as_deref()).await,
