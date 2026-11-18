@@ -1,6 +1,6 @@
 /*
  * dvpn, a multipoint vpn implementation
- * Copyright (C) 2023, 2024 Lennert Buytenhek
+ * Copyright (C) 2023, 2024, 2025, 2026 Lennert Buytenhek
  *
  * This library is free software; you can redistribute it and/or modify
  * it under the terms of the GNU Lesser General Public License version
@@ -19,7 +19,7 @@
 
 use std::{
     fmt::{Debug, Display, Formatter},
-    io::Error,
+    io::{Error, ErrorKind},
     net::Ipv6Addr,
     str::FromStr,
 };
@@ -29,8 +29,6 @@ use openssl::{
     hash::{MessageDigest, hash},
     pkey::{HasPublic, PKey},
 };
-
-use crate::base32hex;
 
 pub const NODE_ID_LEN: usize = 32;
 
@@ -92,7 +90,9 @@ impl NodeId {
     }
 
     fn fmt_base32hex(&self, f: &mut Formatter<'_>) -> Result<(), std::fmt::Error> {
-        f.write_str(&base32hex::encode(&self.id))
+        let mut dst = [0; _];
+
+        f.write_str(encode_base32hex(&mut dst, &self.id))
     }
 
     fn fmt(&self, f: &mut Formatter<'_>) -> Result<(), std::fmt::Error> {
@@ -129,7 +129,7 @@ impl NodeId {
 macro_rules! nodeid {
     ($s:expr) => {{
         const NODEID_BYTES: $crate::nodeid::NodeIdBytes =
-            $crate::base32hex::decode_nodeid(($s).as_bytes());
+            $crate::nodeid::decode_base32hex_const(($s).as_bytes());
 
         NodeId::new(&NODEID_BYTES)
     }};
@@ -160,28 +160,245 @@ impl FromStr for NodeId {
     type Err = Error;
 
     fn from_str(s: &str) -> Result<Self, Error> {
-        if s.len() == 52
-            && let Ok(bytes) = base32hex::decode_as_vec(s)
-            && let Ok(bytes) = TryInto::<&[u8; NODE_ID_LEN]>::try_into(&*bytes)
-        {
-            return Ok(NodeId::new(bytes));
+        if let Ok(bytes) = s.as_bytes().try_into() {
+            decode_base32hex(bytes).map(|node_id| NodeId::new(&node_id))
+        } else if s.len() >= 32 + 31 && s.len() <= 32 + 32 + 31 {
+            Ok(NodeId::new(
+                &s.split(':')
+                    .map(|byte| u8::from_str_radix(byte, 16))
+                    .collect::<Result<Vec<u8>, std::num::ParseIntError>>()
+                    .map_err(|_| {
+                        Error::new(
+                            ErrorKind::InvalidData,
+                            format!("Error parsing '{}' as NodeId: byte parse error", s),
+                        )
+                    })?
+                    .try_into()
+                    .map_err(|_| {
+                        Error::new(
+                            ErrorKind::InvalidData,
+                            format!("Error parsing '{}' as NodeId: incorrect number of bytes", s),
+                        )
+                    })?,
+            ))
+        } else {
+            Err(Error::other(format!(
+                "Error parsing '{}' as NodeId: invalid length",
+                s
+            )))
         }
-
-        if s.len() >= 63 && s.len() <= 95 {
-            let res: Result<Vec<u8>, std::num::ParseIntError> = s
-                .split(':')
-                .map(|byte| u8::from_str_radix(byte, 16))
-                .collect();
-
-            if let Ok(bytes) = res
-                && let Ok(bytes) = TryInto::<&[u8; NODE_ID_LEN]>::try_into(&*bytes)
-            {
-                return Ok(NodeId::new(bytes));
-            }
-        }
-
-        Err(Error::other(format!("Error parsing '{}' as NodeId", s)))
     }
+}
+
+// base32hex alphabet from RFC 4648
+const BASE32HEX: [u8; 32] = *b"0123456789abcdefghijklmnopqrstuv";
+const _: () = {
+    assert!(BASE32HEX.is_ascii());
+};
+
+const BASE32HEX_ENCODED_LEN: usize = (8 * NODE_ID_LEN).div_ceil(5);
+const _: () = {
+    assert!((BASE32HEX_ENCODED_LEN % 5) == 2);
+};
+
+fn encode_base32hex<'a>(
+    dst: &'a mut [u8; BASE32HEX_ENCODED_LEN],
+    src: &[u8; NODE_ID_LEN],
+) -> &'a str {
+    {
+        let mut dst = &mut dst[..];
+        let mut src = &src[..];
+
+        while src.len() >= 5 {
+            let (l, r) = src.split_at(5);
+
+            // aaaaa | aaabb | bbbbb | bcccc | ccccd | ddddd | ddeee | eeeee
+            let val = (u64::from(l[0]) << 32)
+                | (u64::from(l[1]) << 24)
+                | (u64::from(l[2]) << 16)
+                | (u64::from(l[3]) << 8)
+                | u64::from(l[4]);
+
+            src = r;
+
+            let (l, r) = dst.split_at_mut(8);
+
+            l[0] = BASE32HEX[((val >> 35) & 0x1f) as usize];
+            l[1] = BASE32HEX[((val >> 30) & 0x1f) as usize];
+            l[2] = BASE32HEX[((val >> 25) & 0x1f) as usize];
+            l[3] = BASE32HEX[((val >> 20) & 0x1f) as usize];
+            l[4] = BASE32HEX[((val >> 15) & 0x1f) as usize];
+            l[5] = BASE32HEX[((val >> 10) & 0x1f) as usize];
+            l[6] = BASE32HEX[((val >> 5) & 0x1f) as usize];
+            l[7] = BASE32HEX[(val & 0x1f) as usize];
+
+            dst = r;
+        }
+
+        debug_assert_eq!(src.len(), 2);
+        debug_assert_eq!(dst.len(), 4);
+
+        // aaaaa | aaabb | bbbbb | b0000
+        let val = (u32::from(src[0]) << 12) | (u32::from(src[1]) << 4);
+
+        dst[0] = BASE32HEX[((val >> 15) & 0x1f) as usize];
+        dst[1] = BASE32HEX[((val >> 10) & 0x1f) as usize];
+        dst[2] = BASE32HEX[((val >> 5) & 0x1f) as usize];
+        dst[3] = BASE32HEX[(val & 0x1f) as usize];
+    }
+
+    // SAFETY: `dst` is valid UTF-8, as all bytes in BASE32HEX are ASCII
+    // bytes (<= 127), which is checked by the compile-time assert higher up.
+    unsafe { str::from_utf8_unchecked(dst) }
+}
+
+fn decode_base32hex(src: &[u8; BASE32HEX_ENCODED_LEN]) -> Result<[u8; NODE_ID_LEN], Error> {
+    let mut dst = [0; NODE_ID_LEN];
+
+    {
+        let mut dst = &mut dst[..];
+        let mut src = &src[..];
+
+        while src.len() >= 8 {
+            let (l, r) = src.split_at(8);
+
+            // aaaaa | aaabb | bbbbb | bcccc | ccccd | ddddd | ddeee | eeeee
+            let val = (decode_one(l[0])? << 35)
+                | (decode_one(l[1])? << 30)
+                | (decode_one(l[2])? << 25)
+                | (decode_one(l[3])? << 20)
+                | (decode_one(l[4])? << 15)
+                | (decode_one(l[5])? << 10)
+                | (decode_one(l[6])? << 5)
+                | decode_one(l[7])?;
+
+            src = r;
+
+            let (l, r) = dst.split_at_mut(5);
+
+            l[0] = ((val >> 32) & 0xff) as u8;
+            l[1] = ((val >> 24) & 0xff) as u8;
+            l[2] = ((val >> 16) & 0xff) as u8;
+            l[3] = ((val >> 8) & 0xff) as u8;
+            l[4] = (val & 0xff) as u8;
+
+            dst = r;
+        }
+
+        debug_assert_eq!(src.len(), 4);
+        debug_assert_eq!(dst.len(), 2);
+
+        // aaaaa | aaabb | bbbbb | b0000
+        let val = (decode_one(src[0])? << 15)
+            | (decode_one(src[1])? << 10)
+            | (decode_one(src[2])? << 5)
+            | decode_one(src[3])?;
+
+        if (val & 0xf) != 0 {
+            return Err(Error::new(
+                ErrorKind::InvalidData,
+                "lower 4 bits in last encoded character are non-zero",
+            ));
+        }
+
+        dst[0] = ((val >> 12) & 0xff) as u8;
+        dst[1] = ((val >> 4) & 0xff) as u8;
+    }
+
+    Ok(dst)
+}
+
+fn decode_one(byte: u8) -> Result<u64, Error> {
+    if byte.is_ascii_digit() {
+        return Ok(u64::from(byte - b'0'));
+    }
+
+    if (b'a'..=b'v').contains(&byte) {
+        return Ok(10 + u64::from(byte - b'a'));
+    }
+
+    if (b'A'..=b'V').contains(&byte) {
+        return Ok(10 + u64::from(byte - b'A'));
+    }
+
+    Err(Error::new(
+        ErrorKind::InvalidData,
+        format!("byte 0x{:02x} is not a valid base32hex character", byte),
+    ))
+}
+
+#[allow(dead_code)]
+pub const fn decode_base32hex_const(src: &[u8]) -> [u8; NODE_ID_LEN] {
+    if src.len() != BASE32HEX_ENCODED_LEN {
+        panic!("Argument has incorrect length or format");
+    }
+
+    let mut dst: [u8; NODE_ID_LEN] = [0; NODE_ID_LEN];
+
+    let mut in_offset = 0;
+    let mut out_offset = 0;
+
+    while in_offset < src.len() {
+        let mut val = 0;
+
+        let mut j = 0;
+
+        while j < 8 && in_offset + j < src.len() {
+            let byte = src[in_offset + j];
+
+            match decode_one_const(byte) {
+                Ok(v) => {
+                    val = (val << 5) | v;
+                }
+                Err(_) => {
+                    panic!("Argument has incorrect length or format");
+                }
+            }
+
+            j += 1;
+        }
+
+        in_offset += j;
+
+        if j == 8 {
+            dst[out_offset] = ((val >> 32) & 0xff) as u8;
+            dst[out_offset + 1] = ((val >> 24) & 0xff) as u8;
+            dst[out_offset + 2] = ((val >> 16) & 0xff) as u8;
+            dst[out_offset + 3] = ((val >> 8) & 0xff) as u8;
+            dst[out_offset + 4] = (val & 0xff) as u8;
+
+            out_offset += 5;
+        } else if j == 4 {
+            if (val & 0xf) != 0 {
+                panic!("Lower 4 bits in last encoded character are non-zero");
+            }
+
+            dst[out_offset] = ((val >> 12) & 0xff) as u8;
+            dst[out_offset + 1] = ((val >> 4) & 0xff) as u8;
+
+            out_offset += 2;
+        } else {
+            panic!();
+        }
+    }
+
+    dst
+}
+
+const fn decode_one_const(byte: u8) -> Result<u64, ()> {
+    if byte.is_ascii_digit() {
+        return Ok((byte - b'0') as u64);
+    }
+
+    if byte >= b'a' && byte <= b'v' {
+        return Ok(10 + ((byte - b'a') as u64));
+    }
+
+    if byte >= b'A' && byte <= b'V' {
+        return Ok(10 + ((byte - b'A') as u64));
+    }
+
+    Err(())
 }
 
 #[test]
