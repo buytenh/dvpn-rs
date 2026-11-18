@@ -52,6 +52,10 @@ impl NodeId {
         &self.id
     }
 
+    pub fn from_der(der: &[u8]) -> NodeId {
+        Self::new(&NodeIdBytes::try_from(&*hash(MessageDigest::sha256(), der).unwrap()).unwrap())
+    }
+
     pub fn from_pkey<T: HasPublic>(pkey: &PKey<T>) -> Result<NodeId, Error> {
         Ok(Self::new(
             &NodeIdBytes::try_from(

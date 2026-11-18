@@ -253,8 +253,7 @@ impl Lsa<Unverified> {
                                 );
                             }
 
-                            // TODO: audit .unwrap()
-                            let node_id = NodeId::from_pkey(&pkey).unwrap();
+                            let node_id = NodeId::from_der(val);
 
                             if node_id != self.id {
                                 Err(format!(
