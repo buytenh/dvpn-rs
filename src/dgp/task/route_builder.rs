@@ -17,21 +17,25 @@
  * Boston, MA 02110-1301, USA.
  */
 
-use std::{collections::BTreeMap, net::Ipv6Addr};
+use std::{
+    collections::BTreeMap,
+    net::Ipv6Addr,
+    sync::{Arc, Mutex},
+};
 
 use tokio::time::{Instant, timeout_at};
 use tracing::{debug, info};
 
 use crate::{
     NodeId, Tbf,
-    dgp::task::DgpTaskStateHandle,
+    dgp::task::DgpTaskState,
     itf,
     rib::{CspfCollection, LocRibHandle},
 };
 
 pub async fn route_builder(
     local_id: &NodeId,
-    dgp_task_state_handle: &DgpTaskStateHandle,
+    dgp_task_state_handle: &Arc<Mutex<DgpTaskState>>,
     loc_rib_handle: &LocRibHandle,
 ) {
     let mut rx = loc_rib_handle.subscribe_notifications("route builder");
@@ -53,7 +57,7 @@ pub async fn route_builder(
 
         debug!("recomputing routing table");
 
-        let mut inner = dgp_task_state_handle.inner.lock().unwrap();
+        let mut inner = dgp_task_state_handle.lock().unwrap();
 
         let cspf = {
             let loc_rib = loc_rib_handle.inner.lock().unwrap();

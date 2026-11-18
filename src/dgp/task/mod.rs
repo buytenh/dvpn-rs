@@ -24,7 +24,7 @@ mod task_handler;
 
 pub use direct_peer::DirectPeerGuard;
 pub use route_builder::route_builder;
-pub use task_handler::{DgpTask, DgpTaskStateHandle};
+pub use task_handler::{DgpTask, DgpTaskState};
 
 use crate::NodeId;
 

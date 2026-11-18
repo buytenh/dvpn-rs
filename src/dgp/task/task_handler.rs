@@ -48,12 +48,7 @@ pub struct DgpTask {
     pub local_id: NodeId,
     pub dgp_command_tx: mpsc::Sender<DgpCommand>,
     pub local_lsa_update_tx: watch::Sender<()>,
-    pub dgp_task_state_handle: DgpTaskStateHandle,
-}
-
-#[derive(Clone)]
-pub struct DgpTaskStateHandle {
-    pub inner: Arc<Mutex<DgpTaskState>>,
+    pub dgp_task_state_handle: Arc<Mutex<DgpTaskState>>,
 }
 
 pub struct DgpTaskState {
@@ -70,13 +65,11 @@ impl DgpTask {
 
         let (local_lsa_update_tx, local_lsa_update_rx) = watch::channel(());
 
-        let dgp_task_state_handle = DgpTaskStateHandle {
-            inner: Arc::new(Mutex::new(DgpTaskState {
-                peer_state: BTreeMap::new(),
-                local_lsa: Lsa::<Valid<Local>>::new(pkey.clone(), node_name),
-                routes_installed: BTreeMap::new(),
-            })),
-        };
+        let dgp_task_state_handle = Arc::new(Mutex::new(DgpTaskState {
+            peer_state: BTreeMap::new(),
+            local_lsa: Lsa::<Valid<Local>>::new(pkey.clone(), node_name),
+            routes_installed: BTreeMap::new(),
+        }));
 
         spawn(dgp_task(
             local_id,
@@ -98,13 +91,12 @@ pub async fn dgp_task(
     local_id: NodeId,
     mut dgp_command_rx: mpsc::Receiver<DgpCommand>,
     local_lsa_update_rx: watch::Receiver<()>,
-    dgp_task_state_handle: DgpTaskStateHandle,
+    dgp_task_state_handle: Arc<Mutex<DgpTaskState>>,
 ) {
     debug!(?local_id, "starting DGP task");
 
     let loc_rib_handle = LocRibHandle::new(local_id);
-    loc_rib_handle
-        .update_local_lsa({ dgp_task_state_handle.inner.lock().unwrap().local_lsa.sign() });
+    loc_rib_handle.update_local_lsa({ dgp_task_state_handle.lock().unwrap().local_lsa.sign() });
 
     let mut connects = FuturePool::new();
 

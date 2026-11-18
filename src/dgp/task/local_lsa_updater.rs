@@ -17,6 +17,8 @@
  * Boston, MA 02110-1301, USA.
  */
 
+use std::sync::{Arc, Mutex};
+
 use tokio::{
     sync::watch,
     time::{Instant, timeout_at},
@@ -25,7 +27,7 @@ use tracing::{debug, info, trace};
 
 use crate::{
     Tbf,
-    dgp::{DgpTask, task::DgpTaskStateHandle},
+    dgp::{DgpTask, task::DgpTaskState},
     rib::LocRibHandle,
 };
 
@@ -39,7 +41,7 @@ impl DgpTask {
 
 pub async fn dgp_local_lsa_updater(
     mut local_lsa_update_rx: watch::Receiver<()>,
-    dgp_task_state_handle: &DgpTaskStateHandle,
+    dgp_task_state_handle: &Arc<Mutex<DgpTaskState>>,
     loc_rib_handle: &LocRibHandle,
 ) {
     // Permit a maximum of 5 local LSA updates per second, with a burst of 5.
@@ -57,7 +59,7 @@ pub async fn dgp_local_lsa_updater(
             }
         }
 
-        let local_lsa = dgp_task_state_handle.inner.lock().unwrap().local_lsa.sign();
+        let local_lsa = dgp_task_state_handle.lock().unwrap().local_lsa.sign();
 
         debug!(
             version = format_args!("{:#012x}", local_lsa.version()),
