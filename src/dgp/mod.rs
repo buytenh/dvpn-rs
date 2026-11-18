@@ -32,7 +32,7 @@ pub use connect::{connect_monitor, connect_peer};
 pub use listen::listen_peer;
 pub use lsa_reader::LsaReader;
 pub use monitor::monitor;
-pub use reader::{reader, reader_dummy};
+pub use reader::reader;
 pub use reader_writer::reader_writer;
 pub use task::{DgpTask, DirectPeerGuard};
 pub use writer::{writer, writer_dummy};

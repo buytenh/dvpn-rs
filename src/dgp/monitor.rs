@@ -17,14 +17,25 @@
  * Boston, MA 02110-1301, USA.
  */
 
-use std::net::{SocketAddr, SocketAddrV6};
+use std::{
+    io::{Error, ErrorKind},
+    net::{SocketAddr, SocketAddrV6},
+};
 
 use futures::StreamExt;
 use socket2::{Domain, Socket, Type};
-use tokio::net::{TcpListener, TcpStream};
+use tokio::{
+    io::AsyncRead,
+    net::{TcpListener, TcpStream},
+    time::timeout,
+};
 use tracing::debug;
 
-use crate::{FuturePool, NodeId, dgp, rib::LocRibHandle};
+use crate::{
+    FuturePool, NodeId, dgp,
+    dgp::{KEEPALIVE_TIMEOUT, LsaReader},
+    rib::LocRibHandle,
+};
 
 pub async fn monitor(local_id: &NodeId, loc_rib_handle: &LocRibHandle) {
     let socket = Socket::new(Domain::IPV6, Type::STREAM.cloexec().nonblocking(), None).unwrap();
@@ -95,7 +106,7 @@ async fn monitor_connection(
     let (mut read_half, mut write_half) = stream.split();
 
     let err = tokio::select! {
-        ret = dgp::reader_dummy(&mut read_half) => { ret },
+        ret = reader_dummy(&mut read_half) => { ret },
         ret = dgp::writer(&mut write_half, &name, None, loc_rib_handle) => { ret },
     };
 
@@ -106,4 +117,17 @@ async fn monitor_connection(
         ?err,
         "DGP monitor connection terminating",
     );
+}
+
+async fn reader_dummy<T>(stream: &mut T) -> Result<(), Error>
+where
+    T: AsyncRead + Unpin,
+{
+    let mut lsa_reader = LsaReader::new(stream);
+
+    loop {
+        timeout(KEEPALIVE_TIMEOUT, lsa_reader.read())
+            .await
+            .unwrap_or(Err(Error::from(ErrorKind::TimedOut)))?;
+    }
 }

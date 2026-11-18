@@ -149,16 +149,3 @@ where
         adj_rib_in.update(take(&mut updates));
     }
 }
-
-pub async fn reader_dummy<T>(stream: &mut T) -> Result<(), Error>
-where
-    T: AsyncRead + Unpin,
-{
-    let mut lsa_reader = LsaReader::new(stream);
-
-    loop {
-        timeout(KEEPALIVE_TIMEOUT, lsa_reader.read())
-            .await
-            .unwrap_or(Err(Error::from(ErrorKind::TimedOut)))?;
-    }
-}
