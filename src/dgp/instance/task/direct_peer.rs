@@ -23,7 +23,7 @@ use tracing::{debug, info};
 use crate::{
     NodeId,
     config::PeerType,
-    dgp::{DgpTask, task::DgpCommand},
+    dgp::instance::{DgpTask, task::DgpCommand},
     itf,
     lsa::PeerInfo,
 };

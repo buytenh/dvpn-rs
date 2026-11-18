@@ -24,7 +24,7 @@ use std::{
     time::Duration,
 };
 
-use dvpn::{Config, cert, dgp::DgpTask, tconn, threaded_spawn, tun};
+use dvpn::{Config, cert, dgp::instance::DgpTask, tconn, threaded_spawn, tun};
 use tokio::{signal, time::sleep};
 use tracing::debug;
 

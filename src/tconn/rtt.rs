@@ -22,7 +22,7 @@ use std::{collections::VecDeque, io::Error, mem, os::fd::RawFd, time::Duration};
 use tokio::time::sleep;
 use tracing::trace;
 
-use crate::dgp::DirectPeerGuard;
+use crate::dgp::instance::DirectPeerGuard;
 
 const SAMPLE_INTERVAL: Duration = Duration::from_secs(10);
 const NUM_SAMPLES: usize = 45;

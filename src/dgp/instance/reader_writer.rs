@@ -17,29 +17,28 @@
  * Boston, MA 02110-1301, USA.
  */
 
-mod direct_peer;
-mod local_lsa_updater;
-mod route_builder;
-mod task_handler;
+use std::io::Error;
 
-pub use direct_peer::DirectPeerGuard;
-pub use route_builder::route_builder;
-pub use task_handler::{DgpTask, DgpTaskState};
+use tokio::net::TcpStream;
 
-use crate::NodeId;
+use crate::{NodeId, dgp, dgp::instance::writer, rib::LocRibHandle};
 
-#[derive(Debug)]
-pub enum DgpCommand {
-    Connect {
-        name: String,
-        peer_id: NodeId,
-        ifindex: u32,
-        dgp_shutdown_rx: tokio::sync::oneshot::Receiver<tokio::sync::oneshot::Sender<()>>,
-    },
-    Listen {
-        name: String,
-        peer_id: NodeId,
-        ifindex: u32,
-        dgp_shutdown_rx: tokio::sync::oneshot::Receiver<tokio::sync::oneshot::Sender<()>>,
-    },
+pub async fn reader_writer(
+    mut stream: TcpStream,
+    name: &str,
+    peer_id: &NodeId,
+    loc_rib_handle: &LocRibHandle,
+) -> Result<(), Error> {
+    let (mut read_half, mut write_half) = stream.split();
+
+    let reader = dgp::reader(&mut read_half, name, peer_id, |updates| {
+        loc_rib_handle.update_remote(peer_id, updates);
+    });
+
+    let writer = writer(&mut write_half, name, Some(peer_id), loc_rib_handle);
+
+    tokio::select! {
+        ret = reader => { ret },
+        ret = writer => { ret },
+    }
 }

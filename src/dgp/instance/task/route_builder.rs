@@ -28,7 +28,7 @@ use tracing::{debug, info};
 
 use crate::{
     NodeId, Tbf,
-    dgp::task::DgpTaskState,
+    dgp::instance::task::DgpTaskState,
     itf,
     rib::{CspfCollection, LocRibHandle},
 };

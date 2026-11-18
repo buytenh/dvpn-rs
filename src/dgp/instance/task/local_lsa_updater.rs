@@ -27,7 +27,7 @@ use tracing::{debug, info, trace};
 
 use crate::{
     Tbf,
-    dgp::{DgpTask, task::DgpTaskState},
+    dgp::instance::{DgpTask, task::DgpTaskState},
     rib::LocRibHandle,
 };
 

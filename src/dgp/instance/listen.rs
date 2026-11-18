@@ -30,7 +30,7 @@ use tracing::{debug, info};
 
 use crate::{
     NodeId,
-    dgp::{PORT, reader_writer},
+    dgp::{PORT, instance::reader_writer},
     rib::LocRibHandle,
 };
 

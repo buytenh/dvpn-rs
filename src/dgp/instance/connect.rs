@@ -33,7 +33,7 @@ use tracing::debug;
 
 use crate::{
     NodeId,
-    dgp::{CONNECT_TIMEOUT, PORT, reader_writer},
+    dgp::{CONNECT_TIMEOUT, PORT, instance::reader_writer},
     rib::LocRibHandle,
 };
 

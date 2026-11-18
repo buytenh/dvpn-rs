@@ -34,10 +34,13 @@ use tokio::{
 use tracing::debug;
 
 use crate::{
-    FuturePool, NodeId, dgp,
-    dgp::task::{
-        DgpCommand, direct_peer::DirectPeer, local_lsa_updater::dgp_local_lsa_updater,
-        route_builder,
+    FuturePool, NodeId,
+    dgp::instance::{
+        connect_peer, listen_peer, monitor,
+        task::{
+            DgpCommand, direct_peer::DirectPeer, local_lsa_updater::dgp_local_lsa_updater,
+            route_builder::route_builder,
+        },
     },
     lsa::{Lsa, Valid, valid::Local},
     rib::LocRibHandle,
@@ -108,7 +111,7 @@ pub async fn dgp_task(
         &loc_rib_handle,
     ));
 
-    let mut dgp_monitor = pin!(dgp::monitor(&local_id, &loc_rib_handle));
+    let mut dgp_monitor = pin!(monitor(&local_id, &loc_rib_handle));
 
     let mut route_builder = pin!(route_builder(
         &local_id,
@@ -185,7 +188,7 @@ async fn peer_connect(
     dgp_shutdown_rx: oneshot::Receiver<oneshot::Sender<()>>,
 ) {
     tokio::select! {
-        _ = dgp::connect_peer(local_id, &name, &peer_id, ifindex, loc_rib_handle) => {},
+        _ = connect_peer(local_id, &name, &peer_id, ifindex, loc_rib_handle) => {},
         _ = dgp_shutdown_rx => {},
     }
 }
@@ -199,7 +202,7 @@ async fn peer_listen(
     dgp_shutdown_rx: oneshot::Receiver<oneshot::Sender<()>>,
 ) {
     tokio::select! {
-        _ = dgp::listen_peer(local_id, &name, &peer_id, ifindex, loc_rib_handle) => {},
+        _ = listen_peer(local_id, &name, &peer_id, ifindex, loc_rib_handle) => {},
         _ = dgp_shutdown_rx => {},
     }
 }

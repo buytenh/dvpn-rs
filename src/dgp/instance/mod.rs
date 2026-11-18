@@ -1,6 +1,6 @@
 /*
  * dvpn, a multipoint vpn implementation
- * Copyright (C) 2024, 2026 Lennert Buytenhek
+ * Copyright (C) 2024 Lennert Buytenhek
  *
  * This library is free software; you can redistribute it and/or modify
  * it under the terms of the GNU Lesser General Public License version
@@ -17,28 +17,16 @@
  * Boston, MA 02110-1301, USA.
  */
 
-use std::io::Error;
+mod connect;
+mod listen;
+mod monitor;
+mod reader_writer;
+mod task;
+mod writer;
 
-use tokio::net::TcpStream;
-
-use crate::{NodeId, dgp, rib::LocRibHandle};
-
-pub async fn reader_writer(
-    mut stream: TcpStream,
-    name: &str,
-    peer_id: &NodeId,
-    loc_rib_handle: &LocRibHandle,
-) -> Result<(), Error> {
-    let (mut read_half, mut write_half) = stream.split();
-
-    let reader = dgp::reader(&mut read_half, name, peer_id, |updates| {
-        loc_rib_handle.update_remote(peer_id, updates);
-    });
-
-    let writer = dgp::writer(&mut write_half, name, Some(peer_id), loc_rib_handle);
-
-    tokio::select! {
-        ret = reader => { ret },
-        ret = writer => { ret },
-    }
-}
+pub use connect::connect_peer;
+pub use listen::listen_peer;
+pub use monitor::monitor;
+pub use reader_writer::reader_writer;
+pub use task::{DgpTask, DirectPeerGuard};
+pub use writer::writer;

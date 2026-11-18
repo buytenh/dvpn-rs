@@ -17,27 +17,16 @@
  * Boston, MA 02110-1301, USA.
  */
 
-mod connect;
 mod connect_monitor;
-mod listen;
+pub mod instance;
 mod lsa_reader;
-mod monitor;
 mod reader;
-mod reader_writer;
-mod task;
-mod writer;
 
 use std::time::Duration;
 
-pub use connect::connect_peer;
 pub use connect_monitor::connect_monitor;
-pub use listen::listen_peer;
 pub use lsa_reader::LsaReader;
-pub use monitor::monitor;
 pub use reader::reader;
-pub use reader_writer::reader_writer;
-pub use task::{DgpTask, DirectPeerGuard};
-pub use writer::writer;
 
 pub const LSA_MAX_SIZE: usize = 65536;
 

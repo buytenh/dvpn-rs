@@ -33,7 +33,7 @@ use tracing::debug;
 
 use crate::{
     FuturePool, NodeId, dgp,
-    dgp::{KEEPALIVE_TIMEOUT, LsaReader},
+    dgp::{KEEPALIVE_TIMEOUT, LsaReader, instance::writer},
     rib::LocRibHandle,
 };
 
@@ -107,7 +107,7 @@ async fn monitor_connection(
 
     let err = tokio::select! {
         ret = reader_dummy(&mut read_half) => { ret },
-        ret = dgp::writer(&mut write_half, &name, None, loc_rib_handle) => { ret },
+        ret = writer(&mut write_half, &name, None, loc_rib_handle) => { ret },
     };
 
     debug!(
