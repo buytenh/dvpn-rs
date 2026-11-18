@@ -18,6 +18,7 @@
  */
 
 mod connect;
+mod connect_monitor;
 mod listen;
 mod lsa_reader;
 mod monitor;
@@ -28,7 +29,8 @@ mod writer;
 
 use std::time::Duration;
 
-pub use connect::{connect_monitor, connect_peer};
+pub use connect::connect_peer;
+pub use connect_monitor::connect_monitor;
 pub use listen::listen_peer;
 pub use lsa_reader::LsaReader;
 pub use monitor::monitor;

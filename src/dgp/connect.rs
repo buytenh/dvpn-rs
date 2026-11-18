@@ -19,24 +19,22 @@
 
 use std::{
     io::{Error, ErrorKind},
-    net::{IpAddr, SocketAddr, SocketAddrV6},
+    net::{SocketAddr, SocketAddrV6},
     time::Duration,
 };
 
 use rand::Rng;
 use tokio::{
-    io::{AsyncWrite, AsyncWriteExt},
-    net::{TcpSocket, TcpStream},
+    net::TcpSocket,
     time,
     time::{Sleep, timeout},
 };
 use tracing::debug;
 
 use crate::{
-    NodeId, dgp,
-    dgp::{CONNECT_TIMEOUT, KEEPALIVE_INTERVAL, PORT, reader_writer},
-    lsa::valid::Remote,
-    rib::{LocRibHandle, LsaUpdate},
+    NodeId,
+    dgp::{CONNECT_TIMEOUT, PORT, reader_writer},
+    rib::LocRibHandle,
 };
 
 pub async fn connect_peer(
@@ -108,55 +106,6 @@ pub async fn connect_peer(
         }
 
         sleep_ms(900, 1100).await;
-    }
-}
-
-pub async fn connect_monitor<F>(peer_id: &NodeId, mut update: F)
-where
-    F: FnMut(Vec<LsaUpdate<Remote>>),
-{
-    let remote_addr = SocketAddr::new(IpAddr::V6(peer_id.to_orchid()), PORT);
-
-    loop {
-        debug!(?remote_addr, ?peer_id, "connecting");
-
-        match timeout(CONNECT_TIMEOUT, TcpStream::connect(remote_addr))
-            .await
-            .unwrap_or(Err(Error::from(ErrorKind::TimedOut)))
-        {
-            Ok(mut stream) => {
-                debug!(?remote_addr, ?peer_id, "connected");
-
-                let (mut read_half, mut write_half) = stream.split();
-
-                let reader = dgp::reader(&mut read_half, "monitor", peer_id, &mut update);
-
-                let writer = writer_dummy(&mut write_half);
-
-                let err = tokio::select! {
-                    ret = reader => { ret },
-                    ret = writer => { ret },
-                };
-
-                debug!(?remote_addr, ?peer_id, ?err, "connection terminating");
-            }
-            Err(err) => {
-                debug!(?remote_addr, ?peer_id, ?err, "connection error");
-            }
-        }
-
-        sleep_ms(900, 1100).await;
-    }
-}
-
-async fn writer_dummy<T>(stream: &mut T) -> Result<(), Error>
-where
-    T: AsyncWrite + Unpin,
-{
-    loop {
-        stream.write_all(&[0]).await?;
-
-        time::sleep(KEEPALIVE_INTERVAL).await;
     }
 }
 
