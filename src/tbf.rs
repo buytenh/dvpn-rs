@@ -43,17 +43,14 @@ where
     pub fn new(rate: u32, burst: u32, now: T) -> Tbf<T> {
         let refill_interval = Duration::from_nanos((1_000_000_000 / rate).into());
 
-        // TODO: Protect against underflow
-        let long_ago = now - burst * refill_interval;
-
         Tbf {
             refill_interval,
             burst,
 
             // Trigger full refill on the next consume
             tokens_consumed: burst,
-            next_refill: long_ago,
-            full_refill: long_ago,
+            next_refill: now,
+            full_refill: now,
         }
     }
 
