@@ -75,10 +75,10 @@ impl DgpTask {
         // following (cleaner) variant holds the MutexGuard across the await:
         //
         // loop {
-        //     let mut inner = self.dgp_task_state_handle.lock().unwrap();
+        //     let mut task_state = self.dgp_task_state_handle.lock().unwrap();
         //
-        //     if let Some(old_direct_peer) = inner.peer_state.remove(peer_id) {
-        //         drop(inner);
+        //     if let Some(old_direct_peer) = task_state.peer_state.remove(peer_id) {
+        //         drop(task_state);
         //         old_direct_peer.kill().await;
         //         continue;
         //     }
@@ -88,9 +88,9 @@ impl DgpTask {
 
         let tconn_shutdown_rx = loop {
             let ret = {
-                let mut inner = self.dgp_task_state_handle.lock().unwrap();
+                let mut task_state = self.dgp_task_state_handle.lock().unwrap();
 
-                match inner.peer_state.remove(peer_id) {
+                match task_state.peer_state.remove(peer_id) {
                     None => {
                         debug!(
                             local_id = ?self.local_id,
@@ -110,9 +110,14 @@ impl DgpTask {
                             tconn_shutdown_tx,
                         };
 
-                        assert!(inner.peer_state.insert(*peer_id, direct_peer).is_none());
+                        assert!(
+                            task_state
+                                .peer_state
+                                .insert(*peer_id, direct_peer)
+                                .is_none()
+                        );
 
-                        inner.local_lsa.add_peer(
+                        task_state.local_lsa.add_peer(
                             peer_id,
                             &PeerInfo {
                                 #[allow(clippy::unnecessary_literal_unwrap)]
@@ -214,16 +219,16 @@ impl DgpTask {
     }
 
     pub fn drop_direct_peer(&self, name: &str, peer_id: &NodeId, itf: &str) {
-        let mut inner = self.dgp_task_state_handle.lock().unwrap();
+        let mut task_state = self.dgp_task_state_handle.lock().unwrap();
 
         debug!(local_id = ?self.local_id, name, ?peer_id, itf, "dropping direct peer");
 
-        inner.peer_state.remove(peer_id);
+        task_state.peer_state.remove(peer_id);
 
-        inner.local_lsa.del_peer(peer_id);
+        task_state.local_lsa.del_peer(peer_id);
         self.schedule_local_lsa_update();
 
-        inner.routes_installed.retain(|addr, itf_installed| {
+        task_state.routes_installed.retain(|addr, itf_installed| {
             if itf == itf_installed {
                 debug!(
                     local_id = ?self.local_id,
@@ -259,9 +264,9 @@ impl<'a> DirectPeerGuard<'a> {
         let prev_metric = self.metric;
 
         if prev_metric != metric {
-            let mut inner = self.dgp_task.dgp_task_state_handle.lock().unwrap();
+            let mut task_state = self.dgp_task.dgp_task_state_handle.lock().unwrap();
 
-            inner.local_lsa.add_peer(
+            task_state.local_lsa.add_peer(
                 self.peer_id,
                 &PeerInfo {
                     metric: metric.unwrap_or(METRIC_UNKNOWN),

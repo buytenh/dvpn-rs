@@ -57,7 +57,7 @@ pub async fn route_builder(
 
         debug!("recomputing routing table");
 
-        let mut inner = dgp_task_state_handle.lock().unwrap();
+        let mut task_state = dgp_task_state_handle.lock().unwrap();
 
         let cspf = {
             let loc_rib = loc_rib_handle.inner.lock().unwrap();
@@ -75,14 +75,14 @@ pub async fn route_builder(
             .nexthop
             .into_iter()
             .filter_map(|(node_id, nexthop)| {
-                inner
+                task_state
                     .peer_state
                     .get(&nexthop)
                     .map(|direct_peer| (node_id.to_orchid(), direct_peer.itf().to_owned()))
             })
             .collect::<BTreeMap<Ipv6Addr, String>>();
 
-        inner
+        task_state
             .routes_installed
             .retain(|addr, itf| match routes_computed.remove(addr) {
                 None => {
@@ -109,7 +109,7 @@ pub async fn route_builder(
 
             let _ = itf::add_v6_route_direct(&addr, &itf);
 
-            inner.routes_installed.insert(addr, itf);
+            task_state.routes_installed.insert(addr, itf);
         }
     }
 }
