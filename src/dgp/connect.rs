@@ -25,6 +25,7 @@ use std::{
 
 use rand::Rng;
 use tokio::{
+    io::{AsyncWrite, AsyncWriteExt},
     net::{TcpSocket, TcpStream},
     time,
     time::{Sleep, timeout},
@@ -33,7 +34,7 @@ use tracing::debug;
 
 use crate::{
     NodeId, dgp,
-    dgp::{CONNECT_TIMEOUT, PORT, reader_writer},
+    dgp::{CONNECT_TIMEOUT, KEEPALIVE_INTERVAL, PORT, reader_writer},
     lsa::valid::Remote,
     rib::{LocRibHandle, LsaUpdate},
 };
@@ -130,7 +131,7 @@ where
 
                 let reader = dgp::reader(&mut read_half, "monitor", peer_id, &mut update);
 
-                let writer = dgp::writer_dummy(&mut write_half);
+                let writer = writer_dummy(&mut write_half);
 
                 let err = tokio::select! {
                     ret = reader => { ret },
@@ -145,6 +146,17 @@ where
         }
 
         sleep_ms(900, 1100).await;
+    }
+}
+
+async fn writer_dummy<T>(stream: &mut T) -> Result<(), Error>
+where
+    T: AsyncWrite + Unpin,
+{
+    loop {
+        stream.write_all(&[0]).await?;
+
+        time::sleep(KEEPALIVE_INTERVAL).await;
     }
 }
 

@@ -35,7 +35,7 @@ pub use monitor::monitor;
 pub use reader::reader;
 pub use reader_writer::reader_writer;
 pub use task::{DgpTask, DirectPeerGuard};
-pub use writer::{writer, writer_dummy};
+pub use writer::writer;
 
 pub const LSA_MAX_SIZE: usize = 65536;
 

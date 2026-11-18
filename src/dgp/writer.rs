@@ -25,7 +25,6 @@ use std::{
 
 use tokio::{
     io::{AsyncWrite, AsyncWriteExt},
-    time,
     time::{Instant, timeout_at},
 };
 use tracing::{debug, warn};
@@ -116,15 +115,4 @@ fn map_lsa<'a>(
     }
 
     lsa
-}
-
-pub async fn writer_dummy<T>(stream: &mut T) -> Result<(), Error>
-where
-    T: AsyncWrite + Unpin,
-{
-    loop {
-        stream.write_all(&[0]).await?;
-
-        time::sleep(KEEPALIVE_INTERVAL).await;
-    }
 }
