@@ -138,15 +138,24 @@ impl<T: Debug> LsaUpdateSet<T> {
 mod test {
     use std::sync::Arc;
 
-    use openssl::{pkey::PKey, rsa::Rsa};
+    use openssl::{
+        ec::{EcGroup, EcKey},
+        nid::Nid,
+        pkey::PKey,
+    };
 
     use super::{LsaUpdate, LsaUpdateSet};
     use crate::lsa::{Lsa, Valid, valid::Local};
 
     #[test]
     fn test_add() {
-        let mut lsa_local =
-            Lsa::<Valid<Local>>::new(PKey::from_rsa(Rsa::generate(512).unwrap()).unwrap(), None);
+        let mut lsa_local = Lsa::<Valid<Local>>::new(
+            PKey::from_ec_key(
+                EcKey::generate(&EcGroup::from_curve_name(Nid::SECP112R1).unwrap()).unwrap(),
+            )
+            .unwrap(),
+            None,
+        );
 
         let lsa_rib = Arc::new(lsa_local.sign());
 
@@ -168,8 +177,13 @@ mod test {
 
     #[test]
     fn test_add_del() {
-        let mut lsa_local =
-            Lsa::<Valid<Local>>::new(PKey::from_rsa(Rsa::generate(512).unwrap()).unwrap(), None);
+        let mut lsa_local = Lsa::<Valid<Local>>::new(
+            PKey::from_ec_key(
+                EcKey::generate(&EcGroup::from_curve_name(Nid::SECP112R1).unwrap()).unwrap(),
+            )
+            .unwrap(),
+            None,
+        );
 
         let lsa_rib = Arc::new(lsa_local.sign());
 
@@ -188,8 +202,13 @@ mod test {
 
     #[test]
     fn test_combine_add() {
-        let mut lsa_local =
-            Lsa::<Valid<Local>>::new(PKey::from_rsa(Rsa::generate(512).unwrap()).unwrap(), None);
+        let mut lsa_local = Lsa::<Valid<Local>>::new(
+            PKey::from_ec_key(
+                EcKey::generate(&EcGroup::from_curve_name(Nid::SECP112R1).unwrap()).unwrap(),
+            )
+            .unwrap(),
+            None,
+        );
 
         let lsa_rib = Arc::new(lsa_local.sign());
         let lsa_rib2 = Arc::new(lsa_local.sign());
@@ -218,8 +237,13 @@ mod test {
 
     #[test]
     fn test_combine_mod() {
-        let mut lsa_local =
-            Lsa::<Valid<Local>>::new(PKey::from_rsa(Rsa::generate(512).unwrap()).unwrap(), None);
+        let mut lsa_local = Lsa::<Valid<Local>>::new(
+            PKey::from_ec_key(
+                EcKey::generate(&EcGroup::from_curve_name(Nid::SECP112R1).unwrap()).unwrap(),
+            )
+            .unwrap(),
+            None,
+        );
 
         let lsa_rib = Arc::new(lsa_local.sign());
         let lsa_rib2 = Arc::new(lsa_local.sign());
@@ -251,15 +275,25 @@ mod test {
 
     #[test]
     fn test_order() {
-        let mut lsa_local =
-            Lsa::<Valid<Local>>::new(PKey::from_rsa(Rsa::generate(512).unwrap()).unwrap(), None);
+        let mut lsa_local = Lsa::<Valid<Local>>::new(
+            PKey::from_ec_key(
+                EcKey::generate(&EcGroup::from_curve_name(Nid::SECP112R1).unwrap()).unwrap(),
+            )
+            .unwrap(),
+            None,
+        );
 
         let lsa_rib = Arc::new(lsa_local.sign());
         let lsa_rib2 = Arc::new(lsa_local.sign());
         let lsa_rib3 = Arc::new(lsa_local.sign());
 
-        let mut lsa2_local =
-            Lsa::<Valid<Local>>::new(PKey::from_rsa(Rsa::generate(512).unwrap()).unwrap(), None);
+        let mut lsa2_local = Lsa::<Valid<Local>>::new(
+            PKey::from_ec_key(
+                EcKey::generate(&EcGroup::from_curve_name(Nid::SECP112R1).unwrap()).unwrap(),
+            )
+            .unwrap(),
+            None,
+        );
 
         let lsa2_rib = Arc::new(lsa2_local.sign());
 
