@@ -248,10 +248,10 @@ async fn listen_connection(
                 ) => {},
             }
 
-            peer_guard.sync_stop_dgp().await;
+            peer_guard.drop_async().await;
 
             // If we terminate this connection normally, we don't want tconn_shutdown_feedback_tx
-            // dropped until after peer_guard.sync_stop_dgp() completes.
+            // dropped until after peer_guard.drop_async() completes.
             drop(tconn_shutdown_feedback_tx);
         }
     }

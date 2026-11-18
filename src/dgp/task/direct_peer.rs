@@ -278,7 +278,7 @@ impl<'a> DirectPeerGuard<'a> {
         prev_metric
     }
 
-    pub async fn sync_stop_dgp(&mut self) {
+    pub async fn drop_async(mut self) {
         debug!(
             peer_id = ?self.peer_id,
             itf = self.itf,
