@@ -33,7 +33,7 @@ use tracing::debug;
 
 use crate::{
     NodeId,
-    dgp::{CONNECT_TIMEOUT, PORT, instance::reader_writer},
+    dgp::{CONNECT_TIMEOUT, PORT, instance::session},
     rib::LocRibHandle,
 };
 
@@ -80,7 +80,7 @@ pub async fn connect_peer(
                     "connected"
                 );
 
-                let err = reader_writer(stream, name, peer_id, loc_rib_handle).await;
+                let err = session(stream, name, peer_id, loc_rib_handle).await;
 
                 debug!(
                     ?local_id,

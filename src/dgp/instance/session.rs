@@ -23,7 +23,7 @@ use tokio::net::TcpStream;
 
 use crate::{NodeId, dgp, dgp::instance::writer, rib::LocRibHandle};
 
-pub async fn reader_writer(
+pub async fn session(
     mut stream: TcpStream,
     name: &str,
     peer_id: &NodeId,

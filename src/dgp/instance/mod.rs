@@ -20,13 +20,13 @@
 mod connect;
 mod listen;
 mod monitor;
-mod reader_writer;
+mod session;
 mod task;
 mod writer;
 
 pub use connect::connect_peer;
 pub use listen::listen_peer;
 pub use monitor::monitor;
-pub use reader_writer::reader_writer;
+pub use session::session;
 pub use task::{DgpTask, DirectPeerGuard};
 pub use writer::writer;

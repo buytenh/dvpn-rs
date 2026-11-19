@@ -30,7 +30,7 @@ use tracing::{debug, info};
 
 use crate::{
     NodeId,
-    dgp::{PORT, instance::reader_writer},
+    dgp::{PORT, instance::session},
     rib::LocRibHandle,
 };
 
@@ -103,7 +103,7 @@ pub async fn listen_peer(
             "accepted connection from peer"
         );
 
-        let reader_writer = reader_writer(stream, name, peer_id, loc_rib_handle);
+        let session = session(stream, name, peer_id, loc_rib_handle);
 
         let err = tokio::select! {
             ret = incoming_connections.next() => {
@@ -111,7 +111,7 @@ pub async fn listen_peer(
 
                 Err(Error::other("replaced by new incoming connection"))
             },
-            ret = reader_writer => { ret },
+            ret = session => { ret },
         };
 
         debug!(
