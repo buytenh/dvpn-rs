@@ -223,6 +223,7 @@ impl DgpTask {
 
         debug!(local_id = ?self.local_id, name, ?peer_id, itf, "dropping direct peer");
 
+        // This will have already been removed by ::new_direct_peer() if there was a collision.
         task_state.peer_state.remove(peer_id);
 
         task_state.local_lsa.del_peer(peer_id);
@@ -298,7 +299,7 @@ impl<'a> DirectPeerGuard<'a> {
             .unwrap()
             .send(dgp_shutdown_feedback_tx);
 
-        // This channel is always dropped without .send() being called on the other end.
+        // The other end always drops the tx side of this channel without calling .send() on it.
         dgp_shutdown_feedback_rx.await.unwrap_err();
     }
 }
@@ -306,6 +307,10 @@ impl<'a> DirectPeerGuard<'a> {
 // don't have async Drop :(
 impl<'a> Drop for DirectPeerGuard<'a> {
     fn drop(&mut self) {
+        // Initiate DGP shutdown for this peer in case the peer guard was dropped without
+        // .drop_async() having been called on it.
+        self.dgp_shutdown_tx = None;
+
         self.dgp_task
             .drop_direct_peer(self.name, self.peer_id, self.itf);
     }
