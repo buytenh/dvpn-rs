@@ -29,6 +29,13 @@ use tokio::{signal, time::sleep};
 use tracing::debug;
 
 pub async fn dvpn(config: Option<&str>) -> Result<(), Error> {
+    println!(
+        "dvpn {} {} ({}) starting",
+        env!("PROFILE"),
+        env!("CARGO_PKG_VERSION"),
+        env!("GIT_VERSION")
+    );
+
     let config = Config::parse(config).unwrap();
 
     let pkey = Arc::new(
