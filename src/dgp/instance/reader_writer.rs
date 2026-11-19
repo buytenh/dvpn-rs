@@ -29,13 +29,13 @@ pub async fn reader_writer(
     peer_id: &NodeId,
     loc_rib_handle: &LocRibHandle,
 ) -> Result<(), Error> {
-    let (mut read_half, mut write_half) = stream.split();
+    let (read_half, write_half) = stream.split();
 
-    let reader = dgp::reader(&mut read_half, name, peer_id, |updates| {
+    let reader = dgp::reader(read_half, name, peer_id, |updates| {
         loc_rib_handle.update_remote(peer_id, updates);
     });
 
-    let writer = writer(&mut write_half, name, Some(peer_id), loc_rib_handle);
+    let writer = writer(write_half, name, Some(peer_id), loc_rib_handle);
 
     tokio::select! {
         ret = reader => { ret },

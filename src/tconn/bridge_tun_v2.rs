@@ -40,15 +40,15 @@ pub async fn bridge_tun_v2<T>(stream: T, tun: &Tun) -> Result<(), Error>
 where
     T: AsyncRead + AsyncWrite + Unpin,
 {
-    let (mut rx_stream, mut tx_stream) = split(stream);
+    let (rx_stream, tx_stream) = split(stream);
 
     tokio::select! {
-        ret = tconn_to_tun(&mut rx_stream, tun) => { ret },
-        ret = tun_to_tconn(&mut tx_stream, tun) => { ret },
+        ret = tconn_to_tun(rx_stream, tun) => { ret },
+        ret = tun_to_tconn(tx_stream, tun) => { ret },
     }
 }
 
-async fn tconn_to_tun<T>(stream: &mut T, tun: &Tun) -> Result<(), Error>
+async fn tconn_to_tun<T>(mut stream: T, tun: &Tun) -> Result<(), Error>
 where
     T: AsyncRead + Unpin,
 {
@@ -90,7 +90,7 @@ where
 
 const MAX_TLS_RECORD_SIZE: usize = 16384;
 
-async fn tun_to_tconn<T>(stream: &mut T, tun: &Tun) -> Result<(), Error>
+async fn tun_to_tconn<T>(mut stream: T, tun: &Tun) -> Result<(), Error>
 where
     T: AsyncWrite + Unpin,
 {

@@ -119,7 +119,7 @@ async fn monitor_connection(
     );
 }
 
-async fn reader_dummy<T>(stream: &mut T) -> Result<(), Error>
+async fn reader_dummy<T>(stream: T) -> Result<(), Error>
 where
     T: AsyncRead + Unpin,
 {

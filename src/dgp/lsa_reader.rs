@@ -27,14 +27,14 @@ use crate::{
     lsa::{Lsa, Unverified, deserialise, serialised_lsa_length},
 };
 
-pub struct LsaReader<'a, R> {
+pub struct LsaReader<R> {
     buf: Vec<u8>,
     offset: usize,
-    inner: &'a mut R,
+    inner: R,
 }
 
-impl<'a, R: AsyncRead + Unpin> LsaReader<'a, R> {
-    pub fn new(inner: &'a mut R) -> LsaReader<'a, R> {
+impl<R: AsyncRead + Unpin> LsaReader<R> {
+    pub fn new(inner: R) -> LsaReader<R> {
         LsaReader {
             buf: Vec::with_capacity(LSA_MAX_SIZE),
             offset: 0,

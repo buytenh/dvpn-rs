@@ -77,7 +77,7 @@ where
     }
 }
 
-async fn writer_dummy<T>(stream: &mut T) -> Result<(), Error>
+async fn writer_dummy<T>(mut stream: T) -> Result<(), Error>
 where
     T: AsyncWrite + Unpin,
 {

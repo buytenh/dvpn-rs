@@ -39,7 +39,7 @@ use crate::{
 const DAMPEN_TIME: Duration = Duration::from_millis(10);
 
 pub async fn writer<T>(
-    stream: &mut T,
+    mut stream: T,
     name: &str,
     peer_id: Option<&NodeId>,
     loc_rib_handle: &LocRibHandle,
