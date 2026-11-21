@@ -251,7 +251,6 @@ impl<'a> LsaDeserialiseBuf<'a> {
 #[cfg(test)]
 mod test {
     use crate::{
-        NodeId,
         lsa::{AttrKey, AttrValue, Lsa, Unverified, deserialise, deserialise::LsaDeserialiseBuf},
         nodeid,
     };

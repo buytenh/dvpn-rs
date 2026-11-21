@@ -131,7 +131,7 @@ macro_rules! nodeid {
         const NODEID_BYTES: $crate::nodeid::NodeIdBytes =
             $crate::nodeid::decode_base32hex_const(($s).as_bytes());
 
-        NodeId::new(&NODEID_BYTES)
+        $crate::NodeId::new(&NODEID_BYTES)
     }};
 }
 
@@ -192,14 +192,10 @@ impl FromStr for NodeId {
 
 // base32hex alphabet from RFC 4648
 const BASE32HEX: [u8; 32] = *b"0123456789abcdefghijklmnopqrstuv";
-const _: () = {
-    assert!(BASE32HEX.is_ascii());
-};
+const _: () = assert!(BASE32HEX.is_ascii());
 
 const BASE32HEX_ENCODED_LEN: usize = (8 * NODE_ID_LEN).div_ceil(5);
-const _: () = {
-    assert!((BASE32HEX_ENCODED_LEN % 5) == 2);
-};
+const _: () = assert!((BASE32HEX_ENCODED_LEN % 5) == 2);
 
 fn encode_base32hex<'a>(
     dst: &'a mut [u8; BASE32HEX_ENCODED_LEN],

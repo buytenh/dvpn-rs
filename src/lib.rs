@@ -27,7 +27,7 @@ mod future_pool;
 pub mod itf;
 pub mod lsa;
 mod minheap;
-mod nodeid;
+pub mod nodeid;
 pub mod rib;
 mod set_thread_name;
 mod spf;

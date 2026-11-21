@@ -123,7 +123,6 @@ mod test {
     use std::collections::BTreeMap;
 
     use crate::{
-        NodeId,
         lsa::{AttrKey, AttrSet, AttrValue, Lsa},
         nodeid,
     };
