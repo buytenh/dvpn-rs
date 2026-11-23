@@ -37,10 +37,7 @@ pub use listen::listen_peer;
 pub use monitor::monitor;
 use openssl::pkey::{PKey, Private};
 pub use session::session;
-use tokio::{
-    sync::{mpsc, watch},
-    task::spawn_local,
-};
+use tokio::sync::{mpsc, watch};
 pub use writer::writer;
 
 use crate::{
@@ -66,7 +63,11 @@ pub struct DgpInstanceState {
 }
 
 impl DgpInstance {
-    pub fn new(local_id: &NodeId, pkey: &PKey<Private>, node_name: Option<&str>) -> Self {
+    pub fn new(
+        local_id: &NodeId,
+        pkey: &PKey<Private>,
+        node_name: Option<&str>,
+    ) -> (Self, impl Future<Output = ()> + use<>) {
         let local_id = *local_id;
 
         let (dgp_command_tx, dgp_command_rx) = mpsc::channel(1);
@@ -85,18 +86,20 @@ impl DgpInstance {
             routes_installed: BTreeMap::new(),
         }));
 
-        spawn_local(dgp_task(
-            local_id,
-            dgp_command_rx,
-            local_lsa_update_rx,
-            dgp_instance_state_handle.clone(),
-        ));
-
-        DgpInstance {
+        let dgp_instance = DgpInstance {
             local_id,
             dgp_command_tx,
             local_lsa_update_tx,
+            dgp_instance_state_handle: dgp_instance_state_handle.clone(),
+        };
+
+        let task = dgp_task(
+            local_id,
+            dgp_command_rx,
+            local_lsa_update_rx,
             dgp_instance_state_handle,
-        }
+        );
+
+        (dgp_instance, task)
     }
 }

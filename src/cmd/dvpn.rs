@@ -50,7 +50,10 @@ pub async fn dvpn(config: Option<&str>) -> Result<(), Error> {
 
     let x509_certificate = Arc::new(cert::generate_self_signed(&pkey).unwrap());
 
-    let dgp_instance = DgpInstance::new(&config.local_id, &pkey, config.node_name().as_deref());
+    let (dgp_instance, dgp_task) =
+        DgpInstance::new(&config.local_id, &pkey, config.node_name().as_deref());
+    // TODO: move this to local select loop
+    tokio::task::spawn_local(dgp_task);
 
     let mut connect_tasks = BTreeMap::new();
 
