@@ -26,11 +26,11 @@ use tokio::net::TcpStream;
 
 use crate::{
     NodeId, dgp,
-    dgp::instance::{task::DgpTaskState, writer},
+    dgp::instance::{DgpInstanceState, writer},
 };
 
 pub async fn session(
-    dgp_task_state_handle: &Arc<Mutex<DgpTaskState>>,
+    dgp_instance_state_handle: &Arc<Mutex<DgpInstanceState>>,
     mut stream: TcpStream,
     name: &str,
     peer_id: &NodeId,
@@ -38,14 +38,14 @@ pub async fn session(
     let (read_half, write_half) = stream.split();
 
     let reader = dgp::reader(read_half, name, peer_id, |updates| {
-        dgp_task_state_handle
+        dgp_instance_state_handle
             .lock()
             .unwrap()
             .loc_rib
             .update_remote(peer_id, updates);
     });
 
-    let writer = writer(dgp_task_state_handle, write_half, name, Some(peer_id));
+    let writer = writer(dgp_instance_state_handle, write_half, name, Some(peer_id));
 
     tokio::select! {
         ret = reader => { ret },

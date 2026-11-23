@@ -22,8 +22,7 @@ mod handler;
 mod local_lsa_updater;
 mod route_builder;
 
-pub use direct_peer::DirectPeerGuard;
-pub use handler::{DgpTask, DgpTaskState};
+pub use direct_peer::{DirectPeer, DirectPeerGuard};
 
 use crate::NodeId;
 

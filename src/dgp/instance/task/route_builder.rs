@@ -26,10 +26,13 @@ use std::{
 use tokio::time::{Instant, timeout_at};
 use tracing::{debug, info};
 
-use crate::{NodeId, Tbf, dgp::instance::task::DgpTaskState, itf, rib::CspfCollection};
+use crate::{NodeId, Tbf, dgp::instance::DgpInstanceState, itf, rib::CspfCollection};
 
-pub async fn route_builder(local_id: &NodeId, dgp_task_state_handle: &Arc<Mutex<DgpTaskState>>) {
-    let mut rx = dgp_task_state_handle
+pub async fn route_builder(
+    local_id: &NodeId,
+    dgp_instance_state_handle: &Arc<Mutex<DgpInstanceState>>,
+) {
+    let mut rx = dgp_instance_state_handle
         .lock()
         .unwrap()
         .loc_rib
@@ -52,28 +55,27 @@ pub async fn route_builder(local_id: &NodeId, dgp_task_state_handle: &Arc<Mutex<
 
         debug!("recomputing routing table");
 
-        let mut task_state = dgp_task_state_handle.lock().unwrap();
+        let mut dgp_instance_state = dgp_instance_state_handle.lock().unwrap();
 
-        let cspf = task_state.loc_rib.cspf_tree(local_id);
+        let cspf = dgp_instance_state.loc_rib.cspf_tree(local_id);
 
         if false {
-            cspf.print_successors(&task_state.loc_rib, local_id);
+            cspf.print_successors(&dgp_instance_state.loc_rib, local_id);
         }
 
         let mut routes_computed = cspf
             .nexthop
             .into_iter()
             .filter_map(|(node_id, nexthop)| {
-                task_state
+                dgp_instance_state
                     .peer_state
                     .get(&nexthop)
                     .map(|direct_peer| (node_id.to_orchid(), direct_peer.itf().to_owned()))
             })
             .collect::<BTreeMap<Ipv6Addr, String>>();
 
-        task_state
-            .routes_installed
-            .retain(|addr, itf| match routes_computed.remove(addr) {
+        dgp_instance_state.routes_installed.retain(|addr, itf| {
+            match routes_computed.remove(addr) {
                 None => {
                     debug!(?addr, "deleting route to unreachable destination");
 
@@ -91,14 +93,15 @@ pub async fn route_builder(local_id: &NodeId, dgp_task_state_handle: &Arc<Mutex<
                     }
                     true
                 }
-            });
+            }
+        });
 
         for (addr, itf) in routes_computed {
             debug!(?addr, itf, "adding route to newly reachable destination");
 
             let _ = itf::add_v6_route_direct(&addr, &itf);
 
-            task_state.routes_installed.insert(addr, itf);
+            dgp_instance_state.routes_installed.insert(addr, itf);
         }
     }
 }

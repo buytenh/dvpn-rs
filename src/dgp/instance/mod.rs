@@ -24,9 +24,38 @@ mod session;
 mod task;
 mod writer;
 
+use std::{
+    collections::BTreeMap,
+    net::Ipv6Addr,
+    sync::{Arc, Mutex},
+};
+
 pub use connect::connect_peer;
 pub use listen::listen_peer;
 pub use monitor::monitor;
 pub use session::session;
-pub use task::{DgpTask, DirectPeerGuard};
+pub use task::{DirectPeer, DirectPeerGuard};
+use tokio::sync::{mpsc, watch};
 pub use writer::writer;
+
+use crate::{
+    NodeId,
+    dgp::instance::task::DgpCommand,
+    lsa::{Lsa, Valid, valid::Local},
+    rib::LocRib,
+};
+
+#[derive(Clone)]
+pub struct DgpInstance {
+    pub local_id: NodeId,
+    pub dgp_command_tx: mpsc::Sender<DgpCommand>,
+    pub local_lsa_update_tx: watch::Sender<()>,
+    pub dgp_instance_state_handle: Arc<Mutex<DgpInstanceState>>,
+}
+
+pub struct DgpInstanceState {
+    pub loc_rib: LocRib,
+    pub local_lsa: Lsa<Valid<Local>>,
+    pub peer_state: BTreeMap<NodeId, DirectPeer>,
+    pub routes_installed: BTreeMap<Ipv6Addr, String>,
+}

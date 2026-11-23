@@ -41,7 +41,7 @@ use tracing::{debug, info, warn};
 use crate::{
     NodeId,
     config::PeerType,
-    dgp::instance::DgpTask,
+    dgp::instance::DgpInstance,
     tconn::{
         ALPN_PROTOCOLS, HANDSHAKE_TIMEOUT, alpn::TconnProtocol, bridge_tun, rtt_monitor, tconn_mtu,
     },
@@ -55,7 +55,7 @@ pub async fn connect(
     local_id: NodeId,
     pkey: Arc<PKey<Private>>,
     x509_certificate: Arc<X509>,
-    dgp_task: DgpTask,
+    dgp_instance: DgpInstance,
     name: String,
     hostname: String,
     peer_id: NodeId,
@@ -154,7 +154,7 @@ pub async fn connect(
 
                         // tconn_shutdown_rx must be declared before peer_guard, so that
                         // peer_guard is dropped first in case this Future is cancelled.
-                        let (tconn_shutdown_rx, mut peer_guard) = dgp_task
+                        let (tconn_shutdown_rx, mut peer_guard) = dgp_instance
                             .new_direct_peer(&name, &peer_id, tun.name(), ifindex, true, peer_type)
                             .await;
 

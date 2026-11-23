@@ -36,11 +36,11 @@ use crate::{
     FuturePool, NodeId, dgp,
     dgp::{
         KEEPALIVE_TIMEOUT, LsaReader,
-        instance::{task::DgpTaskState, writer},
+        instance::{DgpInstanceState, writer},
     },
 };
 
-pub async fn monitor(local_id: &NodeId, dgp_task_state_handle: &Arc<Mutex<DgpTaskState>>) {
+pub async fn monitor(local_id: &NodeId, dgp_instance_state_handle: &Arc<Mutex<DgpInstanceState>>) {
     let socket = Socket::new(Domain::IPV6, Type::STREAM.cloexec().nonblocking(), None).unwrap();
 
     let listening_addr = SocketAddr::V6(SocketAddrV6::new(local_id.to_orchid(), dgp::PORT, 0, 0));
@@ -76,7 +76,7 @@ pub async fn monitor(local_id: &NodeId, dgp_task_state_handle: &Arc<Mutex<DgpTas
 
                         monitor_connections.push(monitor_connection(
                             local_id,
-                            dgp_task_state_handle,
+                            dgp_instance_state_handle,
                             &listening_addr,
                             remote_addr,
                             stream,
@@ -99,7 +99,7 @@ pub async fn monitor(local_id: &NodeId, dgp_task_state_handle: &Arc<Mutex<DgpTas
 
 async fn monitor_connection(
     local_id: &NodeId,
-    dgp_task_state_handle: &Arc<Mutex<DgpTaskState>>,
+    dgp_instance_state_handle: &Arc<Mutex<DgpInstanceState>>,
     listening_addr: &SocketAddr,
     remote_addr: SocketAddr,
     mut stream: TcpStream,
@@ -110,7 +110,7 @@ async fn monitor_connection(
 
     let err = tokio::select! {
         ret = reader_dummy(&mut read_half) => { ret },
-        ret = writer(dgp_task_state_handle, &mut write_half, &name, None) => { ret },
+        ret = writer(dgp_instance_state_handle, &mut write_half, &name, None) => { ret },
     };
 
     debug!(

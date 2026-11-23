@@ -33,13 +33,13 @@ use crate::{
     NodeId,
     dgp::{
         PORT,
-        instance::{session, task::DgpTaskState},
+        instance::{DgpInstanceState, session},
     },
 };
 
 pub async fn listen_peer(
     local_id: &NodeId,
-    dgp_task_state_handle: &Arc<Mutex<DgpTaskState>>,
+    dgp_instance_state_handle: &Arc<Mutex<DgpInstanceState>>,
     name: &str,
     peer_id: &NodeId,
     ifindex: u32,
@@ -106,7 +106,7 @@ pub async fn listen_peer(
             "accepted connection from peer"
         );
 
-        let session = session(dgp_task_state_handle, stream, name, peer_id);
+        let session = session(dgp_instance_state_handle, stream, name, peer_id);
 
         let err = tokio::select! {
             ret = incoming_connections.next() => {

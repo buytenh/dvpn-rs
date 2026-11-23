@@ -45,7 +45,7 @@ use tracing::{debug, info, warn};
 use crate::{
     NodeId,
     config::PeerType,
-    dgp::instance::DgpTask,
+    dgp::instance::DgpInstance,
     set_thread_name,
     tconn::{
         ALPN_PROTOCOLS, HANDSHAKE_TIMEOUT, alpn::TconnProtocol, bridge_tun, rtt_monitor, tconn_mtu,
@@ -57,7 +57,7 @@ pub async fn listen(
     local_id: NodeId,
     pkey: Arc<PKey<Private>>,
     x509_certificate: Arc<X509>,
-    dgp_task: DgpTask,
+    dgp_instance: DgpInstance,
     listen_addr: SocketAddr,
     configured_peers: Arc<Mutex<BTreeMap<NodeId, (String, PeerType)>>>,
 ) -> Result<(), Error> {
@@ -75,7 +75,7 @@ pub async fn listen(
                         local_id,
                         pkey.clone(),
                         x509_certificate.clone(),
-                        dgp_task.clone(),
+                        dgp_instance.clone(),
                         listen_addr,
                         stream,
                         remote_addr,
@@ -100,7 +100,7 @@ async fn listen_connection(
     local_id: NodeId,
     pkey: Arc<PKey<Private>>,
     x509_certificate: Arc<X509>,
-    dgp_task: DgpTask,
+    dgp_instance: DgpInstance,
     listen_addr: SocketAddr,
     stream: TcpStream,
     remote_addr: SocketAddr,
@@ -203,7 +203,7 @@ async fn listen_connection(
 
             // tconn_shutdown_rx must be declared before peer_guard, so that
             // peer_guard is dropped first in case this Future is cancelled.
-            let (tconn_shutdown_rx, mut peer_guard) = dgp_task
+            let (tconn_shutdown_rx, mut peer_guard) = dgp_instance
                 .new_direct_peer(&name, &peer_id, tun.name(), ifindex, false, peer_type)
                 .await;
 

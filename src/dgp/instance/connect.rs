@@ -36,13 +36,13 @@ use crate::{
     NodeId,
     dgp::{
         CONNECT_TIMEOUT, PORT,
-        instance::{session, task::DgpTaskState},
+        instance::{DgpInstanceState, session},
     },
 };
 
 pub async fn connect_peer(
     local_id: &NodeId,
-    dgp_task_state_handle: &Arc<Mutex<DgpTaskState>>,
+    dgp_instance_state_handle: &Arc<Mutex<DgpInstanceState>>,
     name: &str,
     peer_id: &NodeId,
     ifindex: u32,
@@ -83,7 +83,7 @@ pub async fn connect_peer(
                     "connected"
                 );
 
-                let err = session(dgp_task_state_handle, stream, name, peer_id).await;
+                let err = session(dgp_instance_state_handle, stream, name, peer_id).await;
 
                 debug!(
                     ?local_id,

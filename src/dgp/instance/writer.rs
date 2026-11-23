@@ -31,14 +31,14 @@ use tracing::{debug, warn};
 
 use crate::{
     NodeId,
-    dgp::{KEEPALIVE_INTERVAL, LSA_MAX_SIZE, instance::task::DgpTaskState},
+    dgp::{KEEPALIVE_INTERVAL, LSA_MAX_SIZE, instance::DgpInstanceState},
     lsa::{Lsa, Valid, serialise_withdrawal_into, valid::Rib},
 };
 
 const DAMPEN_TIME: Duration = Duration::from_millis(10);
 
 pub async fn writer<T>(
-    dgp_task_state_handle: &Arc<Mutex<DgpTaskState>>,
+    dgp_instance_state_handle: &Arc<Mutex<DgpInstanceState>>,
     mut stream: T,
     name: &str,
     peer_id: Option<&NodeId>,
@@ -46,7 +46,7 @@ pub async fn writer<T>(
 where
     T: AsyncWrite + Unpin,
 {
-    let (mut rx, update_set) = dgp_task_state_handle
+    let (mut rx, update_set) = dgp_instance_state_handle
         .lock()
         .unwrap()
         .loc_rib
