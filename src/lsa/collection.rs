@@ -39,6 +39,8 @@ pub trait LsaCollection {
 
     fn best_lsa(&self, node_id: &NodeId) -> Option<&Arc<Lsa<Valid<Self::T>>>>;
 
+    fn iter(&self) -> impl Iterator<Item = (&NodeId, &Arc<Lsa<Valid<Self::T>>>)>;
+
     fn lsa_name_and_base32hex(&self, node_id: &NodeId) -> String {
         self.best_lsa(node_id)
             .map(|lsa| lsa.name_and_base32hex())

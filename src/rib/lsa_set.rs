@@ -70,4 +70,8 @@ impl<T> LsaCollection for LsaSet<T> {
     fn best_lsa(&self, node_id: &NodeId) -> Option<&Arc<Lsa<Valid<T>>>> {
         self.lsas.get(node_id)
     }
+
+    fn iter(&self) -> impl Iterator<Item = (&NodeId, &Arc<Lsa<Valid<Self::T>>>)> {
+        self.lsas.iter()
+    }
 }

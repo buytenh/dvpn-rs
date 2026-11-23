@@ -97,6 +97,22 @@ impl LsaCollection for LocRib {
 
         None
     }
+
+    fn iter(&self) -> impl Iterator<Item = (&NodeId, &Arc<Lsa<Valid<Self::T>>>)> {
+        self.lsa_sets.iter().filter_map(|(node_id, lsa_set)| {
+            if let Some((_peer_id, LocRibLsa::Valid(lsa, _insertion_time))) =
+                lsa_set.lsas.peek_first()
+            {
+                debug_assert!(lsa.version() <= lsa_set.highest_version_seen);
+
+                if lsa.version() == lsa_set.highest_version_seen {
+                    return Some((node_id, lsa));
+                }
+            }
+
+            None
+        })
+    }
 }
 
 impl LocRibLsa {
