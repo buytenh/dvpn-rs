@@ -29,7 +29,10 @@ use std::{
 
 use dvpn::{
     Config, NodeId, dgp,
-    lsa::{Lsa, Valid, valid::Remote},
+    lsa::{
+        Lsa, Valid,
+        valid::{PeerType, Remote},
+    },
     rib::{CspfCollection, LsaSet},
 };
 use tokio::signal;
@@ -155,14 +158,6 @@ struct Edge {
     backward_metric: Option<u16>,
     forward_peer_type: Option<PeerType>,
     draw: Option<EdgeDraw>,
-}
-
-#[derive(Clone, Copy, Debug)]
-enum PeerType {
-    Epeer,
-    Customer,
-    Transit,
-    Ipeer,
 }
 
 #[derive(Debug)]

@@ -24,10 +24,9 @@ use tracing::{debug, info};
 
 use crate::{
     NodeId,
-    config::PeerType,
     dgp::instance::{DgpInstance, task::DgpCommand},
     itf,
-    lsa::PeerInfo,
+    lsa::{PeerInfo, valid::PeerType},
     rib::IngressFilter,
 };
 

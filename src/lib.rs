@@ -36,7 +36,7 @@ pub mod tconn;
 mod threaded_spawn;
 pub mod tun;
 
-pub use config::{Config, PeerType};
+pub use config::Config;
 pub use future_pool::FuturePool;
 pub use graph::{find_reachable_nodes, spf};
 pub use minheap::MinHeap;

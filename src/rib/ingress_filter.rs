@@ -180,8 +180,11 @@ mod test {
     };
 
     use crate::{
-        NodeId, PeerType as PT,
-        lsa::{Lsa, PeerInfo, Valid, valid::Local},
+        NodeId,
+        lsa::{
+            Lsa, PeerInfo, Valid,
+            valid::{Local, PeerType as PT},
+        },
         rib::{LsaSet, ingress_filter::IngressFilter},
     };
 

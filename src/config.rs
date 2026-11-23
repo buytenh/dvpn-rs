@@ -30,7 +30,7 @@ use light_ini::{IniHandler, IniParser};
 use openssl::pkey::{PKey, Private};
 use tracing::error;
 
-use crate::NodeId;
+use crate::{NodeId, lsa::valid::PeerType};
 
 const DEFAULT_PORT: u16 = 19275;
 
@@ -41,44 +41,6 @@ pub struct Config {
     pub private_key: Option<PKey<Private>>,
     pub connect_entries: BTreeMap<String, (String, NodeId, PeerType)>,
     pub listen_entries: BTreeMap<SocketAddr, BTreeMap<NodeId, (String, PeerType)>>,
-}
-
-// TODO: add DbOnly
-#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
-pub enum PeerType {
-    Epeer,
-    Customer,
-    Transit,
-    Ipeer,
-}
-
-impl PeerType {
-    pub fn is_customer(&self) -> bool {
-        match self {
-            PeerType::Epeer => false,
-            PeerType::Customer => true,
-            PeerType::Transit => false,
-            PeerType::Ipeer => true,
-        }
-    }
-
-    pub fn is_transit(&self) -> bool {
-        match self {
-            PeerType::Epeer => false,
-            PeerType::Customer => false,
-            PeerType::Transit => true,
-            PeerType::Ipeer => true,
-        }
-    }
-
-    pub fn reverse(&self) -> Self {
-        match self {
-            PeerType::Epeer => PeerType::Epeer,
-            PeerType::Customer => PeerType::Transit,
-            PeerType::Transit => PeerType::Customer,
-            PeerType::Ipeer => PeerType::Ipeer,
-        }
-    }
 }
 
 impl Config {
@@ -332,6 +294,7 @@ impl IniHandler for ConfigParseState {
                 } else if key.eq_ignore_ascii_case("PeerFingerprint") {
                     self.peer_fingerprint = Some(NodeId::from_str(value)?)
                 } else if key.eq_ignore_ascii_case("PeerType") {
+                    // TODO: add DbOnly
                     self.peer_type = Some(if value.eq_ignore_ascii_case("epeer") {
                         PeerType::Epeer
                     } else if value.eq_ignore_ascii_case("customer") {

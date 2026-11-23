@@ -44,8 +44,8 @@ use tracing::{debug, info, warn};
 
 use crate::{
     NodeId,
-    config::PeerType,
     dgp::instance::DgpInstance,
+    lsa::valid::PeerType,
     set_thread_name,
     tconn::{
         ALPN_PROTOCOLS, HANDSHAKE_TIMEOUT, alpn::TconnProtocol, bridge_tun, rtt_monitor, tconn_mtu,

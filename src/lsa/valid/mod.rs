@@ -41,3 +41,40 @@ pub struct PeerInfo {
     pub is_customer: bool,
     pub is_transit: bool,
 }
+
+#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
+pub enum PeerType {
+    Epeer,
+    Customer,
+    Transit,
+    Ipeer,
+}
+
+impl PeerType {
+    pub fn is_transit(&self) -> bool {
+        match self {
+            PeerType::Epeer => false,
+            PeerType::Customer => false,
+            PeerType::Transit => true,
+            PeerType::Ipeer => true,
+        }
+    }
+
+    pub fn is_customer(&self) -> bool {
+        match self {
+            PeerType::Epeer => false,
+            PeerType::Customer => true,
+            PeerType::Transit => false,
+            PeerType::Ipeer => true,
+        }
+    }
+
+    pub fn reverse(&self) -> Self {
+        match self {
+            PeerType::Epeer => PeerType::Epeer,
+            PeerType::Customer => PeerType::Transit,
+            PeerType::Transit => PeerType::Customer,
+            PeerType::Ipeer => PeerType::Ipeer,
+        }
+    }
+}
