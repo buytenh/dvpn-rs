@@ -39,7 +39,17 @@ pub trait LsaCollection {
 
     fn best_lsa(&self, node_id: &NodeId) -> Option<&Arc<Lsa<Valid<Self::T>>>>;
 
-    fn lsa_name_base32hex(&self, node_id: &NodeId) -> String {
+    fn lsa_name_and_base32hex(&self, node_id: &NodeId) -> String {
+        if let Some(lsa) = self.best_lsa(node_id)
+            && let Some(node_name) = lsa.node_name()
+        {
+            format!("{}({})", node_name, node_id)
+        } else {
+            format!("{}", node_id)
+        }
+    }
+
+    fn lsa_name_or_base32hex(&self, node_id: &NodeId) -> String {
         if let Some(lsa) = self.best_lsa(node_id)
             && let Some(node_name) = lsa.node_name()
         {
@@ -49,7 +59,7 @@ pub trait LsaCollection {
         }
     }
 
-    fn lsa_name_hex(&self, node_id: &NodeId) -> String {
+    fn lsa_name_or_hex(&self, node_id: &NodeId) -> String {
         if let Some(lsa) = self.best_lsa(node_id)
             && let Some(node_name) = lsa.node_name()
         {
@@ -94,7 +104,8 @@ impl<'a, T: LsaCollection> Display for LsaCollectionKey<'a, T> {
                 f,
                 "PEER{}({})",
                 value_signed(self.value),
-                self.lsa_collection.lsa_name_base32hex(<&NodeId>::from(key))
+                self.lsa_collection
+                    .lsa_name_or_base32hex(<&NodeId>::from(key))
             )
         } else if self.key.attr_type == ATTR_TYPE_NODE_NAME && self.key.key.is_none() {
             write!(f, "NODE_NAME{}", value_signed(self.value))
@@ -130,7 +141,7 @@ impl<'a, T: LsaCollection> Display for LsaCollectionValue<'a, T> {
                     f.write_str(" ")?;
                 }
 
-                f.write_str(&self.lsa_collection.lsa_name_base32hex(node_id))?;
+                f.write_str(&self.lsa_collection.lsa_name_or_base32hex(node_id))?;
             }
 
             Ok(())

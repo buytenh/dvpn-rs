@@ -163,8 +163,8 @@ impl LsaCspfTree {
         for (node, nexthop) in &self.nexthop {
             println!(
                 "{} via {}",
-                lsa_collection.lsa_name_base32hex(node),
-                lsa_collection.lsa_name_base32hex(nexthop)
+                lsa_collection.lsa_name_or_base32hex(node),
+                lsa_collection.lsa_name_or_base32hex(nexthop)
             );
         }
     }
@@ -186,7 +186,7 @@ impl LsaCspfTree {
         }
         println!(
             "{} (cost {})",
-            lsa_collection.lsa_name_base32hex(node_id),
+            lsa_collection.lsa_name_or_base32hex(node_id),
             cost
         );
 

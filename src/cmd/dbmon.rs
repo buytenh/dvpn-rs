@@ -20,7 +20,7 @@
 use std::{cell::Cell, cmp::Ordering, io::Error, sync::Arc};
 
 use dvpn::{
-    Config, NodeId, dgp,
+    Config, dgp,
     lsa::{AttrKey, AttrValue, Lsa, LsaCollection, Valid, valid::Remote},
     rib::LsaSet,
 };
@@ -92,7 +92,7 @@ pub async fn dbmon(config: Option<&str>) -> Result<(), Error> {
 fn lsa_add<T>(lsa_collection: &impl LsaCollection, lsa: &Arc<Lsa<Valid<T>>>) {
     println!(
         "lsa add: [{}]",
-        lsa_name_with_fingerprint(lsa_collection, lsa.id()),
+        lsa_collection.lsa_name_and_base32hex(lsa.id()),
     );
 
     for (key, value) in &**lsa {
@@ -109,7 +109,7 @@ fn lsa_mod<T>(
 ) {
     println!(
         "lsa mod: [{}]",
-        lsa_name_with_fingerprint(lsa_collection, old_lsa.id()),
+        lsa_collection.lsa_name_and_base32hex(old_lsa.id()),
     );
 
     let mut old_attrs = old_lsa.iter();
@@ -156,7 +156,7 @@ fn lsa_mod<T>(
 fn lsa_del<T>(lsa_collection: &impl LsaCollection, lsa: &Arc<Lsa<Valid<T>>>) {
     println!(
         "lsa del: [{}]",
-        lsa_name_with_fingerprint(lsa_collection, lsa.id()),
+        lsa_collection.lsa_name_and_base32hex(lsa.id()),
     );
 
     for (key, value) in &**lsa {
@@ -164,16 +164,6 @@ fn lsa_del<T>(lsa_collection: &impl LsaCollection, lsa: &Arc<Lsa<Valid<T>>>) {
     }
 
     println!();
-}
-
-fn lsa_name_with_fingerprint(lsa_collection: &impl LsaCollection, node_id: &NodeId) -> String {
-    if let Some(lsa) = lsa_collection.best_lsa(node_id)
-        && let Some(node_name) = lsa.node_name()
-    {
-        format!("{}({})", node_name, node_id)
-    } else {
-        format!("{}", node_id)
-    }
 }
 
 fn attr_add(lsa_collection: &impl LsaCollection, key: &AttrKey, value: &AttrValue) {

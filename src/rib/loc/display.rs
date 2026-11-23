@@ -35,7 +35,7 @@ impl Display for LocRib {
         writeln!(
             f,
             "=== LOC-RIB dump for {} ===",
-            self.lsa_name_base32hex(&self.local_id)
+            self.lsa_name_or_base32hex(&self.local_id)
         )?;
 
         for (node_id, lsa_set) in &self.lsa_sets {
@@ -113,7 +113,7 @@ fn lsa_name_with_fingerprint(lsa_collection: &impl LsaCollection, node_id: &Node
 fn format_adv_path(lsa_collection: &impl LsaCollection, adv_path: &[NodeId]) -> String {
     adv_path
         .iter()
-        .map(|node_id| lsa_collection.lsa_name_base32hex(node_id))
+        .map(|node_id| lsa_collection.lsa_name_or_base32hex(node_id))
         .collect::<Vec<String>>()
         .join(" ")
 }
