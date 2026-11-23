@@ -20,6 +20,7 @@
 use std::{
     io::{Error, ErrorKind},
     net::{SocketAddr, SocketAddrV6},
+    sync::{Arc, Mutex},
     time::Duration,
 };
 
@@ -33,16 +34,18 @@ use tracing::debug;
 
 use crate::{
     NodeId,
-    dgp::{CONNECT_TIMEOUT, PORT, instance::session},
-    rib::LocRibHandle,
+    dgp::{
+        CONNECT_TIMEOUT, PORT,
+        instance::{session, task::DgpTaskState},
+    },
 };
 
 pub async fn connect_peer(
     local_id: &NodeId,
+    dgp_task_state_handle: &Arc<Mutex<DgpTaskState>>,
     name: &str,
     peer_id: &NodeId,
     ifindex: u32,
-    loc_rib_handle: &LocRibHandle,
 ) -> Result<(), Error> {
     let local_addr = SocketAddr::V6(SocketAddrV6::new(
         local_id.to_link_local(),
@@ -80,7 +83,7 @@ pub async fn connect_peer(
                     "connected"
                 );
 
-                let err = session(stream, name, peer_id, loc_rib_handle).await;
+                let err = session(dgp_task_state_handle, stream, name, peer_id).await;
 
                 debug!(
                     ?local_id,

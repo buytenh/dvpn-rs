@@ -26,19 +26,14 @@ use std::{
 use tokio::time::{Instant, timeout_at};
 use tracing::{debug, info};
 
-use crate::{
-    NodeId, Tbf,
-    dgp::instance::task::DgpTaskState,
-    itf,
-    rib::{CspfCollection, LocRibHandle},
-};
+use crate::{NodeId, Tbf, dgp::instance::task::DgpTaskState, itf, rib::CspfCollection};
 
-pub async fn route_builder(
-    local_id: &NodeId,
-    dgp_task_state_handle: &Arc<Mutex<DgpTaskState>>,
-    loc_rib_handle: &LocRibHandle,
-) {
-    let mut rx = loc_rib_handle.subscribe_notifications("route builder");
+pub async fn route_builder(local_id: &NodeId, dgp_task_state_handle: &Arc<Mutex<DgpTaskState>>) {
+    let mut rx = dgp_task_state_handle
+        .lock()
+        .unwrap()
+        .loc_rib
+        .subscribe_notifications("route builder");
 
     // Permit a maximum of 5 route table recomputations per second, with a burst of 5.
     let mut tbf = Tbf::new(5, 5, Instant::now());
@@ -59,17 +54,11 @@ pub async fn route_builder(
 
         let mut task_state = dgp_task_state_handle.lock().unwrap();
 
-        let cspf = {
-            let loc_rib = loc_rib_handle.inner.lock().unwrap();
+        let cspf = task_state.loc_rib.cspf_tree(local_id);
 
-            let cspf = loc_rib.cspf_tree(local_id);
-
-            if false {
-                cspf.print_successors(&*loc_rib, local_id);
-            }
-
-            cspf
-        };
+        if false {
+            cspf.print_successors(&task_state.loc_rib, local_id);
+        }
 
         let mut routes_computed = cspf
             .nexthop

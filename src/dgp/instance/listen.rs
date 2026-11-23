@@ -21,6 +21,7 @@ use std::{
     io::Error,
     net::{SocketAddr, SocketAddrV6},
     pin::pin,
+    sync::{Arc, Mutex},
 };
 
 use async_stream::stream;
@@ -30,16 +31,18 @@ use tracing::{debug, info};
 
 use crate::{
     NodeId,
-    dgp::{PORT, instance::session},
-    rib::LocRibHandle,
+    dgp::{
+        PORT,
+        instance::{session, task::DgpTaskState},
+    },
 };
 
 pub async fn listen_peer(
     local_id: &NodeId,
+    dgp_task_state_handle: &Arc<Mutex<DgpTaskState>>,
     name: &str,
     peer_id: &NodeId,
     ifindex: u32,
-    loc_rib_handle: &LocRibHandle,
 ) -> Result<(), Error> {
     let local_addr = SocketAddr::V6(SocketAddrV6::new(
         local_id.to_link_local(),
@@ -103,7 +106,7 @@ pub async fn listen_peer(
             "accepted connection from peer"
         );
 
-        let session = session(stream, name, peer_id, loc_rib_handle);
+        let session = session(dgp_task_state_handle, stream, name, peer_id);
 
         let err = tokio::select! {
             ret = incoming_connections.next() => {

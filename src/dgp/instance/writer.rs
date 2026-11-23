@@ -19,7 +19,7 @@
 
 use std::{
     io::{Error, ErrorKind},
-    sync::Arc,
+    sync::{Arc, Mutex},
     time::Duration,
 };
 
@@ -31,23 +31,26 @@ use tracing::{debug, warn};
 
 use crate::{
     NodeId,
-    dgp::{KEEPALIVE_INTERVAL, LSA_MAX_SIZE},
+    dgp::{KEEPALIVE_INTERVAL, LSA_MAX_SIZE, instance::task::DgpTaskState},
     lsa::{Lsa, Valid, serialise_withdrawal_into, valid::Rib},
-    rib::LocRibHandle,
 };
 
 const DAMPEN_TIME: Duration = Duration::from_millis(10);
 
 pub async fn writer<T>(
+    dgp_task_state_handle: &Arc<Mutex<DgpTaskState>>,
     mut stream: T,
     name: &str,
     peer_id: Option<&NodeId>,
-    loc_rib_handle: &LocRibHandle,
 ) -> Result<(), Error>
 where
     T: AsyncWrite + Unpin,
 {
-    let (mut rx, update_set) = loc_rib_handle.subscribe_updates(format!("DGP-writer({})", name));
+    let (mut rx, update_set) = dgp_task_state_handle
+        .lock()
+        .unwrap()
+        .loc_rib
+        .subscribe_updates(format!("DGP-writer({})", name));
 
     let mut send_keepalive_at = Instant::now() + Duration::from_millis(10);
 

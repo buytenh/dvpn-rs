@@ -28,7 +28,6 @@ use tracing::{debug, info, trace};
 use crate::{
     Tbf,
     dgp::instance::{DgpTask, task::DgpTaskState},
-    rib::LocRibHandle,
 };
 
 impl DgpTask {
@@ -42,7 +41,6 @@ impl DgpTask {
 pub async fn dgp_local_lsa_updater(
     mut local_lsa_update_rx: watch::Receiver<()>,
     dgp_task_state_handle: &Arc<Mutex<DgpTaskState>>,
-    loc_rib_handle: &LocRibHandle,
 ) {
     // Permit a maximum of 5 local LSA updates per second, with a burst of 5.
     let mut tbf = Tbf::new(5, 5, Instant::now());
@@ -59,13 +57,17 @@ pub async fn dgp_local_lsa_updater(
             }
         }
 
-        let local_lsa = dgp_task_state_handle.lock().unwrap().local_lsa.sign();
+        {
+            let mut dgp_task_state = dgp_task_state_handle.lock().unwrap();
 
-        debug!(
-            version = format_args!("{:#012x}", local_lsa.version()),
-            "inserting updated local LSA into LOC-RIB"
-        );
+            let local_lsa = dgp_task_state.local_lsa.sign();
 
-        loc_rib_handle.update_local_lsa(local_lsa);
+            debug!(
+                version = format_args!("{:#012x}", local_lsa.version()),
+                "inserting updated local LSA into LOC-RIB"
+            );
+
+            dgp_task_state.loc_rib.update_local_lsa(local_lsa);
+        }
     }
 }

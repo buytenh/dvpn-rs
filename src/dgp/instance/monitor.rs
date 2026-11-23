@@ -20,6 +20,7 @@
 use std::{
     io::{Error, ErrorKind},
     net::{SocketAddr, SocketAddrV6},
+    sync::{Arc, Mutex},
 };
 
 use futures::StreamExt;
@@ -33,11 +34,13 @@ use tracing::debug;
 
 use crate::{
     FuturePool, NodeId, dgp,
-    dgp::{KEEPALIVE_TIMEOUT, LsaReader, instance::writer},
-    rib::LocRibHandle,
+    dgp::{
+        KEEPALIVE_TIMEOUT, LsaReader,
+        instance::{task::DgpTaskState, writer},
+    },
 };
 
-pub async fn monitor(local_id: &NodeId, loc_rib_handle: &LocRibHandle) {
+pub async fn monitor(local_id: &NodeId, dgp_task_state_handle: &Arc<Mutex<DgpTaskState>>) {
     let socket = Socket::new(Domain::IPV6, Type::STREAM.cloexec().nonblocking(), None).unwrap();
 
     let listening_addr = SocketAddr::V6(SocketAddrV6::new(local_id.to_orchid(), dgp::PORT, 0, 0));
@@ -73,10 +76,10 @@ pub async fn monitor(local_id: &NodeId, loc_rib_handle: &LocRibHandle) {
 
                         monitor_connections.push(monitor_connection(
                             local_id,
+                            dgp_task_state_handle,
                             &listening_addr,
                             remote_addr,
                             stream,
-                            loc_rib_handle,
                         ));
                     },
                     Err(err) => {
@@ -96,10 +99,10 @@ pub async fn monitor(local_id: &NodeId, loc_rib_handle: &LocRibHandle) {
 
 async fn monitor_connection(
     local_id: &NodeId,
+    dgp_task_state_handle: &Arc<Mutex<DgpTaskState>>,
     listening_addr: &SocketAddr,
     remote_addr: SocketAddr,
     mut stream: TcpStream,
-    loc_rib_handle: &LocRibHandle,
 ) {
     let name = format!("monitor:{}", remote_addr);
 
@@ -107,7 +110,7 @@ async fn monitor_connection(
 
     let err = tokio::select! {
         ret = reader_dummy(&mut read_half) => { ret },
-        ret = writer(&mut write_half, &name, None, loc_rib_handle) => { ret },
+        ret = writer(dgp_task_state_handle, &mut write_half, &name, None) => { ret },
     };
 
     debug!(

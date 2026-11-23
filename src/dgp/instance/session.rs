@@ -17,25 +17,35 @@
  * Boston, MA 02110-1301, USA.
  */
 
-use std::io::Error;
+use std::{
+    io::Error,
+    sync::{Arc, Mutex},
+};
 
 use tokio::net::TcpStream;
 
-use crate::{NodeId, dgp, dgp::instance::writer, rib::LocRibHandle};
+use crate::{
+    NodeId, dgp,
+    dgp::instance::{task::DgpTaskState, writer},
+};
 
 pub async fn session(
+    dgp_task_state_handle: &Arc<Mutex<DgpTaskState>>,
     mut stream: TcpStream,
     name: &str,
     peer_id: &NodeId,
-    loc_rib_handle: &LocRibHandle,
 ) -> Result<(), Error> {
     let (read_half, write_half) = stream.split();
 
     let reader = dgp::reader(read_half, name, peer_id, |updates| {
-        loc_rib_handle.update_remote(peer_id, updates);
+        dgp_task_state_handle
+            .lock()
+            .unwrap()
+            .loc_rib
+            .update_remote(peer_id, updates);
     });
 
-    let writer = writer(write_half, name, Some(peer_id), loc_rib_handle);
+    let writer = writer(dgp_task_state_handle, write_half, name, Some(peer_id));
 
     tokio::select! {
         ret = reader => { ret },

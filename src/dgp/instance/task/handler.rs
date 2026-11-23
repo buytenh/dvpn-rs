@@ -28,8 +28,8 @@ use futures::StreamExt;
 use openssl::pkey::{PKey, Private};
 use tokio::{
     signal::unix::{SignalKind, signal},
-    spawn,
     sync::{mpsc, oneshot, watch},
+    task::spawn_local,
 };
 use tracing::debug;
 
@@ -43,7 +43,7 @@ use crate::{
         },
     },
     lsa::{Lsa, Valid, valid::Local},
-    rib::LocRibHandle,
+    rib::LocRib,
 };
 
 #[derive(Clone)]
@@ -55,8 +55,9 @@ pub struct DgpTask {
 }
 
 pub struct DgpTaskState {
-    pub peer_state: BTreeMap<NodeId, DirectPeer>,
+    pub loc_rib: LocRib,
     pub local_lsa: Lsa<Valid<Local>>,
+    pub peer_state: BTreeMap<NodeId, DirectPeer>,
     pub routes_installed: BTreeMap<Ipv6Addr, String>,
 }
 
@@ -68,13 +69,19 @@ impl DgpTask {
 
         let (local_lsa_update_tx, local_lsa_update_rx) = watch::channel(());
 
+        let mut loc_rib = LocRib::new(local_id);
+
+        let mut local_lsa = Lsa::<Valid<Local>>::new(pkey.clone(), node_name);
+        loc_rib.update_local_lsa(local_lsa.sign());
+
         let dgp_task_state_handle = Arc::new(Mutex::new(DgpTaskState {
+            loc_rib,
+            local_lsa,
             peer_state: BTreeMap::new(),
-            local_lsa: Lsa::<Valid<Local>>::new(pkey.clone(), node_name),
             routes_installed: BTreeMap::new(),
         }));
 
-        spawn(dgp_task(
+        spawn_local(dgp_task(
             local_id,
             dgp_command_rx,
             local_lsa_update_rx,
@@ -98,9 +105,6 @@ pub async fn dgp_task(
 ) {
     debug!(?local_id, "starting DGP task");
 
-    let loc_rib_handle = LocRibHandle::new(local_id);
-    loc_rib_handle.update_local_lsa({ dgp_task_state_handle.lock().unwrap().local_lsa.sign() });
-
     let mut connects = FuturePool::new();
 
     let mut listens = FuturePool::new();
@@ -108,16 +112,11 @@ pub async fn dgp_task(
     let mut dgp_local_lsa_updater = pin!(dgp_local_lsa_updater(
         local_lsa_update_rx,
         &dgp_task_state_handle,
-        &loc_rib_handle,
     ));
 
-    let mut dgp_monitor = pin!(monitor(&local_id, &loc_rib_handle));
+    let mut dgp_monitor = pin!(monitor(&local_id, &dgp_task_state_handle));
 
-    let mut route_builder = pin!(route_builder(
-        &local_id,
-        &dgp_task_state_handle,
-        &loc_rib_handle,
-    ));
+    let mut route_builder = pin!(route_builder(&local_id, &dgp_task_state_handle));
 
     let mut rib_dump_handler = pin!(async {
         let mut stream = signal(SignalKind::user_defined1()).unwrap();
@@ -125,7 +124,7 @@ pub async fn dgp_task(
         loop {
             stream.recv().await;
 
-            println!("{}", loc_rib_handle.inner.lock().unwrap());
+            println!("{}", dgp_task_state_handle.lock().unwrap().loc_rib);
         }
     });
 
@@ -151,10 +150,10 @@ pub async fn dgp_task(
                 } => {
                     connects.push(peer_connect(
                         &local_id,
+                        &dgp_task_state_handle,
                         name,
                         peer_id,
                         ifindex,
-                        &loc_rib_handle,
                         dgp_shutdown_rx,
                     ));
                 }
@@ -166,10 +165,10 @@ pub async fn dgp_task(
                 } => {
                     listens.push(peer_listen(
                         &local_id,
+                        &dgp_task_state_handle,
                         name,
                         peer_id,
                         ifindex,
-                        &loc_rib_handle,
                         dgp_shutdown_rx,
                     ));
                 }
@@ -181,28 +180,28 @@ pub async fn dgp_task(
 
 async fn peer_connect(
     local_id: &NodeId,
+    dgp_task_state_handle: &Arc<Mutex<DgpTaskState>>,
     name: String,
     peer_id: NodeId,
     ifindex: u32,
-    loc_rib_handle: &LocRibHandle,
     dgp_shutdown_rx: oneshot::Receiver<oneshot::Sender<()>>,
 ) {
     tokio::select! {
-        _ = connect_peer(local_id, &name, &peer_id, ifindex, loc_rib_handle) => {},
+        _ = connect_peer(local_id, dgp_task_state_handle, &name, &peer_id, ifindex) => {},
         _ = dgp_shutdown_rx => {},
     }
 }
 
 async fn peer_listen(
     local_id: &NodeId,
+    dgp_task_state_handle: &Arc<Mutex<DgpTaskState>>,
     name: String,
     peer_id: NodeId,
     ifindex: u32,
-    loc_rib_handle: &LocRibHandle,
     dgp_shutdown_rx: oneshot::Receiver<oneshot::Sender<()>>,
 ) {
     tokio::select! {
-        _ = listen_peer(local_id, &name, &peer_id, ifindex, loc_rib_handle) => {},
+        _ = listen_peer(local_id, dgp_task_state_handle, &name, &peer_id, ifindex) => {},
         _ = dgp_shutdown_rx => {},
     }
 }

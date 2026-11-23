@@ -19,7 +19,6 @@
 
 mod cmp;
 mod display;
-mod handle;
 mod subscribe;
 mod update;
 
@@ -29,7 +28,6 @@ use std::{
     time::Instant,
 };
 
-pub use handle::LocRibHandle;
 use tracing::warn;
 
 use crate::{
