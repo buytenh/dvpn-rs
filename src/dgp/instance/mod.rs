@@ -18,6 +18,7 @@
  */
 
 mod connect;
+mod direct_peer;
 mod listen;
 mod monitor;
 mod session;
@@ -31,10 +32,10 @@ use std::{
 };
 
 pub use connect::connect_peer;
+pub use direct_peer::{DirectPeer, DirectPeerGuard};
 pub use listen::listen_peer;
 pub use monitor::monitor;
 pub use session::session;
-pub use task::{DirectPeer, DirectPeerGuard};
 use tokio::sync::{mpsc, watch};
 pub use writer::writer;
 

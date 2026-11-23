@@ -17,12 +17,9 @@
  * Boston, MA 02110-1301, USA.
  */
 
-mod direct_peer;
 mod handler;
 mod local_lsa_updater;
 mod route_builder;
-
-pub use direct_peer::{DirectPeer, DirectPeerGuard};
 
 use crate::NodeId;
 
