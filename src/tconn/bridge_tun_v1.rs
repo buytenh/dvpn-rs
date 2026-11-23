@@ -19,16 +19,21 @@
 
 use std::{
     io::{Error, ErrorKind},
+    net::Ipv6Addr,
+    sync::Arc,
     time::Duration,
 };
 
 use rand::Rng;
 use tokio::{
     io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt, split},
+    sync::watch,
     time::{Instant, timeout_at},
 };
 use tokio_tun::Tun;
 use tracing::{trace, warn};
+
+use crate::rib::IngressFilter;
 
 const IPV6_ETHERTYPE: u16 = 0x86DD;
 const KEEPALIVE_INTERVAL: u64 = 15;
@@ -36,24 +41,34 @@ const KEEPALIVE_TIMEOUT: Duration = Duration::from_secs(20);
 
 const MAX_PACKET_SIZE: usize = 1500;
 
-pub async fn bridge_tun_v1<T>(stream: T, tun: &Tun) -> Result<(), Error>
+pub async fn bridge_tun_v1<T>(
+    stream: T,
+    tun: &Tun,
+    ingress_filter_rx: watch::Receiver<Arc<IngressFilter>>,
+) -> Result<(), Error>
 where
     T: AsyncRead + AsyncWrite + Unpin,
 {
     let (rx_stream, tx_stream) = split(stream);
 
     tokio::select! {
-        ret = tconn_to_tun(rx_stream, tun) => { ret },
+        ret = tconn_to_tun(rx_stream, tun, ingress_filter_rx) => { ret },
         ret = tun_to_tconn(tx_stream, tun) => { ret },
     }
 }
 
-async fn tconn_to_tun<T>(mut stream: T, tun: &Tun) -> Result<(), Error>
+async fn tconn_to_tun<T>(
+    mut stream: T,
+    tun: &Tun,
+    ingress_filter_rx: watch::Receiver<Arc<IngressFilter>>,
+) -> Result<(), Error>
 where
     T: AsyncRead + Unpin,
 {
     let mut prefix = [0; 3];
     let mut buf = [0; 4 + MAX_PACKET_SIZE];
+
+    let mut ingress_filter = ingress_filter_rx.borrow().clone();
 
     loop {
         let deadline = Instant::now() + KEEPALIVE_TIMEOUT;
@@ -83,12 +98,26 @@ where
                 .await
                 .unwrap_or_else(|_| Err(Error::new(ErrorKind::TimedOut, "Packet read timeout")))?;
 
-            trace!(len, itf = tun.name(), "forwarding packet from tconn to tun");
+            if let Ok(has_changed) = ingress_filter_rx.has_changed()
+                && has_changed
+            {
+                ingress_filter = ingress_filter_rx.borrow().clone();
+            }
 
-            buf[0..2].copy_from_slice(&u16::to_ne_bytes(0)); // flags
-            buf[2..4].copy_from_slice(&u16::to_be_bytes(IPV6_ETHERTYPE)); // proto
+            let src = Ipv6Addr::from(TryInto::<[u8; 16]>::try_into(&buf[12..28]).unwrap());
+            let dst = Ipv6Addr::from(TryInto::<[u8; 16]>::try_into(&buf[28..44]).unwrap());
 
-            tun.send(&buf[..4 + len]).await?;
+            if ingress_filter.ingress_check(&src, &dst) {
+                trace!(len, itf = tun.name(), "forwarding packet from tconn to tun");
+
+                buf[0..2].copy_from_slice(&u16::to_ne_bytes(0)); // flags
+                buf[2..4].copy_from_slice(&u16::to_be_bytes(IPV6_ETHERTYPE)); // proto
+
+                tun.send(&buf[..4 + len]).await?;
+            } else {
+                // TODO: add more debug info
+                warn!(itf = tun.name(), ?src, ?dst, "packet failed ingress check");
+            }
         } else {
             trace!(itf = tun.name(), "received keepalive from tconn");
         }

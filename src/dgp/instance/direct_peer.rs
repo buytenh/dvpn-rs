@@ -17,7 +17,9 @@
  * Boston, MA 02110-1301, USA.
  */
 
-use tokio::sync::oneshot;
+use std::sync::Arc;
+
+use tokio::sync::{oneshot, watch};
 use tracing::{debug, info};
 
 use crate::{
@@ -26,11 +28,15 @@ use crate::{
     dgp::instance::{DgpInstance, task::DgpCommand},
     itf,
     lsa::PeerInfo,
+    rib::IngressFilter,
 };
 
 pub struct DirectPeer {
     name: String,
     itf: String,
+    pub peer_type: PeerType,
+    pub filter_versions: Vec<Arc<IngressFilter>>,
+    pub ingress_filter_tx: watch::Sender<Arc<IngressFilter>>,
     tconn_shutdown_tx: oneshot::Sender<oneshot::Sender<()>>,
 }
 
@@ -56,7 +62,11 @@ impl DgpInstance {
         ifindex: u32,
         connect: bool,
         peer_type: PeerType,
-    ) -> (oneshot::Receiver<oneshot::Sender<()>>, DirectPeerGuard<'a>) {
+    ) -> (
+        watch::Receiver<Arc<IngressFilter>>,
+        oneshot::Receiver<oneshot::Sender<()>>,
+        DirectPeerGuard<'a>,
+    ) {
         debug!(
             local_id = ?self.local_id,
             name,
@@ -86,7 +96,7 @@ impl DgpInstance {
         //     [...]
         // }
 
-        let tconn_shutdown_rx = loop {
+        let (ingress_filter_rx, tconn_shutdown_rx) = loop {
             let ret = {
                 let mut dgp_instance_state = self.dgp_instance_state_handle.lock().unwrap();
 
@@ -102,11 +112,28 @@ impl DgpInstance {
                             "established new direct peer",
                         );
 
+                        let mut filter_versions = Vec::with_capacity(3);
+
+                        let ingress_filter = Arc::new(IngressFilter::new(
+                            &dgp_instance_state.loc_rib,
+                            &self.local_id,
+                            peer_id,
+                            peer_type.is_customer(),
+                            peer_type.is_transit(),
+                        ));
+
+                        filter_versions.push(ingress_filter.clone());
+
+                        let (ingress_filter_tx, ingress_filter_rx) = watch::channel(ingress_filter);
+
                         let (tconn_shutdown_tx, tconn_shutdown_rx) = oneshot::channel();
 
                         let direct_peer = DirectPeer {
                             name: name.to_owned(),
                             itf: itf.to_owned(),
+                            peer_type,
+                            filter_versions,
+                            ingress_filter_tx,
                             tconn_shutdown_tx,
                         };
 
@@ -128,7 +155,7 @@ impl DgpInstance {
                         );
                         self.schedule_local_lsa_update();
 
-                        Ok(tconn_shutdown_rx)
+                        Ok((ingress_filter_rx, tconn_shutdown_rx))
                     }
                     Some(old_direct_peer) => {
                         info!(
@@ -149,8 +176,8 @@ impl DgpInstance {
             };
 
             match ret {
-                Ok(tconn_shutdown_rx) => {
-                    break tconn_shutdown_rx;
+                Ok((ingress_filter_rx, tconn_shutdown_rx)) => {
+                    break (ingress_filter_rx, tconn_shutdown_rx);
                 }
                 Err(old_direct_peer) => {
                     // Kill the old tconn for this peer_id, which kills the old DGP session
@@ -215,7 +242,7 @@ impl DgpInstance {
             is_transit,
         };
 
-        (tconn_shutdown_rx, peer_guard)
+        (ingress_filter_rx, tconn_shutdown_rx, peer_guard)
     }
 
     pub fn drop_direct_peer(&self, name: &str, peer_id: &NodeId, itf: &str) {

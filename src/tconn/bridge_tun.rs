@@ -17,19 +17,30 @@
  * Boston, MA 02110-1301, USA.
  */
 
-use std::io::Error;
+use std::{io::Error, sync::Arc};
 
-use tokio::io::{AsyncRead, AsyncWrite};
+use tokio::{
+    io::{AsyncRead, AsyncWrite},
+    sync::watch,
+};
 use tokio_tun::Tun;
 
-use crate::tconn::{alpn::TconnProtocol, bridge_tun_v1, bridge_tun_v2};
+use crate::{
+    rib::IngressFilter,
+    tconn::{alpn::TconnProtocol, bridge_tun_v1, bridge_tun_v2},
+};
 
-pub async fn bridge_tun<T>(stream: T, tun: &Tun, tconn_protocol: TconnProtocol) -> Result<(), Error>
+pub async fn bridge_tun<T>(
+    stream: T,
+    tun: &Tun,
+    tconn_protocol: TconnProtocol,
+    ingress_filter_rx: watch::Receiver<Arc<IngressFilter>>,
+) -> Result<(), Error>
 where
     T: AsyncRead + AsyncWrite + Unpin,
 {
     match tconn_protocol {
-        TconnProtocol::V1 => bridge_tun_v1(stream, tun).await,
-        TconnProtocol::V2 => bridge_tun_v2(stream, tun).await,
+        TconnProtocol::V1 => bridge_tun_v1(stream, tun, ingress_filter_rx).await,
+        TconnProtocol::V2 => bridge_tun_v2(stream, tun, ingress_filter_rx).await,
     }
 }

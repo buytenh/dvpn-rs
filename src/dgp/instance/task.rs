@@ -36,7 +36,7 @@ use crate::{
     FuturePool, NodeId, Tbf,
     dgp::instance::{DgpInstance, DgpInstanceState, connect_peer, listen_peer, monitor},
     itf,
-    rib::CspfCollection,
+    rib::{CspfCollection, IngressFilter},
 };
 
 #[derive(Debug)]
@@ -63,18 +63,14 @@ pub async fn dgp_task(
 ) {
     debug!(?local_id, "starting DGP task");
 
-    let mut connects = FuturePool::new();
-
-    let mut listens = FuturePool::new();
+    let mut filter_builder = pin!(filter_builder(&local_id, &dgp_instance_state_handle));
 
     let mut local_lsa_updater = pin!(local_lsa_updater(
         local_lsa_update_rx,
         &dgp_instance_state_handle,
     ));
 
-    let mut dgp_monitor = pin!(monitor(&local_id, &dgp_instance_state_handle));
-
-    let mut route_builder = pin!(route_builder(&local_id, &dgp_instance_state_handle));
+    let mut monitor = pin!(monitor(&local_id, &dgp_instance_state_handle));
 
     let mut rib_dump_handler = pin!(async {
         let mut stream = signal(SignalKind::user_defined1()).unwrap();
@@ -86,15 +82,22 @@ pub async fn dgp_task(
         }
     });
 
+    let mut route_builder = pin!(route_builder(&local_id, &dgp_instance_state_handle));
+
+    let mut connects = FuturePool::new();
+
+    let mut listens = FuturePool::new();
+
     loop {
         let ret = tokio::select! {
             ret = dgp_command_rx.recv() => ret.ok_or(()).map(Some),
+            _ = &mut filter_builder => Err(()),
+            _ = &mut local_lsa_updater => Err(()),
+            _ = &mut monitor => Err(()),
+            _ = &mut rib_dump_handler => Err(()),
+            _ = &mut route_builder => Err(()),
             _ = connects.next() => Ok(None),
             _ = listens.next() => Ok(None),
-            _ = &mut local_lsa_updater => Err(()),
-            _ = &mut dgp_monitor => Err(()),
-            _ = &mut route_builder => Err(()),
-            _ = &mut rib_dump_handler => Err(()),
         };
 
         match ret {
@@ -136,31 +139,62 @@ pub async fn dgp_task(
     }
 }
 
-async fn peer_connect(
+pub async fn filter_builder(
     local_id: &NodeId,
     dgp_instance_state_handle: &Arc<Mutex<DgpInstanceState>>,
-    name: String,
-    peer_id: NodeId,
-    ifindex: u32,
-    dgp_shutdown_rx: oneshot::Receiver<oneshot::Sender<()>>,
 ) {
-    tokio::select! {
-        _ = connect_peer(local_id, dgp_instance_state_handle, &name, &peer_id, ifindex) => {},
-        _ = dgp_shutdown_rx => {},
-    }
-}
+    let mut rx = dgp_instance_state_handle
+        .lock()
+        .unwrap()
+        .loc_rib
+        .subscribe_notifications("filter builder");
 
-async fn peer_listen(
-    local_id: &NodeId,
-    dgp_instance_state_handle: &Arc<Mutex<DgpInstanceState>>,
-    name: String,
-    peer_id: NodeId,
-    ifindex: u32,
-    dgp_shutdown_rx: oneshot::Receiver<oneshot::Sender<()>>,
-) {
-    tokio::select! {
-        _ = listen_peer(local_id, dgp_instance_state_handle, &name, &peer_id, ifindex) => {},
-        _ = dgp_shutdown_rx => {},
+    // Permit a maximum of 5 filter rebuilds per second, with a burst of 5.
+    let mut tbf = Tbf::new(5, 5, Instant::now());
+
+    while rx.changed().await.is_ok() {
+        while let Err(refill_moment) = tbf.try_consume_token(Instant::now) {
+            info!(
+                wait = ?refill_moment.duration_since(Instant::now()),
+                "throttling ingress filter update"
+            );
+
+            if let Ok(Err(_)) = timeout_at(refill_moment, rx.changed()).await {
+                break;
+            }
+        }
+
+        debug!("recomputing ingress filters");
+
+        let mut dgp_instance_state = dgp_instance_state_handle.lock().unwrap();
+
+        let mut new_filters = dgp_instance_state
+            .peer_state
+            .iter()
+            .map(|(peer_id, direct_peer)| {
+                let ingress_filter = Arc::new(IngressFilter::new(
+                    &dgp_instance_state.loc_rib,
+                    local_id,
+                    peer_id,
+                    direct_peer.peer_type.is_customer(),
+                    direct_peer.peer_type.is_transit(),
+                ));
+
+                (*peer_id, ingress_filter)
+            })
+            .collect::<BTreeMap<NodeId, Arc<IngressFilter>>>();
+
+        for (peer_id, direct_peer) in &mut dgp_instance_state.peer_state {
+            let ingress_filter = new_filters.remove(peer_id).unwrap();
+
+            direct_peer
+                .filter_versions
+                .retain(|filter| Arc::strong_count(filter) > 1);
+
+            direct_peer.filter_versions.push(ingress_filter.clone());
+
+            let _ = direct_peer.ingress_filter_tx.send(ingress_filter);
+        }
     }
 }
 
@@ -281,5 +315,33 @@ pub async fn route_builder(
 
             dgp_instance_state.routes_installed.insert(addr, itf);
         }
+    }
+}
+
+async fn peer_connect(
+    local_id: &NodeId,
+    dgp_instance_state_handle: &Arc<Mutex<DgpInstanceState>>,
+    name: String,
+    peer_id: NodeId,
+    ifindex: u32,
+    dgp_shutdown_rx: oneshot::Receiver<oneshot::Sender<()>>,
+) {
+    tokio::select! {
+        _ = connect_peer(local_id, dgp_instance_state_handle, &name, &peer_id, ifindex) => {},
+        _ = dgp_shutdown_rx => {},
+    }
+}
+
+async fn peer_listen(
+    local_id: &NodeId,
+    dgp_instance_state_handle: &Arc<Mutex<DgpInstanceState>>,
+    name: String,
+    peer_id: NodeId,
+    ifindex: u32,
+    dgp_shutdown_rx: oneshot::Receiver<oneshot::Sender<()>>,
+) {
+    tokio::select! {
+        _ = listen_peer(local_id, dgp_instance_state_handle, &name, &peer_id, ifindex) => {},
+        _ = dgp_shutdown_rx => {},
     }
 }

@@ -154,7 +154,7 @@ pub async fn connect(
 
                         // tconn_shutdown_rx must be declared before peer_guard, so that
                         // peer_guard is dropped first in case this Future is cancelled.
-                        let (tconn_shutdown_rx, mut peer_guard) = dgp_instance
+                        let (ingress_filter_rx, tconn_shutdown_rx, mut peer_guard) = dgp_instance
                             .new_direct_peer(&name, &peer_id, tun.name(), ifindex, true, peer_type)
                             .await;
 
@@ -162,7 +162,7 @@ pub async fn connect(
                             ret = tconn_shutdown_rx => {
                                 tconn_shutdown_feedback_tx = Some(ret);
                             },
-                            ret = bridge_tun(tls_stream, &tun, tconn_protocol) => {
+                            ret = bridge_tun(tls_stream, &tun, tconn_protocol, ingress_filter_rx) => {
                                 if let Err(err) = ret {
                                     debug!(
                                         ?local_id,
