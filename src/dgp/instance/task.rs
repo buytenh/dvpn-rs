@@ -19,6 +19,7 @@
 
 use std::{
     collections::BTreeMap,
+    net::Ipv6Addr,
     pin::pin,
     sync::{Arc, Mutex},
 };
@@ -29,20 +30,33 @@ use tokio::{
     signal::unix::{SignalKind, signal},
     sync::{mpsc, oneshot, watch},
     task::spawn_local,
+    time::{Instant, timeout_at},
 };
-use tracing::debug;
+use tracing::{debug, info, trace};
 
 use crate::{
-    FuturePool, NodeId,
-    dgp::instance::{
-        DgpInstance, DgpInstanceState, connect_peer, listen_peer, monitor,
-        task::{
-            DgpCommand, local_lsa_updater::dgp_local_lsa_updater, route_builder::route_builder,
-        },
-    },
+    FuturePool, NodeId, Tbf,
+    dgp::instance::{DgpInstance, DgpInstanceState, connect_peer, listen_peer, monitor},
+    itf,
     lsa::{Lsa, Valid, valid::Local},
-    rib::LocRib,
+    rib::{CspfCollection, LocRib},
 };
+
+#[derive(Debug)]
+pub enum DgpCommand {
+    Connect {
+        name: String,
+        peer_id: NodeId,
+        ifindex: u32,
+        dgp_shutdown_rx: tokio::sync::oneshot::Receiver<tokio::sync::oneshot::Sender<()>>,
+    },
+    Listen {
+        name: String,
+        peer_id: NodeId,
+        ifindex: u32,
+        dgp_shutdown_rx: tokio::sync::oneshot::Receiver<tokio::sync::oneshot::Sender<()>>,
+    },
+}
 
 impl DgpInstance {
     pub fn new(local_id: &NodeId, pkey: &PKey<Private>, node_name: Option<&str>) -> Self {
@@ -92,7 +106,7 @@ pub async fn dgp_task(
 
     let mut listens = FuturePool::new();
 
-    let mut dgp_local_lsa_updater = pin!(dgp_local_lsa_updater(
+    let mut local_lsa_updater = pin!(local_lsa_updater(
         local_lsa_update_rx,
         &dgp_instance_state_handle,
     ));
@@ -116,7 +130,7 @@ pub async fn dgp_task(
             ret = dgp_command_rx.recv() => ret.ok_or(()).map(Some),
             _ = connects.next() => Ok(None),
             _ = listens.next() => Ok(None),
-            _ = &mut dgp_local_lsa_updater => Err(()),
+            _ = &mut local_lsa_updater => Err(()),
             _ = &mut dgp_monitor => Err(()),
             _ = &mut route_builder => Err(()),
             _ = &mut rib_dump_handler => Err(()),
@@ -186,5 +200,125 @@ async fn peer_listen(
     tokio::select! {
         _ = listen_peer(local_id, dgp_instance_state_handle, &name, &peer_id, ifindex) => {},
         _ = dgp_shutdown_rx => {},
+    }
+}
+
+impl DgpInstance {
+    pub fn schedule_local_lsa_update(&self) {
+        trace!(local_id = ?self.local_id, "scheduling local LSA update");
+
+        self.local_lsa_update_tx.send(()).unwrap();
+    }
+}
+
+pub async fn local_lsa_updater(
+    mut local_lsa_update_rx: watch::Receiver<()>,
+    dgp_instance_state_handle: &Arc<Mutex<DgpInstanceState>>,
+) {
+    // Permit a maximum of 5 local LSA updates per second, with a burst of 5.
+    let mut tbf = Tbf::new(5, 5, Instant::now());
+
+    while local_lsa_update_rx.changed().await.is_ok() {
+        while let Err(refill_moment) = tbf.try_consume_token(Instant::now) {
+            info!(
+                wait = ?refill_moment.duration_since(Instant::now()),
+                "throttling local LSA insertion into LOC-RIB"
+            );
+
+            if let Ok(Err(_)) = timeout_at(refill_moment, local_lsa_update_rx.changed()).await {
+                break;
+            }
+        }
+
+        {
+            let mut dgp_instance_state = dgp_instance_state_handle.lock().unwrap();
+
+            let local_lsa = dgp_instance_state.local_lsa.sign();
+
+            debug!(
+                version = format_args!("{:#012x}", local_lsa.version()),
+                "inserting updated local LSA into LOC-RIB"
+            );
+
+            dgp_instance_state.loc_rib.update_local_lsa(local_lsa);
+        }
+    }
+}
+
+pub async fn route_builder(
+    local_id: &NodeId,
+    dgp_instance_state_handle: &Arc<Mutex<DgpInstanceState>>,
+) {
+    let mut rx = dgp_instance_state_handle
+        .lock()
+        .unwrap()
+        .loc_rib
+        .subscribe_notifications("route builder");
+
+    // Permit a maximum of 5 route table recomputations per second, with a burst of 5.
+    let mut tbf = Tbf::new(5, 5, Instant::now());
+
+    while rx.changed().await.is_ok() {
+        while let Err(refill_moment) = tbf.try_consume_token(Instant::now) {
+            info!(
+                wait = ?refill_moment.duration_since(Instant::now()),
+                "throttling routing table update"
+            );
+
+            if let Ok(Err(_)) = timeout_at(refill_moment, rx.changed()).await {
+                break;
+            }
+        }
+
+        debug!("recomputing routing table");
+
+        let mut dgp_instance_state = dgp_instance_state_handle.lock().unwrap();
+
+        let cspf = dgp_instance_state.loc_rib.cspf_tree(local_id);
+
+        if false {
+            cspf.print_successors(&dgp_instance_state.loc_rib, local_id);
+        }
+
+        let mut routes_computed = cspf
+            .nexthop
+            .into_iter()
+            .filter_map(|(node_id, nexthop)| {
+                dgp_instance_state
+                    .peer_state
+                    .get(&nexthop)
+                    .map(|direct_peer| (node_id.to_orchid(), direct_peer.itf().to_owned()))
+            })
+            .collect::<BTreeMap<Ipv6Addr, String>>();
+
+        dgp_instance_state.routes_installed.retain(|addr, itf| {
+            match routes_computed.remove(addr) {
+                None => {
+                    debug!(?addr, "deleting route to unreachable destination");
+
+                    let _ = itf::del_v6_route_direct(addr, itf);
+                    false
+                }
+                Some(itfnew) => {
+                    if *itf != itfnew {
+                        debug!(?addr, itfold = itf, itfnew, "changing route nexthop");
+
+                        if itf::chg_v6_route_direct(addr, &itfnew).is_err() {
+                            let _ = itf::add_v6_route_direct(addr, &itfnew);
+                        }
+                        *itf = itfnew;
+                    }
+                    true
+                }
+            }
+        });
+
+        for (addr, itf) in routes_computed {
+            debug!(?addr, itf, "adding route to newly reachable destination");
+
+            let _ = itf::add_v6_route_direct(&addr, &itf);
+
+            dgp_instance_state.routes_installed.insert(addr, itf);
+        }
     }
 }
