@@ -25,11 +25,9 @@ use std::{
 };
 
 use futures::StreamExt;
-use openssl::pkey::{PKey, Private};
 use tokio::{
     signal::unix::{SignalKind, signal},
     sync::{mpsc, oneshot, watch},
-    task::spawn_local,
     time::{Instant, timeout_at},
 };
 use tracing::{debug, info, trace};
@@ -38,8 +36,7 @@ use crate::{
     FuturePool, NodeId, Tbf,
     dgp::instance::{DgpInstance, DgpInstanceState, connect_peer, listen_peer, monitor},
     itf,
-    lsa::{Lsa, Valid, valid::Local},
-    rib::{CspfCollection, LocRib},
+    rib::CspfCollection,
 };
 
 #[derive(Debug)]
@@ -56,42 +53,6 @@ pub enum DgpCommand {
         ifindex: u32,
         dgp_shutdown_rx: tokio::sync::oneshot::Receiver<tokio::sync::oneshot::Sender<()>>,
     },
-}
-
-impl DgpInstance {
-    pub fn new(local_id: &NodeId, pkey: &PKey<Private>, node_name: Option<&str>) -> Self {
-        let local_id = *local_id;
-
-        let (dgp_command_tx, dgp_command_rx) = mpsc::channel(1);
-
-        let (local_lsa_update_tx, local_lsa_update_rx) = watch::channel(());
-
-        let mut loc_rib = LocRib::new(local_id);
-
-        let mut local_lsa = Lsa::<Valid<Local>>::new(pkey.clone(), node_name);
-        loc_rib.update_local_lsa(local_lsa.sign());
-
-        let dgp_instance_state_handle = Arc::new(Mutex::new(DgpInstanceState {
-            loc_rib,
-            local_lsa,
-            peer_state: BTreeMap::new(),
-            routes_installed: BTreeMap::new(),
-        }));
-
-        spawn_local(dgp_task(
-            local_id,
-            dgp_command_rx,
-            local_lsa_update_rx,
-            dgp_instance_state_handle.clone(),
-        ));
-
-        DgpInstance {
-            local_id,
-            dgp_command_tx,
-            local_lsa_update_tx,
-            dgp_instance_state_handle,
-        }
-    }
 }
 
 pub async fn dgp_task(
