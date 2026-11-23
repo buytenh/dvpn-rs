@@ -27,7 +27,7 @@ use crate::{
             ATTR_TYPE_ADV_PATH, ATTR_TYPE_NODE_NAME, ATTR_TYPE_PEER, ATTR_TYPE_VERSION,
             PEER_ATTR_TYPE_FLAGS, PEER_ATTR_TYPE_METRIC,
         },
-        valid::{PEER_FLAGS_CUSTOMER, PEER_FLAGS_TRANSIT, PeerInfo, Valid},
+        valid::{PEER_FLAGS_CUSTOMER, PEER_FLAGS_TRANSIT, PeerInfo, PeerType, Valid},
     },
 };
 
@@ -70,14 +70,17 @@ impl<T> Lsa<Valid<T>> {
         let metric = Self::peer_metric(set);
 
         let peer_flags = Self::peer_flags(set);
-        let is_customer = (peer_flags & PEER_FLAGS_CUSTOMER) != 0;
         let is_transit = (peer_flags & PEER_FLAGS_TRANSIT) != 0;
+        let is_customer = (peer_flags & PEER_FLAGS_CUSTOMER) != 0;
 
-        PeerInfo {
-            metric,
-            is_customer,
-            is_transit,
-        }
+        let peer_type = match (is_transit, is_customer) {
+            (false, false) => PeerType::Epeer,
+            (false, true) => PeerType::Customer,
+            (true, false) => PeerType::Transit,
+            (true, true) => PeerType::Ipeer,
+        };
+
+        PeerInfo { metric, peer_type }
     }
 
     fn peer_metric(val: &AttrSet) -> u16 {
@@ -143,7 +146,7 @@ mod test {
         NodeId,
         lsa::{
             AttrKey, AttrValue, Lsa, PeerInfo, Valid,
-            valid::{Local, get::ATTR_TYPE_VERSION},
+            valid::{Local, PeerType, get::ATTR_TYPE_VERSION},
         },
         nodeid,
     };
@@ -165,8 +168,7 @@ mod test {
             &peer_id,
             &PeerInfo {
                 metric: 12345,
-                is_customer: true,
-                is_transit: true,
+                peer_type: PeerType::Ipeer,
             },
         );
 
@@ -186,14 +188,22 @@ mod test {
         for (peer_id2, peer_info) in lsa.peers() {
             assert_eq!(peer_id, *peer_id2);
 
-            assert_eq!(peer_info.metric, 12345);
-            assert_eq!(peer_info.is_customer, true);
-            assert_eq!(peer_info.is_transit, true);
+            assert_eq!(
+                peer_info,
+                PeerInfo {
+                    metric: 12345,
+                    peer_type: PeerType::Ipeer
+                }
+            );
         }
 
-        assert_eq!(lsa.peer_info(&peer_id).unwrap().metric, 12345);
-        assert_eq!(lsa.peer_info(&peer_id).unwrap().is_customer, true);
-        assert_eq!(lsa.peer_info(&peer_id).unwrap().is_transit, true);
+        assert_eq!(
+            lsa.peer_info(&peer_id).unwrap(),
+            PeerInfo {
+                metric: 12345,
+                peer_type: PeerType::Ipeer
+            }
+        );
 
         assert_eq!(lsa.node_name().unwrap(), "test_get");
 

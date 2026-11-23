@@ -46,8 +46,7 @@ pub struct DirectPeerGuard<'a> {
     peer_id: &'a NodeId,
     itf: &'a str,
     metric: Option<u16>,
-    is_customer: bool,
-    is_transit: bool,
+    peer_type: PeerType,
 }
 
 const METRIC_UNKNOWN: u16 = 10000;
@@ -77,8 +76,6 @@ impl DgpInstance {
         );
 
         let metric = None;
-        let is_customer = peer_type.is_customer();
-        let is_transit = peer_type.is_transit();
 
         // We have to do a weird control flow dance here, as rustc insists that the
         // following (cleaner) variant holds the MutexGuard across the await:
@@ -117,8 +114,7 @@ impl DgpInstance {
                             &dgp_instance_state.loc_rib,
                             &self.local_id,
                             peer_id,
-                            peer_type.is_customer(),
-                            peer_type.is_transit(),
+                            peer_type,
                         ));
 
                         filter_versions.push(ingress_filter.clone());
@@ -148,8 +144,7 @@ impl DgpInstance {
                             &PeerInfo {
                                 #[allow(clippy::unnecessary_literal_unwrap)]
                                 metric: metric.unwrap_or(METRIC_UNKNOWN),
-                                is_customer,
-                                is_transit,
+                                peer_type,
                             },
                         );
                         self.schedule_local_lsa_update();
@@ -237,8 +232,7 @@ impl DgpInstance {
             peer_id,
             itf,
             metric,
-            is_customer,
-            is_transit,
+            peer_type,
         };
 
         (ingress_filter_rx, tconn_shutdown_rx, peer_guard)
@@ -300,8 +294,7 @@ impl<'a> DirectPeerGuard<'a> {
                 self.peer_id,
                 &PeerInfo {
                     metric: metric.unwrap_or(METRIC_UNKNOWN),
-                    is_customer: self.is_customer,
-                    is_transit: self.is_transit,
+                    peer_type: self.peer_type,
                 },
             );
 

@@ -19,7 +19,11 @@
 
 use std::{collections::HashMap, net::Ipv6Addr};
 
-use crate::{NodeId, find_reachable_nodes, lsa::LsaCollection, rib::NodePlane};
+use crate::{
+    NodeId, find_reachable_nodes,
+    lsa::{LsaCollection, valid::PeerType},
+    rib::NodePlane,
+};
 
 //
 // Build a packet ingress filter for the following scenario:
@@ -54,8 +58,7 @@ impl IngressFilter {
         lsa_collection: &impl LsaCollection,
         filtering_node_id: &NodeId,
         peer_id: &NodeId,
-        peer_is_customer: bool,
-        peer_is_transit: bool,
+        peer_type: PeerType,
     ) -> Self {
         // To determine the set of source addresses that packets sent from B to C can
         // contain, run a reachability search starting from B and excluding C, keeping
@@ -64,8 +67,8 @@ impl IngressFilter {
             lsa_collection,
             filtering_node_id,
             peer_id,
-            peer_is_customer,
-            peer_is_transit,
+            peer_type.is_customer(),
+            peer_type.is_transit(),
         );
 
         // To determine the set of destination addresses that packets sent from B to C
@@ -249,8 +252,7 @@ mod test {
             fn peer_info(peer_type: PT) -> PeerInfo {
                 PeerInfo {
                     metric: 1,
-                    is_customer: peer_type.is_customer(),
-                    is_transit: peer_type.is_transit(),
+                    peer_type,
                 }
             }
 
@@ -264,13 +266,7 @@ mod test {
             lsa_set.lsas.insert(b_id, Arc::new(b));
             lsa_set.lsas.insert(c_id, Arc::new(c));
 
-            let ingress_filter = IngressFilter::new(
-                &lsa_set,
-                &b_id,
-                &a_id,
-                a_is_to_b.is_customer(),
-                a_is_to_b.is_transit(),
-            );
+            let ingress_filter = IngressFilter::new(&lsa_set, &b_id, &a_id, *a_is_to_b);
 
             if false {
                 println!(
@@ -401,8 +397,7 @@ mod test {
             fn peer_info(peer_type: PT) -> PeerInfo {
                 PeerInfo {
                     metric: 1,
-                    is_customer: peer_type.is_customer(),
-                    is_transit: peer_type.is_transit(),
+                    peer_type,
                 }
             }
 
@@ -420,13 +415,7 @@ mod test {
             lsa_set.lsas.insert(c_id, Arc::new(c));
             lsa_set.lsas.insert(d_id, Arc::new(d));
 
-            let ingress_filter = IngressFilter::new(
-                &lsa_set,
-                &c_id,
-                &b_id,
-                b_is_to_c.is_customer(),
-                b_is_to_c.is_transit(),
-            );
+            let ingress_filter = IngressFilter::new(&lsa_set, &c_id, &b_id, *b_is_to_c);
 
             if false {
                 println!(

@@ -176,8 +176,7 @@ pub async fn filter_builder(
                     &dgp_instance_state.loc_rib,
                     local_id,
                     peer_id,
-                    direct_peer.peer_type.is_customer(),
-                    direct_peer.peer_type.is_transit(),
+                    direct_peer.peer_type,
                 ));
 
                 (*peer_id, ingress_filter)

@@ -37,8 +37,10 @@ impl<'a, T: LsaCollection> Graph for &'a T {
                 if let Some(to_lsa) = self.best_lsa(to_id)
                     && let Some(reverse) = to_lsa.peer_info(from.node)
                 {
-                    let forward_transit = forward.is_transit && reverse.is_customer;
-                    let forward_customer = forward.is_customer && reverse.is_transit;
+                    let forward_transit =
+                        forward.peer_type.is_transit() && reverse.peer_type.is_customer();
+                    let forward_customer =
+                        forward.peer_type.is_customer() && reverse.peer_type.is_transit();
 
                     let forward_epeer = !forward_transit && !forward_customer;
 

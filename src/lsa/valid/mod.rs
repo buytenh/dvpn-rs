@@ -35,11 +35,10 @@ pub struct Valid<T> {
     kind: T,
 }
 
-#[derive(Debug)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct PeerInfo {
     pub metric: u16,
-    pub is_customer: bool,
-    pub is_transit: bool,
+    pub peer_type: PeerType,
 }
 
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]

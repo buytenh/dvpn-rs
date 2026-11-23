@@ -30,7 +30,7 @@ use crate::{
     lsa::{
         AttrKey, AttrSet, AttrValue, Lsa, PeerInfo, Valid,
         attr::{ATTR_TYPE_PEER, PEER_ATTR_TYPE_FLAGS, PEER_ATTR_TYPE_METRIC},
-        valid::Local,
+        valid::{Local, PeerType},
     },
 };
 
@@ -54,8 +54,7 @@ fn test() {
         &NodeId::new(peer_id_bytes),
         &PeerInfo {
             metric: 0,
-            is_customer: false,
-            is_transit: false,
+            peer_type: PeerType::Epeer,
         },
     );
 

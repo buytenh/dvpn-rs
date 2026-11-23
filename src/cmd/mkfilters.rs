@@ -78,8 +78,7 @@ pub async fn mkfilters(config: Option<&str>, filtering_node: &str) -> Result<(),
                             &lsa_set,
                             &filtering_node_id,
                             peer_id,
-                            peer_info.is_customer,
-                            peer_info.is_transit,
+                            peer_info.peer_type,
                         );
 
                         println!("    source addresses");

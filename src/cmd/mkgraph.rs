@@ -224,16 +224,11 @@ impl Graph {
 
                     let forward_peer_type =
                         backward_peer_info.as_ref().and_then(|backward_peer_info| {
-                            match (
-                                forward_peer_info.is_transit,
-                                forward_peer_info.is_customer,
-                                backward_peer_info.is_transit,
-                                backward_peer_info.is_customer,
-                            ) {
-                                (false, false, false, false) => Some(PeerType::Epeer),
-                                (false, true, true, false) => Some(PeerType::Customer),
-                                (true, false, false, true) => Some(PeerType::Transit),
-                                (true, true, true, true) => Some(PeerType::Ipeer),
+                            match (forward_peer_info.peer_type, backward_peer_info.peer_type) {
+                                (PeerType::Epeer, PeerType::Epeer) => Some(PeerType::Epeer),
+                                (PeerType::Customer, PeerType::Transit) => Some(PeerType::Customer),
+                                (PeerType::Transit, PeerType::Customer) => Some(PeerType::Transit),
+                                (PeerType::Ipeer, PeerType::Ipeer) => Some(PeerType::Ipeer),
                                 _ => None,
                             }
                         });

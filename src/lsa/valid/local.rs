@@ -34,7 +34,7 @@ use crate::{
             ATTR_TYPE_ADV_PATH, ATTR_TYPE_NODE_NAME, ATTR_TYPE_PEER, ATTR_TYPE_PUBKEY,
             ATTR_TYPE_SIGNATURE, ATTR_TYPE_VERSION, PEER_ATTR_TYPE_FLAGS, PEER_ATTR_TYPE_METRIC,
         },
-        valid::{PEER_FLAGS_CUSTOMER, PEER_FLAGS_TRANSIT, PeerInfo, Rib, Valid},
+        valid::{PEER_FLAGS_CUSTOMER, PEER_FLAGS_TRANSIT, PeerInfo, PeerType, Rib, Valid},
     },
 };
 
@@ -96,11 +96,11 @@ impl Lsa<Valid<Local>> {
             AttrValue::new(true, &info.metric.to_be_bytes()[..]),
         );
 
-        let flags = match (info.is_transit, info.is_customer) {
-            (false, false) => &[0],
-            (false, true) => &[PEER_FLAGS_CUSTOMER],
-            (true, false) => &[PEER_FLAGS_TRANSIT],
-            (true, true) => &[PEER_FLAGS_TRANSIT | PEER_FLAGS_CUSTOMER],
+        let flags = match info.peer_type {
+            PeerType::Epeer => &[0],
+            PeerType::Customer => &[PEER_FLAGS_CUSTOMER],
+            PeerType::Transit => &[PEER_FLAGS_TRANSIT],
+            PeerType::Ipeer => &[PEER_FLAGS_TRANSIT | PEER_FLAGS_CUSTOMER],
         };
 
         attr_set.insert(
