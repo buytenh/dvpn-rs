@@ -221,12 +221,12 @@ impl Graph {
 
                     let forward_peer_type =
                         backward_peer_info.as_ref().and_then(|backward_peer_info| {
-                            match (forward_peer_info.peer_type, backward_peer_info.peer_type) {
-                                (PeerType::Epeer, PeerType::Epeer) => Some(PeerType::Epeer),
-                                (PeerType::Customer, PeerType::Transit) => Some(PeerType::Customer),
-                                (PeerType::Transit, PeerType::Customer) => Some(PeerType::Transit),
-                                (PeerType::Ipeer, PeerType::Ipeer) => Some(PeerType::Ipeer),
-                                _ => None,
+                            let forward = forward_peer_info.peer_type;
+
+                            if forward.reverse() == backward_peer_info.peer_type {
+                                Some(forward)
+                            } else {
+                                None
                             }
                         });
 
