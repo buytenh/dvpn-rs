@@ -52,4 +52,59 @@ impl PeerType {
             PeerType::Ipeer => PeerType::Ipeer,
         }
     }
+
+    pub fn agree(&self, reverse: Self) -> Self {
+        match (self, reverse) {
+            (PeerType::Epeer, PeerType::Epeer) => PeerType::Epeer,
+            (PeerType::Epeer, PeerType::Customer) => PeerType::Epeer,
+            (PeerType::Epeer, PeerType::Transit) => PeerType::Epeer,
+            (PeerType::Epeer, PeerType::Ipeer) => PeerType::Epeer,
+            (PeerType::Customer, PeerType::Epeer) => PeerType::Epeer,
+            (PeerType::Customer, PeerType::Customer) => PeerType::Epeer,
+            (PeerType::Customer, PeerType::Transit) => PeerType::Customer,
+            (PeerType::Customer, PeerType::Ipeer) => PeerType::Customer,
+            (PeerType::Transit, PeerType::Epeer) => PeerType::Epeer,
+            (PeerType::Transit, PeerType::Customer) => PeerType::Transit,
+            (PeerType::Transit, PeerType::Transit) => PeerType::Epeer,
+            (PeerType::Transit, PeerType::Ipeer) => PeerType::Transit,
+            (PeerType::Ipeer, PeerType::Epeer) => PeerType::Epeer,
+            (PeerType::Ipeer, PeerType::Customer) => PeerType::Transit,
+            (PeerType::Ipeer, PeerType::Transit) => PeerType::Customer,
+            (PeerType::Ipeer, PeerType::Ipeer) => PeerType::Ipeer,
+        }
+    }
+}
+
+#[cfg(test)]
+mod test {
+    use super::PeerType;
+
+    const ALL: [PeerType; 4] = [
+        PeerType::Epeer,
+        PeerType::Customer,
+        PeerType::Transit,
+        PeerType::Ipeer,
+    ];
+
+    #[test]
+    fn test_agree() {
+        for forward in &ALL {
+            let forward_is_customer = forward.is_customer();
+            let forward_is_transit = forward.is_transit();
+
+            for backward in &ALL {
+                let agreed = forward.agree(*backward);
+
+                assert_eq!(
+                    agreed.is_customer(),
+                    forward_is_customer && backward.is_transit()
+                );
+
+                assert_eq!(
+                    agreed.is_transit(),
+                    forward_is_transit && backward.is_customer()
+                );
+            }
+        }
+    }
 }

@@ -19,7 +19,7 @@
 
 use std::collections::{BTreeMap, HashSet};
 
-use crate::{NodeId, graph::Graph, lsa::LsaCollection, spf};
+use crate::{NodeId, PeerType, graph::Graph, lsa::LsaCollection, spf};
 
 impl<'a, T: LsaCollection> Graph for &'a T {
     type Vertex = NodePlane<'a>;
@@ -37,25 +37,20 @@ impl<'a, T: LsaCollection> Graph for &'a T {
                 if let Some(to_lsa) = self.best_lsa(to_id)
                     && let Some(reverse) = to_lsa.peer_info(from.node)
                 {
-                    let forward_transit =
-                        forward.peer_type.is_transit() && reverse.peer_type.is_customer();
-                    let forward_customer =
-                        forward.peer_type.is_customer() && reverse.peer_type.is_transit();
-
-                    let forward_epeer = !forward_transit && !forward_customer;
+                    let agreed = forward.peer_type.agree(reverse.peer_type);
 
                     // F_transit -> T_transit [-> T_nontransit] iff transit or ipeer
-                    if !from.transit_forgone && forward_transit {
+                    if !from.transit_forgone && agreed.is_transit() {
                         edges.push((NodePlane::new(to_id, false), forward.metric));
                     }
 
                     // F_transit -> T_nontransit iff epeer
-                    if !from.transit_forgone && forward_epeer {
+                    if !from.transit_forgone && agreed == PeerType::Epeer {
                         edges.push((NodePlane::new(to_id, true), forward.metric));
                     }
 
                     // [F_transit ->] F_nontransit -> T_nontransit iff ipeer or customer
-                    if from.transit_forgone && forward_customer {
+                    if from.transit_forgone && agreed.is_customer() {
                         edges.push((NodePlane::new(to_id, true), forward.metric));
                     }
                 }
