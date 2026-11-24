@@ -19,6 +19,7 @@
 
 use std::sync::Arc;
 
+use smallvec::SmallVec;
 use tokio::sync::{oneshot, watch};
 use tracing::{debug, info};
 
@@ -34,7 +35,7 @@ pub struct DirectPeer {
     name: String,
     itf: String,
     pub peer_type: PeerType,
-    pub filter_versions: Vec<Arc<IngressFilter>>,
+    pub filter_versions: SmallVec<[Arc<IngressFilter>; 3]>,
     pub ingress_filter_tx: watch::Sender<Arc<IngressFilter>>,
     tconn_shutdown_tx: oneshot::Sender<oneshot::Sender<()>>,
 }
@@ -108,7 +109,7 @@ impl DgpInstance {
                             "established new direct peer",
                         );
 
-                        let mut filter_versions = Vec::with_capacity(3);
+                        let mut filter_versions = SmallVec::new();
 
                         let ingress_filter = Arc::new(IngressFilter::new(
                             &dgp_instance_state.loc_rib,
