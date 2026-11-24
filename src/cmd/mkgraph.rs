@@ -28,11 +28,8 @@ use std::{
 };
 
 use dvpn::{
-    Config, NodeId, dgp,
-    lsa::{
-        Lsa, Valid,
-        valid::{PeerType, Remote},
-    },
+    Config, NodeId, PeerType, dgp,
+    lsa::{Lsa, Valid, valid::Remote},
     rib::{CspfCollection, LsaSet},
 };
 use tokio::signal;

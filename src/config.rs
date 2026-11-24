@@ -30,7 +30,7 @@ use light_ini::{IniHandler, IniParser};
 use openssl::pkey::{PKey, Private};
 use tracing::error;
 
-use crate::{NodeId, lsa::valid::PeerType};
+use crate::{NodeId, PeerType};
 
 const DEFAULT_PORT: u16 = 19275;
 

@@ -23,10 +23,10 @@ use tokio::sync::{oneshot, watch};
 use tracing::{debug, info};
 
 use crate::{
-    NodeId,
+    NodeId, PeerType,
     dgp::instance::{DgpInstance, task::DgpCommand},
     itf,
-    lsa::{PeerInfo, valid::PeerType},
+    lsa::PeerInfo,
     rib::IngressFilter,
 };
 

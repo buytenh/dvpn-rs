@@ -23,11 +23,7 @@ use std::{
     net::Ipv6Addr,
 };
 
-use crate::{
-    NodeId, find_reachable_nodes,
-    lsa::{LsaCollection, valid::PeerType},
-    rib::NodePlane,
-};
+use crate::{NodeId, PeerType, find_reachable_nodes, lsa::LsaCollection, rib::NodePlane};
 
 //
 // Build a packet ingress filter for the following scenario:
@@ -256,11 +252,8 @@ mod test {
     };
 
     use crate::{
-        NodeId,
-        lsa::{
-            Lsa, PeerInfo, Valid,
-            valid::{Local, PeerType as PT},
-        },
+        NodeId, PeerType as PT,
+        lsa::{Lsa, PeerInfo, Valid, valid::Local},
         rib::{LsaSet, ingress_filter::IngressFilter},
     };
 

@@ -20,14 +20,14 @@
 use std::str;
 
 use crate::{
-    NODE_ID_LEN, NodeId,
+    NODE_ID_LEN, NodeId, PeerType,
     lsa::{
         AttrKey, AttrSet, AttrValue, Lsa,
         attr::{
             ATTR_TYPE_ADV_PATH, ATTR_TYPE_NODE_NAME, ATTR_TYPE_PEER, ATTR_TYPE_VERSION,
             PEER_ATTR_TYPE_FLAGS, PEER_ATTR_TYPE_METRIC,
         },
-        valid::{PEER_FLAGS_CUSTOMER, PEER_FLAGS_TRANSIT, PeerInfo, PeerType, Valid},
+        valid::{PEER_FLAGS_CUSTOMER, PEER_FLAGS_TRANSIT, PeerInfo, Valid},
     },
 };
 
@@ -143,10 +143,10 @@ mod test {
     };
 
     use crate::{
-        NodeId,
+        NodeId, PeerType,
         lsa::{
             AttrKey, AttrValue, Lsa, PeerInfo, Valid,
-            valid::{Local, PeerType, get::ATTR_TYPE_VERSION},
+            valid::{Local, get::ATTR_TYPE_VERSION},
         },
         nodeid,
     };

@@ -27,14 +27,14 @@ use openssl::{
 use tracing::{debug, warn};
 
 use crate::{
-    NodeId,
+    NodeId, PeerType,
     lsa::{
         AttrKey, AttrSet, AttrValue, Lsa,
         attr::{
             ATTR_TYPE_ADV_PATH, ATTR_TYPE_NODE_NAME, ATTR_TYPE_PEER, ATTR_TYPE_PUBKEY,
             ATTR_TYPE_SIGNATURE, ATTR_TYPE_VERSION, PEER_ATTR_TYPE_FLAGS, PEER_ATTR_TYPE_METRIC,
         },
-        valid::{PEER_FLAGS_CUSTOMER, PEER_FLAGS_TRANSIT, PeerInfo, PeerType, Rib, Valid},
+        valid::{PEER_FLAGS_CUSTOMER, PEER_FLAGS_TRANSIT, PeerInfo, Rib, Valid},
     },
 };
 

@@ -27,7 +27,7 @@ pub use local::Local;
 pub use remote::Remote;
 pub use rib::Rib;
 
-use crate::lsa::Lsa;
+use crate::{PeerType, lsa::Lsa};
 
 const PEER_FLAGS_CUSTOMER: u8 = 1;
 const PEER_FLAGS_TRANSIT: u8 = 2;
@@ -67,41 +67,4 @@ impl<T> Lsa<Valid<T>> {
 pub struct PeerInfo {
     pub metric: u16,
     pub peer_type: PeerType,
-}
-
-#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
-pub enum PeerType {
-    Epeer,
-    Customer,
-    Transit,
-    Ipeer,
-}
-
-impl PeerType {
-    pub fn is_transit(&self) -> bool {
-        match self {
-            PeerType::Epeer => false,
-            PeerType::Customer => false,
-            PeerType::Transit => true,
-            PeerType::Ipeer => true,
-        }
-    }
-
-    pub fn is_customer(&self) -> bool {
-        match self {
-            PeerType::Epeer => false,
-            PeerType::Customer => true,
-            PeerType::Transit => false,
-            PeerType::Ipeer => true,
-        }
-    }
-
-    pub fn reverse(&self) -> Self {
-        match self {
-            PeerType::Epeer => PeerType::Epeer,
-            PeerType::Customer => PeerType::Transit,
-            PeerType::Transit => PeerType::Customer,
-            PeerType::Ipeer => PeerType::Ipeer,
-        }
-    }
 }
