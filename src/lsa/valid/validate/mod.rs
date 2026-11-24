@@ -21,6 +21,9 @@
 mod test_adv_path;
 
 #[cfg(test)]
+mod test_local_addr;
+
+#[cfg(test)]
 mod test_node_name;
 
 #[cfg(test)]
@@ -48,8 +51,9 @@ use crate::{
     lsa::{
         AttrData, AttrKey, AttrSet, AttrValue, Lsa, Unverified, Valid,
         attr::{
-            ATTR_TYPE_ADV_PATH, ATTR_TYPE_NODE_NAME, ATTR_TYPE_PEER, ATTR_TYPE_PUBKEY,
-            ATTR_TYPE_SIGNATURE, ATTR_TYPE_VERSION, PEER_ATTR_TYPE_FLAGS, PEER_ATTR_TYPE_METRIC,
+            ATTR_TYPE_ADV_PATH, ATTR_TYPE_LOCAL_ADDR, ATTR_TYPE_NODE_NAME, ATTR_TYPE_PEER,
+            ATTR_TYPE_PUBKEY, ATTR_TYPE_SIGNATURE, ATTR_TYPE_VERSION, PEER_ATTR_TYPE_FLAGS,
+            PEER_ATTR_TYPE_METRIC,
         },
         invalid::Invalid,
         valid::Remote,
@@ -83,6 +87,7 @@ impl Lsa<Unverified> {
         self.validate_peers()?;
         self.validate_node_name()?;
         self.validate_version()?;
+        self.validate_local_addr()?;
 
         Ok(())
     }
@@ -292,6 +297,28 @@ impl Lsa<Unverified> {
                             Ok(true) => Ok(()),
                         }
                     }
+                },
+            },
+        }
+    }
+
+    fn validate_local_addr(&self) -> Result<(), Cow<'static, str>> {
+        match self.root.attr_set.get(&AttrKey::new(ATTR_TYPE_LOCAL_ADDR)) {
+            None => Ok(()),
+            Some(val) => match val.is_signed {
+                false => Err("LOCAL_ADDR is not signed".into()),
+                true => match &val.data {
+                    AttrData::Set(_) => Err("LOCAL_ADDR is a TLV".into()),
+                    AttrData::Value(val) => match str::from_utf8(&val[..]) {
+                        Err(_) => Err("LOCAL_ADDR is not valid UTF-8".into()),
+                        Ok(str) => {
+                            if str.chars().any(|c| c.is_control()) {
+                                Err("LOCAL_ADDR contains control characters".into())
+                            } else {
+                                Ok(())
+                            }
+                        }
+                    },
                 },
             },
         }

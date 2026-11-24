@@ -31,8 +31,9 @@ use crate::{
     lsa::{
         AttrKey, AttrSet, AttrValue, Lsa,
         attr::{
-            ATTR_TYPE_ADV_PATH, ATTR_TYPE_NODE_NAME, ATTR_TYPE_PEER, ATTR_TYPE_PUBKEY,
-            ATTR_TYPE_SIGNATURE, ATTR_TYPE_VERSION, PEER_ATTR_TYPE_FLAGS, PEER_ATTR_TYPE_METRIC,
+            ATTR_TYPE_ADV_PATH, ATTR_TYPE_LOCAL_ADDR, ATTR_TYPE_NODE_NAME, ATTR_TYPE_PEER,
+            ATTR_TYPE_PUBKEY, ATTR_TYPE_SIGNATURE, ATTR_TYPE_VERSION, PEER_ATTR_TYPE_FLAGS,
+            PEER_ATTR_TYPE_METRIC,
         },
         valid::{PEER_FLAGS_CUSTOMER, PEER_FLAGS_TRANSIT, PeerInfo, Rib, Valid},
     },
@@ -118,6 +119,19 @@ impl Lsa<Valid<Local>> {
         self.root
             .attr_set
             .remove(&AttrKey::new_with_key(ATTR_TYPE_PEER, &node_id.id()[..]));
+    }
+
+    pub fn add_local_addr(&mut self, cloaked: &str) {
+        self.root.attr_set.insert(
+            AttrKey::new(ATTR_TYPE_LOCAL_ADDR),
+            AttrValue::new(true, cloaked.as_bytes()),
+        );
+    }
+
+    pub fn del_local_addr(&mut self) {
+        self.root
+            .attr_set
+            .remove(&AttrKey::new(ATTR_TYPE_LOCAL_ADDR));
     }
 
     pub fn sign(&mut self) -> Lsa<Valid<Rib>> {

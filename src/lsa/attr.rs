@@ -23,6 +23,7 @@ pub const ATTR_TYPE_NODE_NAME: u64 = 3;
 pub const ATTR_TYPE_VERSION: u64 = 4;
 pub const ATTR_TYPE_PUBKEY: u64 = 5;
 pub const ATTR_TYPE_SIGNATURE: u64 = 6;
+pub const ATTR_TYPE_LOCAL_ADDR: u64 = 7;
 
 pub const PEER_ATTR_TYPE_METRIC: u64 = 1;
 pub const PEER_ATTR_TYPE_FLAGS: u64 = 2;

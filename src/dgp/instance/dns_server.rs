@@ -19,7 +19,7 @@
 
 use std::{
     borrow::Cow,
-    cell::RefCell,
+    cell::{Cell, RefCell},
     collections::{BTreeMap, BTreeSet},
     io::Error,
     net::{Ipv4Addr, Ipv6Addr, SocketAddr, SocketAddrV4},
@@ -34,11 +34,14 @@ use futures::{StreamExt, pending};
 use tokio::{
     io::{AsyncReadExt, AsyncWriteExt},
     net::{TcpSocket, TcpStream, UdpSocket},
+    sync::watch,
 };
 use tracing::{debug, warn};
 
 use crate::{
     FuturePool, NodeId,
+    addr_cloak::{default_subnet_identifier, uncloak_addr},
+    default_subnet_info::DefaultSubnetInfo,
     dgp::instance::DgpInstanceState,
     dns::{
         consts::{
@@ -66,6 +69,7 @@ const MINIMUM: u32 = 180;
 pub async fn dns_server(
     local_id: &NodeId,
     dgp_instance_state_handle: &Arc<Mutex<DgpInstanceState>>,
+    default_subnet_info_rx: watch::Receiver<Option<DefaultSubnetInfo>>,
 ) -> ! {
     let listening_addr = SocketAddrV4::from_str(LISTENING_ADDR).unwrap();
 
@@ -84,9 +88,12 @@ pub async fn dns_server(
 
     let dns_info = RefCell::new(DnsInfo::new(local_id, *listening_addr.ip()));
 
+    let subnet_identifier = Cell::new(None);
+
     tokio::select! {
         _ = dns_info_updater(dgp_instance_state_handle, &dns_info) => unreachable!(),
-        _ = query_handler(listening_addr, &dns_info) => unreachable!(),
+        _ = query_handler(listening_addr, &dns_info, &subnet_identifier) => unreachable!(),
+        _ = subnet_identifier_updater(&subnet_identifier, default_subnet_info_rx) => unreachable!(),
     }
 }
 
@@ -97,6 +104,7 @@ struct DnsInfo {
     responsible_person: Name<'static>,
     forward: BTreeMap<String, BTreeSet<Ipv6Addr>>,
     reverse: BTreeMap<Ipv6Addr, BTreeSet<Name<'static>>>,
+    node_local_addr_id: BTreeMap<String, (String, NodeId)>,
     serial: u64,
 }
 
@@ -129,6 +137,7 @@ impl DnsInfo {
             responsible_person,
             forward: BTreeMap::new(),
             reverse: BTreeMap::new(),
+            node_local_addr_id: BTreeMap::new(),
             serial: 0,
         };
 
@@ -190,6 +199,32 @@ impl DnsInfo {
         Ok(())
     }
 
+    fn add_local_addr_id(
+        &mut self,
+        host: &str,
+        local_addr: &str,
+        node_id: &NodeId,
+    ) -> Result<(), Error> {
+        Name::is_valid_component(host.as_bytes())?;
+
+        let host = host.to_ascii_lowercase();
+
+        self.node_local_addr_id
+            .insert(host, (local_addr.to_owned(), *node_id));
+
+        Ok(())
+    }
+
+    fn del_local_addr_id(&mut self, host: &str) -> Result<(), Error> {
+        Name::is_valid_component(host.as_bytes())?;
+
+        let host = host.to_ascii_lowercase();
+
+        self.node_local_addr_id.remove(&host);
+
+        Ok(())
+    }
+
     fn update_serial(&mut self) {
         self.serial = SystemTime::now()
             .duration_since(SystemTime::UNIX_EPOCH)
@@ -241,6 +276,34 @@ async fn dns_info_updater(
 
                     changes = true;
                 }
+
+                let old_local_addr = update.old_lsa().and_then(|lsa| lsa.local_addr());
+                let new_local_addr = update.new_lsa().and_then(|lsa| lsa.local_addr());
+
+                if let Some(old_name) = old_name
+                    && let Some(old_local_addr) = old_local_addr
+                {
+                    if let Some(new_name) = new_name
+                        && let Some(new_local_addr) = new_local_addr
+                    {
+                        if old_local_addr != new_local_addr {
+                            let _ =
+                                dns_info.add_local_addr_id(new_name, new_local_addr, update.id());
+
+                            changes = true;
+                        }
+                    } else {
+                        let _ = dns_info.del_local_addr_id(old_name);
+
+                        changes = true;
+                    }
+                } else if let Some(new_name) = new_name
+                    && let Some(new_local_addr) = new_local_addr
+                {
+                    let _ = dns_info.add_local_addr_id(new_name, new_local_addr, update.id());
+
+                    changes = true;
+                }
             }
 
             if changes {
@@ -254,7 +317,11 @@ async fn dns_info_updater(
     }
 }
 
-async fn query_handler(listening_addr: SocketAddrV4, dns_info: &RefCell<DnsInfo>) -> ! {
+async fn query_handler(
+    listening_addr: SocketAddrV4,
+    dns_info: &RefCell<DnsInfo>,
+    subnet_identifier: &Cell<Option<[u8; 10]>>,
+) -> ! {
     let tcp_socket = TcpSocket::new_v4().unwrap();
     tcp_socket.set_reuseaddr(true).unwrap();
     tcp_socket.set_reuseport(true).unwrap();
@@ -267,7 +334,7 @@ async fn query_handler(listening_addr: SocketAddrV4, dns_info: &RefCell<DnsInfo>
 
     let mut tcp_connections = FuturePool::new();
 
-    let mut udp_handler = pin!(udp_handler(dns_info, udp_socket));
+    let mut udp_handler = pin!(udp_handler(dns_info, subnet_identifier, udp_socket));
 
     loop {
         tokio::select! {
@@ -275,6 +342,7 @@ async fn query_handler(listening_addr: SocketAddrV4, dns_info: &RefCell<DnsInfo>
                 Ok((stream, remote_addr)) => {
                     tcp_connections.push(tcp_connection_handler_wrap(
                         dns_info,
+                        subnet_identifier,
                         stream,
                         remote_addr,
                     ));
@@ -291,16 +359,18 @@ async fn query_handler(listening_addr: SocketAddrV4, dns_info: &RefCell<DnsInfo>
 
 async fn tcp_connection_handler_wrap(
     dns_info: &RefCell<DnsInfo>,
+    subnet_identifier: &Cell<Option<[u8; 10]>>,
     stream: TcpStream,
     remote_addr: SocketAddr,
 ) {
-    if let Err(err) = tcp_connection_handler(dns_info, stream).await {
+    if let Err(err) = tcp_connection_handler(dns_info, subnet_identifier, stream).await {
         warn!(?remote_addr, ?err, "DNS TCP connection terminated");
     }
 }
 
 async fn tcp_connection_handler(
     dns_info: &RefCell<DnsInfo>,
+    subnet_identifier: &Cell<Option<[u8; 10]>>,
     mut stream: TcpStream,
 ) -> Result<(), Error> {
     loop {
@@ -318,7 +388,7 @@ async fn tcp_connection_handler(
             return Err(Error::other("Can't parse DNS query"));
         };
 
-        let Some(reply) = make_reply(dns_info, &msg) else {
+        let Some(reply) = make_reply(dns_info, subnet_identifier, &msg) else {
             return Err(Error::other("No reply for DNS query"));
         };
 
@@ -344,14 +414,18 @@ async fn tcp_connection_handler(
     }
 }
 
-async fn udp_handler(dns_info: &RefCell<DnsInfo>, udp_socket: UdpSocket) -> ! {
+async fn udp_handler(
+    dns_info: &RefCell<DnsInfo>,
+    subnet_identifier: &Cell<Option<[u8; 10]>>,
+    udp_socket: UdpSocket,
+) -> ! {
     let mut udp_pkt = [0; 1472];
 
     loop {
         match udp_socket.recv_from(&mut udp_pkt).await {
             Ok((len, addr)) => {
                 if let Some(msg) = Message::parse(&udp_pkt[..len])
-                    && let Some(reply) = make_reply(dns_info, &msg)
+                    && let Some(reply) = make_reply(dns_info, subnet_identifier, &msg)
                 {
                     let reply_serialised = reply.serialise();
 
@@ -369,7 +443,11 @@ async fn udp_handler(dns_info: &RefCell<DnsInfo>, udp_socket: UdpSocket) -> ! {
     }
 }
 
-fn make_reply<'a>(dns_info: &'a RefCell<DnsInfo>, query: &Message<'a>) -> Option<Message<'a>> {
+fn make_reply<'a>(
+    dns_info: &'a RefCell<DnsInfo>,
+    subnet_identifier: &Cell<Option<[u8; 10]>>,
+    query: &Message<'a>,
+) -> Option<Message<'a>> {
     // Don't reply to replies
     if (query.flags() & 0x8000) == 0x8000 {
         return None;
@@ -439,7 +517,21 @@ fn make_reply<'a>(dns_info: &'a RefCell<DnsInfo>, query: &Message<'a>) -> Option
                     answers.push(Rr::a(q.qname().clone(), TTL, dns_info.ns_addr));
                 }
             } else if let Some(addrs) = dns_info.forward.get(&*host) {
-                if q.qtype() == TYPE_AAAA || q.qtype() == QTYPE_ANY {
+                let local_addr = subnet_identifier.get().and_then(|subnet_identifier| {
+                    dns_info
+                        .node_local_addr_id
+                        .get(&*host)
+                        .and_then(|(local_addr, node_id)| {
+                            uncloak_addr(local_addr, node_id, &subnet_identifier[..]).ok()
+                        })
+                });
+
+                if (q.qtype() == TYPE_A || q.qtype() == QTYPE_ANY)
+                    && let Some(local_addr) = local_addr
+                {
+                    answers.push(Rr::a(q.qname().clone(), TTL, local_addr));
+                } else if (q.qtype() == TYPE_AAAA || q.qtype() == QTYPE_ANY) && local_addr.is_none()
+                {
                     for addr in addrs {
                         answers.push(Rr::aaaa(q.qname().clone(), TTL, *addr));
                     }
@@ -529,5 +621,22 @@ fn ipv6addr_from_components(components: &[Cow<'_, str>]) -> Option<Ipv6Addr> {
         Some(Ipv6Addr::from_octets(octets))
     } else {
         None
+    }
+}
+
+async fn subnet_identifier_updater(
+    subnet_identifier: &Cell<Option<[u8; 10]>>,
+    mut subnet_info_rx: watch::Receiver<Option<DefaultSubnetInfo>>,
+) -> ! {
+    while subnet_info_rx.changed().await.is_ok() {
+        let subnet_info = *subnet_info_rx.borrow_and_update();
+
+        subnet_identifier.set(subnet_info.map(|subnet_info| {
+            default_subnet_identifier(subnet_info.gateway_ip, subnet_info.gateway_lladdr)
+        }));
+    }
+
+    loop {
+        pending!();
     }
 }

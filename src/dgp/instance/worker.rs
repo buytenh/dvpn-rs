@@ -30,10 +30,10 @@ use tokio::{
 use tracing::debug;
 
 use crate::{
-    NodeId, TaskSet, TaskSetHandle,
+    NodeId, TaskSet, TaskSetHandle, default_subnet_info_monitor,
     dgp::instance::{
-        DgpInstanceState, connect_peer, dns_server, filter_builder, listen_peer, local_lsa_updater,
-        monitor, route_builder,
+        DgpInstanceState, connect_peer, dns_server, filter_builder, listen_peer,
+        local_addr_publisher, local_lsa_updater, monitor, route_builder,
     },
 };
 
@@ -62,6 +62,10 @@ pub async fn dgp_worker(
 ) -> ! {
     debug!(?local_id, "starting DGP worker");
 
+    let (default_subnet_info_tx, default_subnet_info_rx) = watch::channel(None);
+
+    let default_subnet_info_monitor = default_subnet_info_monitor(default_subnet_info_tx);
+
     let dgp_sessions = TaskSet::new();
 
     let dgp_command_listener = dgp_command_listener(
@@ -71,9 +75,19 @@ pub async fn dgp_worker(
         dgp_sessions.spawn_handle(),
     );
 
-    let dns_server = dns_server(&local_id, &dgp_instance_state_handle);
+    let dns_server = dns_server(
+        &local_id,
+        &dgp_instance_state_handle,
+        default_subnet_info_rx.clone(),
+    );
 
     let filter_builder = filter_builder(&local_id, &dgp_instance_state_handle);
+
+    let local_addr_publisher = local_addr_publisher(
+        &local_id,
+        &dgp_instance_state_handle,
+        default_subnet_info_rx,
+    );
 
     let local_lsa_updater = local_lsa_updater(local_lsa_update_rx, &dgp_instance_state_handle);
 
@@ -84,10 +98,12 @@ pub async fn dgp_worker(
     let route_builder = route_builder(&local_id, &dgp_instance_state_handle);
 
     tokio::select! {
+        ret = default_subnet_info_monitor => panic!("{:?}", ret),
         _ = dgp_command_listener => unreachable!(),
         _ = dgp_sessions => unreachable!(),
         _ = dns_server => unreachable!(),
         _ = filter_builder => unreachable!(),
+        _ = local_addr_publisher => unreachable!(),
         _ = local_lsa_updater => unreachable!(),
         _ = monitor => unreachable!(),
         _ = rib_dump_handler => unreachable!(),

@@ -6,15 +6,22 @@ build = "build.rs"
 
 [dependencies]
 async-stream = "=0.3.6"
+#bitflags = "=2.4.2"
 bytemuck = { version = "=1.25.2", features = ["derive"] }
 clap = { version = "=4.6.7", features = ["derive"] }
 foreign-types-shared = "=0.1.1"
 futures = "=0.3.34"
 libc = "=0.2.191"
 light-ini = "=0.2.1"
+netlink-packet-core = "=0.9.0"
+netlink-packet-route = "=0.34.0"
 openssl = "=0.10.81"
 openssl-sys = "=0.9.117"
+pbkdf2 = { version = "=0.13.0", features = ["sha2"] }
 rand = "=0.8.8"
+rtnetlink = "=0.24.0"
+serde = { version = "=1.0.229", features = ["derive"] }
+serde_json = "=1.0.157"
 smallvec = { version = "=1.11.0", features = ["const_generics"] }
 time = { version = "=0.3.55", features = ["formatting", "local-offset"] }
 tokio = { version = "=1.54.1", features = ["io-util", "macros", "rt", "signal", "sync", "time"] }

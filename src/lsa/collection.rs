@@ -28,8 +28,9 @@ use crate::{
     lsa::{
         AttrKey, AttrValue, Lsa, Valid,
         attr::{
-            ATTR_TYPE_ADV_PATH, ATTR_TYPE_NODE_NAME, ATTR_TYPE_PEER, ATTR_TYPE_PUBKEY,
-            ATTR_TYPE_SIGNATURE, ATTR_TYPE_VERSION, PEER_ATTR_TYPE_FLAGS, PEER_ATTR_TYPE_METRIC,
+            ATTR_TYPE_ADV_PATH, ATTR_TYPE_LOCAL_ADDR, ATTR_TYPE_NODE_NAME, ATTR_TYPE_PEER,
+            ATTR_TYPE_PUBKEY, ATTR_TYPE_SIGNATURE, ATTR_TYPE_VERSION, PEER_ATTR_TYPE_FLAGS,
+            PEER_ATTR_TYPE_METRIC,
         },
     },
 };
@@ -105,6 +106,8 @@ impl<'a, T: LsaCollection> Display for LsaCollectionKey<'a, T> {
             write!(f, "PUBKEY{}", value_signed(self.value))
         } else if self.key.attr_type == ATTR_TYPE_SIGNATURE && self.key.key.is_none() {
             write!(f, "SIGNATURE{}", value_signed(self.value))
+        } else if self.key.attr_type == ATTR_TYPE_LOCAL_ADDR && self.key.key.is_none() {
+            write!(f, "LOCAL_ADDR{}", value_signed(self.value))
         } else {
             write!(f, "{:?}", self.key)
         }
@@ -205,6 +208,11 @@ impl<'a, T: LsaCollection> Display for LsaCollectionValue<'a, T> {
             && self.value.data.is_value()
         {
             f.write_str("<signature>")
+        } else if self.key.attr_type == ATTR_TYPE_LOCAL_ADDR
+            && self.key.key.is_none()
+            && let Some(val) = self.value.data.value()
+        {
+            f.write_str(&String::from_utf8_lossy(val))
         } else {
             write!(f, "{:?}", self.value)
         }

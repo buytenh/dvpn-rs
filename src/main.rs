@@ -37,6 +37,9 @@ struct Args {
 #[derive(Debug, Subcommand)]
 #[clap(rename_all = "kebab_case")]
 enum Tool {
+    #[command(hide = true, long_flag = "bench-addr-cloak")]
+    BenchAddrCloak,
+
     #[command(long_flag = "check-config")]
     CheckConfig {
         /// Configuration file
@@ -94,6 +97,9 @@ enum Tool {
 
         suffix: Option<String>,
     },
+
+    #[command(hide = true, long_flag = "monitor-default-subnet")]
+    MonitorDefaultSubnet,
 
     #[command(long_flag = "rtmon")]
     Rtmon {
@@ -169,6 +175,7 @@ async fn async_main() -> Result<(), Error> {
 
     match &args.tool {
         None => cmd::dvpn(args.config.as_deref()).await,
+        Some(Tool::BenchAddrCloak) => cmd::bench_addr_cloak(),
         Some(Tool::CheckConfig { config }) => cmd::check_config(config.as_deref()),
         Some(Tool::Dbmon { config }) => cmd::dbmon(config.as_deref()).await,
         Some(Tool::Gencerts { key }) => {
@@ -181,6 +188,7 @@ async fn async_main() -> Result<(), Error> {
         }) => cmd::mkfilters(config.as_deref(), filtering_node).await,
         Some(Tool::Mkgraph { config, mode }) => cmd::mkgraph(config.as_deref(), mode).await,
         Some(Tool::Mkhosts { config, suffix }) => cmd::mkhosts(config.as_deref(), suffix).await,
+        Some(Tool::MonitorDefaultSubnet) => cmd::monitor_default_subnet().await,
         Some(Tool::Rtmon { config }) => cmd::rtmon(config.as_deref()).await,
         Some(Tool::Rttree { config }) => cmd::rttree(config.as_deref()).await,
         Some(Tool::ShowKeyIdBase32Hex { key }) => cmd::show_key_id_base32hex(key),

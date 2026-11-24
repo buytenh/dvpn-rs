@@ -24,8 +24,8 @@ use crate::{
     lsa::{
         AttrKey, AttrSet, AttrValue, Lsa,
         attr::{
-            ATTR_TYPE_ADV_PATH, ATTR_TYPE_NODE_NAME, ATTR_TYPE_PEER, ATTR_TYPE_VERSION,
-            PEER_ATTR_TYPE_FLAGS, PEER_ATTR_TYPE_METRIC,
+            ATTR_TYPE_ADV_PATH, ATTR_TYPE_LOCAL_ADDR, ATTR_TYPE_NODE_NAME, ATTR_TYPE_PEER,
+            ATTR_TYPE_VERSION, PEER_ATTR_TYPE_FLAGS, PEER_ATTR_TYPE_METRIC,
         },
         valid::{PEER_FLAGS_CUSTOMER, PEER_FLAGS_TRANSIT, PeerInfo, Valid},
     },
@@ -132,6 +132,20 @@ impl<T> Lsa<Valid<T>> {
                 .unwrap(),
         )
     }
+
+    pub fn local_addr(&self) -> Option<&str> {
+        Some(
+            str::from_utf8(
+                self.root
+                    .attr_set
+                    .get(&AttrKey::new(ATTR_TYPE_LOCAL_ADDR))?
+                    .data
+                    .value()
+                    .unwrap(),
+            )
+            .unwrap(),
+        )
+    }
 }
 
 #[cfg(test)]
@@ -161,6 +175,8 @@ mod test {
         let local_id = NodeId::from_pkey(&pkey).unwrap();
 
         let mut lsa = Lsa::<Valid<Local>>::new(pkey, Some("test_get"));
+
+        lsa.add_local_addr("abcdef");
 
         let peer_id = nodeid!("000g40o40k30e209185go38e1s0020g30g2gc1o81450m30d1o7g");
 
@@ -208,5 +224,7 @@ mod test {
         assert_eq!(lsa.node_name().unwrap(), "test_get");
 
         assert_eq!(lsa.version(), u64::from_be_bytes(*version));
+
+        assert_eq!(lsa.local_addr().unwrap(), "abcdef");
     }
 }

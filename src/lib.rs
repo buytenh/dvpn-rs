@@ -24,8 +24,11 @@
 #![feature(thread_sleep_until)]
 #![feature(yield_expr)]
 
+pub mod addr_cloak;
+pub mod base64url;
 pub mod cert;
 mod config;
+mod default_subnet_info;
 pub mod dgp;
 pub mod dns;
 mod future_pool;
@@ -45,6 +48,7 @@ mod threaded_spawn;
 pub mod tun;
 
 pub use config::{Config, ConfigListenEntries};
+pub use default_subnet_info::default_subnet_info_monitor;
 pub use future_pool::FuturePool;
 pub use graph::{dijkstra, find_reachable_nodes};
 pub use minheap::MinHeap;
