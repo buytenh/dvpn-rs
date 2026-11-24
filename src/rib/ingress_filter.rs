@@ -17,7 +17,11 @@
  * Boston, MA 02110-1301, USA.
  */
 
-use std::{collections::HashMap, net::Ipv6Addr};
+use std::{
+    collections::HashMap,
+    fmt::{Display, Error, Formatter},
+    net::Ipv6Addr,
+};
 
 use crate::{
     NodeId, find_reachable_nodes,
@@ -169,6 +173,75 @@ impl IngressFilter {
         let seg = addr.segments();
 
         seg[0] == 0x2001 && seg[1] == 0x2f
+    }
+}
+
+pub struct IngressFilterDisplay<'a, T> {
+    lsa_collection: &'a T,
+    ingress_filter: &'a IngressFilter,
+}
+
+impl IngressFilter {
+    pub fn display<'a, T>(&'a self, lsa_collection: &'a T) -> IngressFilterDisplay<'a, T>
+    where
+        T: LsaCollection,
+    {
+        IngressFilterDisplay {
+            lsa_collection,
+            ingress_filter: self,
+        }
+    }
+}
+
+impl<'a, T: LsaCollection> Display for IngressFilterDisplay<'a, T> {
+    fn fmt(&self, f: &mut Formatter<'_>) -> Result<(), Error> {
+        let addr_to_name = self
+            .lsa_collection
+            .iter()
+            .map(|(node_id, lsa)| (node_id.to_orchid(), lsa.name_or_base32hex()))
+            .collect::<HashMap<Ipv6Addr, String>>();
+
+        writeln!(f, "    source addresses")?;
+
+        for (src_addr, node_relationship) in &self.ingress_filter.src_addrs {
+            writeln!(
+                f,
+                "        {:20} {:?}",
+                addr_to_name
+                    .get(src_addr)
+                    .map(|name| name.to_owned())
+                    .unwrap_or_else(|| format!("{}", src_addr)),
+                node_relationship
+            )?;
+        }
+
+        writeln!(f, "    destination addresses")?;
+
+        for (dst_addr, node_relationship) in &self.ingress_filter.dst_addrs {
+            writeln!(
+                f,
+                "        {:20} {:?}",
+                addr_to_name
+                    .get(dst_addr)
+                    .map(|name| name.to_owned())
+                    .unwrap_or_else(|| format!("{}", dst_addr)),
+                node_relationship
+            )?;
+        }
+
+        writeln!(
+            f,
+            "    link_local_src: {}",
+            self.ingress_filter.link_local_src
+        )?;
+
+        write!(
+            f,
+            "    link_local_dst: {}",
+            self.ingress_filter.link_local_dst
+        )?;
+
+        Ok(())
     }
 }
 

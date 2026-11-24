@@ -17,7 +17,7 @@
  * Boston, MA 02110-1301, USA.
  */
 
-use std::{cell::Cell, collections::HashMap, io::Error, net::Ipv6Addr, time::Duration};
+use std::{cell::Cell, io::Error, time::Duration};
 
 use dvpn::{
     Config, dgp,
@@ -38,12 +38,6 @@ pub async fn mkfilters(config: Option<&str>, filtering_node: &str) -> Result<(),
             let mut lsa_set = LsaSet::new();
 
             lsa_set.update_adj_rib(&updates);
-
-            let addr_to_name = lsa_set
-                .lsas
-                .values()
-                .map(|lsa| (lsa.id().to_orchid(), lsa.name_or_base32hex()))
-                .collect::<HashMap<Ipv6Addr, String>>();
 
             match find_node(&lsa_set, filtering_node) {
                 None => {
@@ -72,28 +66,7 @@ pub async fn mkfilters(config: Option<&str>, filtering_node: &str) -> Result<(),
                             peer_info.peer_type,
                         );
 
-                        println!("    source addresses");
-                        for (src_addr, node_relationship) in &ingress_filter.src_addrs {
-                            println!(
-                                "        {:20} {:?}",
-                                addr_to_name.get(src_addr).unwrap(),
-                                node_relationship
-                            );
-                        }
-                        println!();
-
-                        println!("    destination addresses");
-                        for (dst_addr, node_relationship) in &ingress_filter.dst_addrs {
-                            println!(
-                                "        {:20} {:?}",
-                                addr_to_name.get(dst_addr).unwrap(),
-                                node_relationship
-                            );
-                        }
-                        println!();
-
-                        println!("    link_local_src: {}", ingress_filter.link_local_src);
-                        println!("    link_local_dst: {}", ingress_filter.link_local_dst);
+                        println!("{}", ingress_filter.display(&lsa_set));
                     }
                 }
             }

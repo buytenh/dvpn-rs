@@ -36,6 +36,7 @@ use crate::{
     FuturePool, NodeId, Tbf,
     dgp::instance::{DgpInstance, DgpInstanceState, connect_peer, listen_peer, monitor},
     itf,
+    lsa::LsaCollection,
     rib::{CspfCollection, IngressFilter},
 };
 
@@ -178,6 +179,14 @@ pub async fn filter_builder(
                     peer_id,
                     direct_peer.peer_type,
                 ));
+
+                if false {
+                    println!(
+                        "ingress filter for: {}",
+                        dgp_instance_state.loc_rib.lsa_name_and_base32hex(peer_id)
+                    );
+                    println!("{}", ingress_filter.display(&dgp_instance_state.loc_rib));
+                }
 
                 (*peer_id, ingress_filter)
             })
