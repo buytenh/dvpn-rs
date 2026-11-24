@@ -27,12 +27,40 @@ pub use local::Local;
 pub use remote::Remote;
 pub use rib::Rib;
 
+use crate::lsa::Lsa;
+
 const PEER_FLAGS_CUSTOMER: u8 = 1;
 const PEER_FLAGS_TRANSIT: u8 = 2;
 
 #[derive(Clone, Debug)]
 pub struct Valid<T> {
     kind: T,
+}
+
+impl<T> Lsa<Valid<T>> {
+    pub fn name_and_base32hex(&self) -> String {
+        if let Some(node_name) = self.node_name() {
+            format!("{}({})", node_name, self.id())
+        } else {
+            format!("{}", self.id())
+        }
+    }
+
+    pub fn name_or_base32hex(&self) -> String {
+        if let Some(node_name) = self.node_name() {
+            node_name.to_owned()
+        } else {
+            format!("{}", self.id())
+        }
+    }
+
+    pub fn name_or_hex(&self) -> String {
+        if let Some(node_name) = self.node_name() {
+            node_name.to_owned()
+        } else {
+            format!("{:#}", self.id())
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

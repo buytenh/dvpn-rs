@@ -192,7 +192,7 @@ impl Graph {
 
         for (from_id, from_lsa) in &lsa_set.lsas {
             nodes.entry(*from_id).or_insert_with(|| Node {
-                name: Self::lsa_name_or_base32hex(from_lsa),
+                name: Self::truncated_name(from_lsa),
                 local_node: from_id == local_id,
                 missing_lsa: false,
                 metric: 0,
@@ -268,10 +268,14 @@ impl Graph {
         }
     }
 
-    fn lsa_name_or_base32hex<T>(lsa: &Arc<Lsa<Valid<T>>>) -> String {
-        lsa.node_name()
-            .map(|name| name.to_owned())
-            .unwrap_or_else(|| format!("{}", lsa.id())[..16].to_owned())
+    fn truncated_name<T>(lsa: &Arc<Lsa<Valid<T>>>) -> String {
+        let mut name = lsa.name_or_base32hex();
+
+        if let Some((offset, _char)) = name.char_indices().nth(16) {
+            name.truncate(offset);
+        }
+
+        name
     }
 
     fn draw_transit(&mut self, same_none: bool) {

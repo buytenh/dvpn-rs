@@ -42,16 +42,7 @@ pub async fn mkfilters(config: Option<&str>, filtering_node: &str) -> Result<(),
             let addr_to_name = lsa_set
                 .lsas
                 .values()
-                .map(|lsa| {
-                    let addr = lsa.id().to_orchid();
-
-                    let name = lsa
-                        .node_name()
-                        .map(|str| str.to_string())
-                        .unwrap_or_else(|| format!("{}", lsa.id()));
-
-                    (addr, name)
-                })
+                .map(|lsa| (lsa.id().to_orchid(), lsa.name_or_base32hex()))
                 .collect::<HashMap<Ipv6Addr, String>>();
 
             match find_node(&lsa_set, filtering_node) {

@@ -40,33 +40,21 @@ pub trait LsaCollection {
     fn best_lsa(&self, node_id: &NodeId) -> Option<&Arc<Lsa<Valid<Self::T>>>>;
 
     fn lsa_name_and_base32hex(&self, node_id: &NodeId) -> String {
-        if let Some(lsa) = self.best_lsa(node_id)
-            && let Some(node_name) = lsa.node_name()
-        {
-            format!("{}({})", node_name, node_id)
-        } else {
-            format!("{}", node_id)
-        }
+        self.best_lsa(node_id)
+            .map(|lsa| lsa.name_and_base32hex())
+            .unwrap_or_else(|| format!("{}", node_id))
     }
 
     fn lsa_name_or_base32hex(&self, node_id: &NodeId) -> String {
-        if let Some(lsa) = self.best_lsa(node_id)
-            && let Some(node_name) = lsa.node_name()
-        {
-            node_name.to_owned()
-        } else {
-            format!("{}", node_id)
-        }
+        self.best_lsa(node_id)
+            .map(|lsa| lsa.name_or_base32hex())
+            .unwrap_or_else(|| format!("{}", node_id))
     }
 
     fn lsa_name_or_hex(&self, node_id: &NodeId) -> String {
-        if let Some(lsa) = self.best_lsa(node_id)
-            && let Some(node_name) = lsa.node_name()
-        {
-            node_name.to_owned()
-        } else {
-            format!("{:#}", node_id)
-        }
+        self.best_lsa(node_id)
+            .map(|lsa| lsa.name_or_hex())
+            .unwrap_or_else(|| format!("{}", node_id))
     }
 
     fn key<'a>(&'a self, key: &'a AttrKey, value: &'a AttrValue) -> LsaCollectionKey<'a, Self> {
