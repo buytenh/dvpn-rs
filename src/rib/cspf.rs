@@ -17,7 +17,10 @@
  * Boston, MA 02110-1301, USA.
  */
 
-use std::collections::{BTreeMap, HashSet};
+use std::{
+    collections::{BTreeMap, HashSet},
+    iter,
+};
 
 use crate::{NodeId, PeerType, graph::Graph, lsa::LsaCollection, spf};
 
@@ -25,39 +28,39 @@ impl<'a, T: LsaCollection> Graph for &'a T {
     type Vertex = NodePlane<'a>;
 
     fn edges(&self, from: &NodePlane<'a>) -> impl Iterator<Item = (NodePlane<'a>, u16)> {
-        // TODO: don't build Vec here
-        let mut edges = Vec::<(NodePlane<'a>, u16)>::new();
-
-        if let Some(from_lsa) = self.best_lsa(from.node) {
-            if !from.transit_forgone {
-                edges.push((NodePlane::new(from.node, true), 0));
-            }
-
-            for (to_id, forward) in from_lsa.peers() {
-                if let Some(to_lsa) = self.best_lsa(to_id)
-                    && let Some(reverse) = to_lsa.peer_info(from.node)
-                {
-                    let agreed = forward.peer_type.agree(reverse.peer_type);
-
-                    // F_transit -> T_transit [-> T_nontransit] iff transit or ipeer
-                    if !from.transit_forgone && agreed.is_transit() {
-                        edges.push((NodePlane::new(to_id, false), forward.metric));
+        iter::from_coroutine(
+            #[coroutine]
+            || {
+                if let Some(from_lsa) = self.best_lsa(from.node) {
+                    if !from.transit_forgone {
+                        yield (NodePlane::new(from.node, true), 0);
                     }
 
-                    // F_transit -> T_nontransit iff epeer
-                    if !from.transit_forgone && agreed == PeerType::Epeer {
-                        edges.push((NodePlane::new(to_id, true), forward.metric));
-                    }
+                    for (to_id, forward) in from_lsa.peers() {
+                        if let Some(to_lsa) = self.best_lsa(to_id)
+                            && let Some(reverse) = to_lsa.peer_info(from.node)
+                        {
+                            let agreed = forward.peer_type.agree(reverse.peer_type);
 
-                    // [F_transit ->] F_nontransit -> T_nontransit iff ipeer or customer
-                    if from.transit_forgone && agreed.is_customer() {
-                        edges.push((NodePlane::new(to_id, true), forward.metric));
+                            // F_transit -> T_transit [-> T_nontransit] iff transit or ipeer
+                            if !from.transit_forgone && agreed.is_transit() {
+                                yield (NodePlane::new(to_id, false), forward.metric);
+                            }
+
+                            // F_transit -> T_nontransit iff epeer
+                            if !from.transit_forgone && agreed == PeerType::Epeer {
+                                yield (NodePlane::new(to_id, true), forward.metric);
+                            }
+
+                            // [F_transit ->] F_nontransit -> T_nontransit iff ipeer or customer
+                            if from.transit_forgone && agreed.is_customer() {
+                                yield (NodePlane::new(to_id, true), forward.metric);
+                            }
+                        }
                     }
                 }
-            }
-        }
-
-        edges.into_iter()
+            },
+        )
     }
 }
 

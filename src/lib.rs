@@ -17,8 +17,11 @@
  * Boston, MA 02110-1301, USA.
  */
 
+#![feature(coroutines)]
 #![feature(gethostname)]
+#![feature(iter_from_coroutine)]
 #![feature(thread_sleep_until)]
+#![feature(yield_expr)]
 
 pub mod cert;
 mod config;
