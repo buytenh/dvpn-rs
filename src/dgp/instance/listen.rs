@@ -68,6 +68,7 @@ pub async fn listen_peer(
 
     let mut incoming_connections = pin!(stream! {
         loop {
+            // Should gracefully handle ECONNABORTED on non-Linux platforms
             let (stream, remote_addr) = listening_socket.accept().await?;
 
             if remote_addr != expected_remote_addr {
