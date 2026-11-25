@@ -190,13 +190,16 @@ impl Lsa<Unverified> {
                 false => Err("NODE_NAME is not signed".to_owned()),
                 true => match &val.data {
                     AttrData::Set(_) => Err("NODE_NAME is a TLV".to_owned()),
-                    AttrData::Value(val) => {
-                        if str::from_utf8(&val[..]).is_err() {
-                            Err("NODE_NAME is not valid UTF-8".to_owned())
-                        } else {
-                            Ok(())
+                    AttrData::Value(val) => match str::from_utf8(&val[..]) {
+                        Err(_) => Err("NODE_NAME is not valid UTF-8".to_owned()),
+                        Ok(str) => {
+                            if str.chars().any(|c| c.is_control()) {
+                                Err("NODE_NAME contains control characters".to_owned())
+                            } else {
+                                Ok(())
+                            }
                         }
-                    }
+                    },
                 },
             },
         }

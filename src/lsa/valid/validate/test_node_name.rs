@@ -88,4 +88,20 @@ fn test() {
             "NODE_NAME is not valid UTF-8"
         );
     }
+
+    {
+        let mut lsa = lsa.clone();
+
+        *lsa.root
+            .attr_set
+            .get_mut(&AttrKey::new(ATTR_TYPE_NODE_NAME))
+            .unwrap() = AttrValue::new(true, &[0x1f][..]);
+
+        let lsa = lsa::deserialise(lsa.sign().serialise()).unwrap().unwrap();
+
+        assert_eq!(
+            lsa.validate().unwrap_err().first_validation_error(),
+            "NODE_NAME contains control characters"
+        );
+    }
 }
