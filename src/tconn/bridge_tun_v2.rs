@@ -123,11 +123,20 @@ async fn tun_to_tconn<T>(mut stream: T, tun: &Tun) -> Result<(), Error>
 where
     T: AsyncWrite + Unpin,
 {
+    let mut records_sent: u32 = 0;
+
     let mut buf = [0; 2 + MAX_TLS_RECORD_SIZE];
 
     let mut deadline = Instant::now();
 
     loop {
+        // Send a maximum of ~2^(24.5) records before re-keying, as per RFC 8446
+        // section 5.5.  Unfortunately, rust-openssl does not expose SSL_key_update(),
+        // so we terminate the connection instead.
+        if records_sent >= 23_726_500 {
+            return Err(Error::other("maximum transmit record count exceeded"));
+        }
+
         let mut offset: usize = 0;
 
         loop {
@@ -214,6 +223,8 @@ where
         }
 
         stream.write_all(&buf[2..offset]).await?;
+
+        records_sent += 1;
 
         deadline = Instant::now()
             + Duration::from_millis(
