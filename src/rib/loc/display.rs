@@ -25,7 +25,7 @@ use std::{
 use crate::{
     NodeId,
     lsa::LsaCollection,
-    rib::loc::{LocRib, LocRibLsa},
+    rib::loc::{LocRib, LocRibLsa, LocRibSubscriber},
 };
 
 impl Display for LocRib {
@@ -83,13 +83,13 @@ impl Display for LocRib {
 
         writeln!(f, "subscribers:")?;
 
-        for (name, _sender, set) in &self.subscribers {
-            match set {
-                None => {
+        for loc_rib_subscriber in &self.subscribers {
+            match loc_rib_subscriber {
+                LocRibSubscriber::Notification(name, _tx) => {
                     writeln!(f, "    [notifications only: \"{}\"]", name)?;
                 }
-                Some(set) => {
-                    writeln!(f, "    {:?}", set.lock().unwrap())?;
+                LocRibSubscriber::UpdateSet(_tx, update_set) => {
+                    writeln!(f, "    {:?}", update_set.lock().unwrap())?;
                 }
             }
         }

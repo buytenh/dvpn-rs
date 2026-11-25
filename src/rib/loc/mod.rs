@@ -43,13 +43,7 @@ use crate::{
 pub struct LocRib {
     local_id: NodeId,
     lsa_sets: BTreeMap<NodeId, LocRibLsaSet>,
-
-    #[allow(clippy::type_complexity)]
-    pub subscribers: Vec<(
-        String,
-        tokio::sync::watch::Sender<()>,
-        Option<Arc<Mutex<LsaUpdateSet<Rib>>>>,
-    )>,
+    subscribers: Vec<LocRibSubscriber>,
 }
 
 #[derive(Debug, Default)]
@@ -62,6 +56,15 @@ struct LocRibLsaSet {
 pub enum LocRibLsa {
     Valid(Arc<Lsa<Valid<Rib>>>, Instant),
     Invalid(Arc<Lsa<Valid<Remote>>>, String),
+}
+
+#[derive(Debug)]
+pub enum LocRibSubscriber {
+    Notification(String, tokio::sync::watch::Sender<()>),
+    UpdateSet(
+        tokio::sync::watch::Sender<()>,
+        Arc<Mutex<LsaUpdateSet<Rib>>>,
+    ),
 }
 
 impl LocRib {

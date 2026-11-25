@@ -30,7 +30,7 @@ use crate::{
     },
     rib::{
         LocRib, LsaUpdate,
-        loc::{LocRibLsa, LocRibLsaSet},
+        loc::{LocRibLsa, LocRibLsaSet, LocRibSubscriber},
     },
 };
 
@@ -202,17 +202,21 @@ impl LocRib {
 
     fn broadcast(&mut self, updates_out: Vec<LsaUpdate<Rib>>) {
         if !updates_out.is_empty() {
-            self.subscribers.retain(|(_name, tx, update_set)| {
-                if let Some(update_set) = update_set {
-                    let mut update_set = update_set.lock().unwrap();
+            self.subscribers
+                .retain(|loc_rib_subscriber| match loc_rib_subscriber {
+                    LocRibSubscriber::Notification(_name, tx) => tx.send(()).is_ok(),
+                    LocRibSubscriber::UpdateSet(tx, update_set) => {
+                        {
+                            let mut update_set = update_set.lock().unwrap();
 
-                    for update in &updates_out {
-                        update_set.insert(update.clone());
+                            for update in &updates_out {
+                                update_set.insert(update.clone());
+                            }
+                        }
+
+                        tx.send(()).is_ok()
                     }
-                }
-
-                tx.send(()).is_ok()
-            });
+                });
         }
     }
 }

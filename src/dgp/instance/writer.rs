@@ -50,7 +50,7 @@ where
         .lock()
         .unwrap()
         .loc_rib
-        .subscribe_updates(format!("DGP-writer({})", name));
+        .subscribe_updates(&format!("DGP-writer({})", name));
 
     let mut send_keepalive_at = Instant::now() + Duration::from_millis(10);
 

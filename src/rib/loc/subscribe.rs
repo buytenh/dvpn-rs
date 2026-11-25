@@ -23,7 +23,7 @@ use tokio::sync::watch;
 
 use crate::{
     lsa::{LsaCollection, valid::Rib},
-    rib::{LocRib, LsaUpdate, LsaUpdateSet},
+    rib::{LocRib, LsaUpdate, LsaUpdateSet, loc::LocRibSubscriber},
 };
 
 impl LocRib {
@@ -39,20 +39,19 @@ impl LocRib {
             }
         }
 
-        self.subscribers.push((name, tx, None));
+        self.subscribers
+            .push(LocRibSubscriber::Notification(name, tx));
 
         rx
     }
 
     pub fn subscribe_updates(
         &mut self,
-        name: impl Into<String>,
+        name: &str,
     ) -> (watch::Receiver<()>, Arc<Mutex<LsaUpdateSet<Rib>>>) {
-        let name = name.into();
-
         let (tx, rx) = watch::channel(());
 
-        let mut update_set = LsaUpdateSet::new(&name);
+        let mut update_set = LsaUpdateSet::new(name);
 
         for node_id in self.lsa_sets.keys() {
             if let Some(best_lsa) = self.best_lsa(node_id) {
@@ -66,7 +65,8 @@ impl LocRib {
 
         let update_set = Arc::new(Mutex::new(update_set));
 
-        self.subscribers.push((name, tx, Some(update_set.clone())));
+        self.subscribers
+            .push(LocRibSubscriber::UpdateSet(tx, update_set.clone()));
 
         (rx, update_set)
     }
