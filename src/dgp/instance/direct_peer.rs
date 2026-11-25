@@ -40,7 +40,7 @@ pub struct DirectPeer {
     tconn_shutdown_tx: oneshot::Sender<oneshot::Sender<()>>,
 }
 
-pub struct DirectPeerGuard<'a> {
+pub struct DirectPeerHandle<'a> {
     dgp_instance: &'a DgpInstance,
     dgp_shutdown_tx: Option<oneshot::Sender<oneshot::Sender<()>>>,
     name: &'a str,
@@ -64,7 +64,7 @@ impl DgpInstance {
     ) -> (
         watch::Receiver<Arc<IngressFilter>>,
         oneshot::Receiver<oneshot::Sender<()>>,
-        DirectPeerGuard<'a>,
+        DirectPeerHandle<'a>,
     ) {
         debug!(
             local_id = ?self.local_id,
@@ -226,7 +226,7 @@ impl DgpInstance {
                 .unwrap();
         }
 
-        let peer_guard = DirectPeerGuard {
+        let peer_handle = DirectPeerHandle {
             dgp_instance: self,
             dgp_shutdown_tx: Some(dgp_shutdown_tx),
             name,
@@ -236,7 +236,7 @@ impl DgpInstance {
             peer_type,
         };
 
-        (ingress_filter_rx, tconn_shutdown_rx, peer_guard)
+        (ingress_filter_rx, tconn_shutdown_rx, peer_handle)
     }
 
     pub fn drop_direct_peer(&self, name: &str, peer_id: &NodeId, itf: &str) {
@@ -279,7 +279,7 @@ impl DirectPeer {
     }
 }
 
-impl<'a> DirectPeerGuard<'a> {
+impl<'a> DirectPeerHandle<'a> {
     pub fn name(&self) -> &str {
         self.name
     }
@@ -328,9 +328,9 @@ impl<'a> DirectPeerGuard<'a> {
 }
 
 // don't have async Drop :(
-impl<'a> Drop for DirectPeerGuard<'a> {
+impl<'a> Drop for DirectPeerHandle<'a> {
     fn drop(&mut self) {
-        // Initiate DGP shutdown for this peer in case the peer guard was dropped without
+        // Initiate DGP shutdown for this peer in case the peer handle was dropped without
         // .drop_async() having been called on it.
         self.dgp_shutdown_tx = None;
 

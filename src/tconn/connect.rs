@@ -147,13 +147,13 @@ pub async fn connect(
                             "created tun interface"
                         );
 
-                        // This must be declared before peer_guard, so that peer_guard
+                        // This must be declared before peer_handle, so that peer_handle
                         // is dropped first in case this Future is cancelled.
                         let mut tconn_shutdown_feedback_tx = None;
 
-                        // tconn_shutdown_rx must be declared before peer_guard, so that
-                        // peer_guard is dropped first in case this Future is cancelled.
-                        let (ingress_filter_rx, tconn_shutdown_rx, mut peer_guard) = dgp_instance
+                        // tconn_shutdown_rx must be declared before peer_handle, so that
+                        // peer_handle is dropped first in case this Future is cancelled.
+                        let (ingress_filter_rx, tconn_shutdown_rx, mut peer_handle) = dgp_instance
                             .new_direct_peer(&name, &peer_id, tun.name(), ifindex, true, peer_type)
                             .await;
 
@@ -177,7 +177,7 @@ pub async fn connect(
                             },
                             _ = rtt_monitor(
                                 raw_fd,
-                                &mut peer_guard,
+                                &mut peer_handle,
                                 |previous_metric, metric, removed_sample, rtts| {
                                     info!(
                                         ?local_id,
@@ -196,11 +196,11 @@ pub async fn connect(
                             ) => {},
                         }
 
-                        peer_guard.drop_async().await;
+                        peer_handle.drop_async().await;
 
                         // If we terminate this connection normally, we don't want
                         // tconn_shutdown_feedback_tx dropped until after
-                        // peer_guard.drop_async() completes.
+                        // peer_handle.drop_async() completes.
                         drop(tconn_shutdown_feedback_tx);
                     }
                 }

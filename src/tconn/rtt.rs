@@ -22,14 +22,14 @@ use std::{collections::VecDeque, io::Error, mem, os::fd::RawFd, time::Duration};
 use tokio::time::sleep;
 use tracing::trace;
 
-use crate::dgp::instance::DirectPeerGuard;
+use crate::dgp::instance::DirectPeerHandle;
 
 const SAMPLE_INTERVAL: Duration = Duration::from_secs(10);
 const NUM_SAMPLES: usize = 45;
 
 pub async fn rtt_monitor<'a, F>(
     raw_fd: RawFd,
-    peer_guard: &mut DirectPeerGuard<'a>,
+    peer_handle: &mut DirectPeerHandle<'a>,
     log_metric_change: F,
 ) where
     F: Fn(Option<u16>, Option<u16>, Option<u16>, &VecDeque<u16>),
@@ -49,14 +49,14 @@ pub async fn rtt_monitor<'a, F>(
         let metric = rtts.iter().min().copied();
 
         trace!(
-            name = peer_guard.name(),
+            name = peer_handle.name(),
             metric,
             removed_sample,
             ?rtts,
             "RTT sampled"
         );
 
-        let previous_metric = peer_guard.update_metric(metric);
+        let previous_metric = peer_handle.update_metric(metric);
 
         if previous_metric != metric {
             log_metric_change(previous_metric, metric, removed_sample, &rtts);

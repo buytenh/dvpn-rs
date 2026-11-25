@@ -32,7 +32,7 @@ use std::{
 };
 
 pub use connect::connect_peer;
-pub use direct_peer::{DirectPeer, DirectPeerGuard};
+pub use direct_peer::{DirectPeer, DirectPeerHandle};
 pub use listen::listen_peer;
 pub use monitor::monitor;
 use openssl::pkey::{PKey, Private};
