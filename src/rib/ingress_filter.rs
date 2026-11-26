@@ -81,7 +81,8 @@ impl IngressFilter {
         //
         // We recursively enumerate all of our peer's Ipeer and Customer peers by
         // transitively labeling all nodes that can be reached through Ipeer and Customer
-        // edges.
+        // edges, where for each Ipeer/Customer edge A -> B in the network graph, there
+        // will be an edge A_nontransit -> B_nontransit in the CSPF graph.
         if peer_type.is_customer() {
             find_reachable_nodes(
                 lsa_collection,
@@ -118,9 +119,10 @@ impl IngressFilter {
         }
 
         // If this peer is an Epeer, all nodes that can be reached through Ipeer and
-        // Customer edges are to be (transitively) considered Transits/Epeers of ours.
-        // (Note that we do not consider Transits and Epeers of our Epeers to be reachable
-        // nodes, as per the CSPF routing rules.)
+        // Customer edges (A_nontransit -> B_nontransit in the CSPF graph) are to be
+        // (transitively) considered Transits/Epeers of ours.  (Note that we do not
+        // consider Transits and Epeers of our Epeers to be reachable nodes, as per the
+        // CSPF routing rules.)
         if !peer_type.is_customer() && !peer_type.is_transit() {
             find_reachable_nodes(
                 lsa_collection,
@@ -145,7 +147,8 @@ impl IngressFilter {
         let mut dst_addrs = HashMap::new();
 
         // Recursively enumerate all Ipeers/Customers of C by traversing all Ipeer and
-        // Customer edges.
+        // Customer edges, by considering all A_nontransit -> B_nontransit edges in the
+        // CSPF graph.
         find_reachable_nodes(
             lsa_collection,
             &[NodePlane::new(peer_id, true)],
