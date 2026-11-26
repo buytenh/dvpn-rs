@@ -46,7 +46,7 @@ pub async fn connect_peer(
     name: &str,
     peer_id: &NodeId,
     ifindex: u32,
-) -> Result<(), Error> {
+) -> Result<!, Error> {
     let local_addr = SocketAddr::V6(SocketAddrV6::new(
         local_id.to_link_local(),
         PORT,
