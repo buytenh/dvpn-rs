@@ -63,46 +63,18 @@ impl IngressFilter {
         // To determine the set of source addresses that packets sent from B to C can
         // contain, run a reachability search starting from B and excluding C, keeping
         // in mind the C -> B peer relationship.
-        let src_addrs = Self::classify_addrs(
-            lsa_collection,
-            filtering_node_id,
-            peer_id,
-            peer_type.is_customer(),
-            peer_type.is_transit(),
-        );
-
-        // To determine the set of destination addresses that packets sent from B to C
-        // can contain, run a reachability search starting from C and excluding B.
-        let dst_addrs =
-            Self::classify_addrs(lsa_collection, peer_id, filtering_node_id, true, true);
-
-        IngressFilter {
-            src_addrs,
-            dst_addrs,
-            link_local_src: peer_id.to_link_local(),
-            link_local_dst: filtering_node_id.to_link_local(),
-        }
-    }
-
-    fn classify_addrs(
-        lsa_collection: &impl LsaCollection,
-        exclude_id: &NodeId,
-        root_id: &NodeId,
-        check_customer: bool,
-        check_transit: bool,
-    ) -> HashMap<Ipv6Addr, NodeRelationship> {
-        let mut addrs = HashMap::new();
+        let mut src_addrs = HashMap::new();
 
         // For Ipeer/Customer peers, transitively label all nodes that
         // can be reached through forward Ipeer/Customer edges.
-        if check_customer {
+        if peer_type.is_customer() {
             find_reachable_nodes(
                 lsa_collection,
-                &[NodePlane::new(exclude_id, true)],
-                &NodePlane::new(root_id, true),
+                &[NodePlane::new(filtering_node_id, true)],
+                &NodePlane::new(peer_id, true),
                 |nodeplane| {
                     assert!(
-                        addrs
+                        src_addrs
                             .insert(nodeplane.node.to_orchid(), NodeRelationship::IpeerCustomer)
                             .is_none()
                     );
@@ -113,16 +85,16 @@ impl IngressFilter {
         // For Ipeer/Transit peers, transitively label all previously
         // unlabeled nodes that can be reached through a sequence of
         // edges that includes at most one forward Customer/Epeer edge.
-        if check_transit {
+        if peer_type.is_transit() {
             find_reachable_nodes(
                 lsa_collection,
                 &[
-                    NodePlane::new(exclude_id, false),
-                    NodePlane::new(exclude_id, true),
+                    NodePlane::new(filtering_node_id, false),
+                    NodePlane::new(filtering_node_id, true),
                 ],
-                &NodePlane::new(root_id, false),
+                &NodePlane::new(peer_id, false),
                 |nodeplane| {
-                    addrs
+                    src_addrs
                         .entry(nodeplane.node.to_orchid())
                         .or_insert(NodeRelationship::TransitEpeer);
                 },
@@ -131,14 +103,14 @@ impl IngressFilter {
 
         // For Epeer peers, transitively label all nodes that can be
         // reached through forward Ipeer/Customer edges.
-        if !check_customer && !check_transit {
+        if !peer_type.is_customer() && !peer_type.is_transit() {
             find_reachable_nodes(
                 lsa_collection,
-                &[NodePlane::new(exclude_id, true)],
-                &NodePlane::new(root_id, true),
+                &[NodePlane::new(filtering_node_id, true)],
+                &NodePlane::new(peer_id, true),
                 |nodeplane| {
                     assert!(
-                        addrs
+                        src_addrs
                             .insert(nodeplane.node.to_orchid(), NodeRelationship::TransitEpeer)
                             .is_none()
                     );
@@ -146,7 +118,48 @@ impl IngressFilter {
             );
         }
 
-        addrs
+        // To determine the set of destination addresses that packets sent from B to C
+        // can contain, run a reachability search starting from C and excluding B.
+        let mut dst_addrs = HashMap::new();
+
+        // For Ipeer/Customer peers, transitively label all nodes that
+        // can be reached through forward Ipeer/Customer edges.
+        find_reachable_nodes(
+            lsa_collection,
+            &[NodePlane::new(peer_id, true)],
+            &NodePlane::new(filtering_node_id, true),
+            |nodeplane| {
+                assert!(
+                    dst_addrs
+                        .insert(nodeplane.node.to_orchid(), NodeRelationship::IpeerCustomer)
+                        .is_none()
+                );
+            },
+        );
+
+        // For Ipeer/Transit peers, transitively label all previously
+        // unlabeled nodes that can be reached through a sequence of
+        // edges that includes at most one forward Customer/Epeer edge.
+        find_reachable_nodes(
+            lsa_collection,
+            &[
+                NodePlane::new(peer_id, false),
+                NodePlane::new(peer_id, true),
+            ],
+            &NodePlane::new(filtering_node_id, false),
+            |nodeplane| {
+                dst_addrs
+                    .entry(nodeplane.node.to_orchid())
+                    .or_insert(NodeRelationship::TransitEpeer);
+            },
+        );
+
+        IngressFilter {
+            src_addrs,
+            dst_addrs,
+            link_local_src: peer_id.to_link_local(),
+            link_local_dst: filtering_node_id.to_link_local(),
+        }
     }
 
     pub fn ingress_check(&self, src: &Ipv6Addr, dst: &Ipv6Addr) -> bool {
