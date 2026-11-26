@@ -37,15 +37,12 @@ use crate::{
 
 const DAMPEN_TIME: Duration = Duration::from_millis(10);
 
-pub async fn writer<T>(
+pub async fn writer(
     dgp_instance_state_handle: &Arc<Mutex<DgpInstanceState>>,
-    mut stream: T,
+    mut stream: impl AsyncWrite + Unpin,
     name: &str,
     peer_id: Option<&NodeId>,
-) -> Result<(), Error>
-where
-    T: AsyncWrite + Unpin,
-{
+) -> Result<(), Error> {
     let (mut rx, update_set) = dgp_instance_state_handle
         .lock()
         .unwrap()

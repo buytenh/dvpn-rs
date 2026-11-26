@@ -264,10 +264,7 @@ pub trait CspfCollection: LsaCollection + Sized {
         }
     }
 
-    fn cspf<F>(&self, root_id: &NodeId, mut cspf_tree_edge_found: F)
-    where
-        F: FnMut(NodeId, NodeId, u32),
-    {
+    fn cspf(&self, root_id: &NodeId, mut cspf_tree_edge_found: impl FnMut(NodeId, NodeId, u32)) {
         let mut visited = HashSet::new();
 
         dijkstra(
@@ -315,10 +312,7 @@ impl LsaCspfTree {
         }
     }
 
-    pub fn print_nexthops<T>(&self, lsa_collection: &T)
-    where
-        T: LsaCollection,
-    {
+    pub fn print_nexthops(&self, lsa_collection: &impl LsaCollection) {
         for (node, nexthop) in &self.nexthop {
             println!(
                 "{} via {}",
@@ -328,18 +322,18 @@ impl LsaCspfTree {
         }
     }
 
-    pub fn print_successors<T>(&self, lsa_collection: &T, root_id: &NodeId)
-    where
-        T: LsaCollection,
-    {
+    pub fn print_successors(&self, lsa_collection: &impl LsaCollection, root_id: &NodeId) {
         self.print_successors_rec(lsa_collection, root_id, 0, 0);
         println!();
     }
 
-    fn print_successors_rec<T>(&self, lsa_collection: &T, node_id: &NodeId, cost: u32, level: usize)
-    where
-        T: LsaCollection,
-    {
+    fn print_successors_rec(
+        &self,
+        lsa_collection: &impl LsaCollection,
+        node_id: &NodeId,
+        cost: u32,
+        level: usize,
+    ) {
         for _ in 0..level {
             print!("    ");
         }

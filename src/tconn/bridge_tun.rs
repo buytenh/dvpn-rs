@@ -30,15 +30,12 @@ use crate::{
     tconn::{alpn::TconnProtocol, bridge_tun_v1, bridge_tun_v2},
 };
 
-pub async fn bridge_tun<T>(
-    stream: T,
+pub async fn bridge_tun(
+    stream: impl AsyncRead + AsyncWrite + Unpin,
     tun: &Tun,
     tconn_protocol: TconnProtocol,
     ingress_filter_rx: watch::Receiver<Arc<IngressFilter>>,
-) -> Result<(), Error>
-where
-    T: AsyncRead + AsyncWrite + Unpin,
-{
+) -> Result<(), Error> {
     match tconn_protocol {
         TconnProtocol::V1 => bridge_tun_v1(stream, tun, ingress_filter_rx).await,
         TconnProtocol::V2 => bridge_tun_v2(stream, tun, ingress_filter_rx).await,

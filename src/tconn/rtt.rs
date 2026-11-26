@@ -27,13 +27,11 @@ use crate::dgp::instance::DirectPeerHandle;
 const SAMPLE_INTERVAL: Duration = Duration::from_secs(10);
 const NUM_SAMPLES: usize = 45;
 
-pub async fn rtt_monitor<'a, F>(
+pub async fn rtt_monitor<'a>(
     raw_fd: RawFd,
     peer_handle: &mut DirectPeerHandle<'a>,
-    log_metric_change: F,
-) where
-    F: Fn(Option<u16>, Option<u16>, Option<u16>, &VecDeque<u16>),
-{
+    log_metric_change: impl Fn(Option<u16>, Option<u16>, Option<u16>, &VecDeque<u16>),
+) {
     let mut rtts = VecDeque::new();
 
     loop {

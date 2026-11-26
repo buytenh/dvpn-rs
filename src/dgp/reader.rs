@@ -39,11 +39,12 @@ use crate::{
 const BATCH_TIME: Duration = Duration::from_millis(100);
 const BATCH_SIZE_CUTOFF: usize = 1048576;
 
-pub async fn reader<T, F>(stream: T, name: &str, peer_id: &NodeId, update: F) -> Result<(), Error>
-where
-    T: AsyncRead + Unpin,
-    F: FnMut(Vec<LsaUpdate<Remote>>),
-{
+pub async fn reader(
+    stream: impl AsyncRead + Unpin,
+    name: &str,
+    peer_id: &NodeId,
+    update: impl FnMut(Vec<LsaUpdate<Remote>>),
+) -> Result<(), Error> {
     let mut lsa_reader = LsaReader::new(stream);
 
     let mut adj_rib_in = AdjRibIn::new(name.to_string(), update);

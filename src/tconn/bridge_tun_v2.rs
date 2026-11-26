@@ -41,14 +41,11 @@ const KEEPALIVE_TIMEOUT: Duration = Duration::from_secs(20);
 
 const MAX_PACKET_SIZE: usize = 1500;
 
-pub async fn bridge_tun_v2<T>(
-    stream: T,
+pub async fn bridge_tun_v2(
+    stream: impl AsyncRead + AsyncWrite + Unpin,
     tun: &Tun,
     ingress_filter_rx: watch::Receiver<Arc<IngressFilter>>,
-) -> Result<(), Error>
-where
-    T: AsyncRead + AsyncWrite + Unpin,
-{
+) -> Result<(), Error> {
     let (rx_stream, tx_stream) = split(stream);
 
     tokio::select! {
@@ -57,14 +54,11 @@ where
     }
 }
 
-async fn tconn_to_tun<T>(
-    mut stream: T,
+async fn tconn_to_tun(
+    mut stream: impl AsyncRead + Unpin,
     tun: &Tun,
     ingress_filter_rx: watch::Receiver<Arc<IngressFilter>>,
-) -> Result<(), Error>
-where
-    T: AsyncRead + Unpin,
-{
+) -> Result<(), Error> {
     let mut prefix = [0; 2];
     let mut buf = [0; 4 + MAX_PACKET_SIZE];
 
@@ -119,10 +113,7 @@ where
 
 const MAX_TLS_RECORD_SIZE: usize = 16384;
 
-async fn tun_to_tconn<T>(mut stream: T, tun: &Tun) -> Result<(), Error>
-where
-    T: AsyncWrite + Unpin,
-{
+async fn tun_to_tconn(mut stream: impl AsyncWrite + Unpin, tun: &Tun) -> Result<(), Error> {
     let mut records_sent: u32 = 0;
 
     let mut buf = [0; 2 + MAX_TLS_RECORD_SIZE];

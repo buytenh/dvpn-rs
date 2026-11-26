@@ -57,14 +57,11 @@ where
     }
 }
 
-async fn tconn_to_tun<T>(
-    mut stream: T,
+async fn tconn_to_tun(
+    mut stream: impl AsyncRead + Unpin,
     tun: &Tun,
     ingress_filter_rx: watch::Receiver<Arc<IngressFilter>>,
-) -> Result<(), Error>
-where
-    T: AsyncRead + Unpin,
-{
+) -> Result<(), Error> {
     let mut prefix = [0; 3];
     let mut buf = [0; 4 + MAX_PACKET_SIZE];
 
@@ -124,10 +121,7 @@ where
     }
 }
 
-async fn tun_to_tconn<T>(mut stream: T, tun: &Tun) -> Result<(), Error>
-where
-    T: AsyncWrite + Unpin,
-{
+async fn tun_to_tconn(mut stream: impl AsyncWrite + Unpin, tun: &Tun) -> Result<(), Error> {
     let mut records_sent: u32 = 0;
 
     let mut buf = [0; 4 + MAX_PACKET_SIZE];

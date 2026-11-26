@@ -122,10 +122,7 @@ async fn monitor_connection(
     );
 }
 
-async fn reader_dummy<T>(stream: T) -> Result<(), Error>
-where
-    T: AsyncRead + Unpin,
-{
+async fn reader_dummy(stream: impl AsyncRead + Unpin) -> Result<(), Error> {
     let mut lsa_reader = LsaReader::new(stream);
 
     loop {

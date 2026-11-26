@@ -54,10 +54,7 @@ where
         }
     }
 
-    pub fn try_consume_token<F>(&mut self, fetch_now: F) -> Result<(), T>
-    where
-        F: Fn() -> T,
-    {
+    pub fn try_consume_token(&mut self, fetch_now: impl Fn() -> T) -> Result<(), T> {
         if self.tokens_consumed < self.burst {
             // Still tokens available
             self.tokens_consumed += 1;

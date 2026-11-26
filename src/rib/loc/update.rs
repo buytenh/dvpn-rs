@@ -175,10 +175,12 @@ impl LocRib {
         });
     }
 
-    fn lsa_op<F>(&mut self, updates_out: &mut Vec<LsaUpdate<Rib>>, node_id: &NodeId, op: F)
-    where
-        F: FnOnce(&mut LocRibLsaSet),
-    {
+    fn lsa_op(
+        &mut self,
+        updates_out: &mut Vec<LsaUpdate<Rib>>,
+        node_id: &NodeId,
+        op: impl FnOnce(&mut LocRibLsaSet),
+    ) {
         let node_id = *node_id;
 
         let previous_best = self.best_lsa(&node_id).cloned();

@@ -39,10 +39,7 @@ use crate::{
     rib::LsaUpdate,
 };
 
-pub async fn connect_monitor<F>(peer_id: &NodeId, mut update: F)
-where
-    F: FnMut(Vec<LsaUpdate<Remote>>),
-{
+pub async fn connect_monitor(peer_id: &NodeId, mut update: impl FnMut(Vec<LsaUpdate<Remote>>)) {
     let remote_addr = SocketAddr::new(IpAddr::V6(peer_id.to_orchid()), PORT);
 
     loop {
@@ -77,10 +74,7 @@ where
     }
 }
 
-async fn writer_dummy<T>(mut stream: T) -> Result<(), Error>
-where
-    T: AsyncWrite + Unpin,
-{
+async fn writer_dummy(mut stream: impl AsyncWrite + Unpin) -> Result<(), Error> {
     loop {
         stream.write_all(&[0]).await?;
 
