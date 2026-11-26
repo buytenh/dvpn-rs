@@ -60,13 +60,28 @@ impl IngressFilter {
         peer_id: &NodeId,
         peer_type: PeerType,
     ) -> Self {
-        // To determine the set of source addresses that packets sent from B to C can
-        // contain, run a reachability search starting from B and excluding C, keeping
-        // in mind the C -> B peer relationship.
+        // To determine what source addresses can be present in packets sent by B to C,
+        // figure out which nodes can reach C via B, which we do by figuring out which
+        // nodes we can reach from B in the sub-graph in which C is deleted.  This works
+        // because CSPF routing paths are symmetrical -- that is, if there is a valid
+        // path from A to B, then the reverse path is a valid path from B to A.
+        //
+        // In addition to determining which nodes are reachable, we also want to
+        // determine which of those nodes are (transitively) Ipeers or Customers of ours,
+        // and which of those nodes are (merely) Transits or Epeers.  We need to do this
+        // because if we are forwarding a packet with source address A and destination
+        // address D, we have to make sure that A and D aren't both Transits/Epeers to us
+        // -- that is, either A or D (or both) needs to be a Ipeer/Customer of ours for
+        // the forwarding to be permitted.
         let mut src_addrs = HashMap::new();
 
-        // For Ipeer/Customer peers, transitively label all nodes that
-        // can be reached through forward Ipeer/Customer edges.
+        // If this peer is an Ipeer or Customer, then all of its Ipeer and Customer peers
+        // (as well as _their_ Ipeer and Customer peers) are to be (transitively) considered
+        // Ipeers/Customers of ours for the purpose of the ingress check.
+        //
+        // We recursively enumerate all of our peer's Ipeer and Customer peers by
+        // transitively labeling all nodes that can be reached through Ipeer and Customer
+        // edges.
         if peer_type.is_customer() {
             find_reachable_nodes(
                 lsa_collection,
@@ -82,9 +97,10 @@ impl IngressFilter {
             );
         }
 
-        // For Ipeer/Transit peers, transitively label all previously
-        // unlabeled nodes that can be reached through a sequence of
-        // edges that includes at most one forward Customer/Epeer edge.
+        // If this peer is an Ipeer or Transit, all nodes we can reach from this peer by
+        // traversing at most one Customer or Epeer edge and that have not already been
+        // marked as NodeRelationship::IpeerCustomer in the previous step are to be
+        // (transitively) considered Transits/Epeers of ours.
         if peer_type.is_transit() {
             find_reachable_nodes(
                 lsa_collection,
@@ -101,8 +117,10 @@ impl IngressFilter {
             );
         }
 
-        // For Epeer peers, transitively label all nodes that can be
-        // reached through forward Ipeer/Customer edges.
+        // If this peer is an Epeer, all nodes that can be reached through Ipeer and
+        // Customer edges are to be (transitively) considered Transits/Epeers of ours.
+        // (Note that we do not consider Transits and Epeers of our Epeers to be reachable
+        // nodes, as per the CSPF routing rules.)
         if !peer_type.is_customer() && !peer_type.is_transit() {
             find_reachable_nodes(
                 lsa_collection,
@@ -118,12 +136,16 @@ impl IngressFilter {
             );
         }
 
-        // To determine the set of destination addresses that packets sent from B to C
-        // can contain, run a reachability search starting from C and excluding B.
+        // To determine what destination addresses can be present in packets sent by B to
+        // C, figure out which nodes can be reached from C in the sub-graph in which B is
+        // deleted.
+        //
+        // In addition, determine which of those destinations are Ipeers or Customers of
+        // C, and which are Transits or Epeers, just as we do for src_addrs above.
         let mut dst_addrs = HashMap::new();
 
-        // For Ipeer/Customer peers, transitively label all nodes that
-        // can be reached through forward Ipeer/Customer edges.
+        // Recursively enumerate all Ipeers/Customers of C by traversing all Ipeer and
+        // Customer edges.
         find_reachable_nodes(
             lsa_collection,
             &[NodePlane::new(peer_id, true)],
@@ -137,9 +159,8 @@ impl IngressFilter {
             },
         );
 
-        // For Ipeer/Transit peers, transitively label all previously
-        // unlabeled nodes that can be reached through a sequence of
-        // edges that includes at most one forward Customer/Epeer edge.
+        // Recursively numerate all other reachable nodes by traversing at most one Customer
+        // or Epeer edge, and mark all currently unmarked nodes as ::TransitEpeer nodes.
         find_reachable_nodes(
             lsa_collection,
             &[
@@ -164,18 +185,21 @@ impl IngressFilter {
 
     pub fn ingress_check(&self, src: &Ipv6Addr, dst: &Ipv6Addr) -> bool {
         if Self::is_orchid(src) && Self::is_orchid(dst) {
+            // Permit the packet if either the source or the destination (or both) is an
+            // Ipeer or Customer of ours.  (In other words, reject the packet if both the
+            // source and the destination are Transits or Epeers to us.)
             if let Some(src_host_type) = self.src_addrs.get(src)
                 && let Some(dst_host_type) = self.dst_addrs.get(dst)
                 && (*src_host_type == NodeRelationship::IpeerCustomer
                     || *dst_host_type == NodeRelationship::IpeerCustomer)
             {
-                return true;
+                true
+            } else {
+                false
             }
-        } else if *src == self.link_local_src && *dst == self.link_local_dst {
-            return true;
+        } else {
+            *src == self.link_local_src && *dst == self.link_local_dst
         }
-
-        false
     }
 
     fn is_orchid(addr: &Ipv6Addr) -> bool {
