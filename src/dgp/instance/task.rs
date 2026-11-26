@@ -335,7 +335,9 @@ async fn peer_connect(
     dgp_shutdown_rx: oneshot::Receiver<oneshot::Sender<()>>,
 ) {
     tokio::select! {
-        _ = connect_peer(local_id, dgp_instance_state_handle, &name, &peer_id, ifindex) => {},
+        ret = connect_peer(local_id, dgp_instance_state_handle, &name, &peer_id, ifindex) => {
+            ret.unwrap();
+        },
         _ = dgp_shutdown_rx => {},
     }
 }
@@ -349,7 +351,9 @@ async fn peer_listen(
     dgp_shutdown_rx: oneshot::Receiver<oneshot::Sender<()>>,
 ) {
     tokio::select! {
-        _ = listen_peer(local_id, dgp_instance_state_handle, &name, &peer_id, ifindex) => {},
-        _ = dgp_shutdown_rx => {},
+        ret = listen_peer(local_id, dgp_instance_state_handle, &name, &peer_id, ifindex) => {
+            ret.unwrap();
+        }
+        _ = dgp_shutdown_rx => {}
     }
 }
