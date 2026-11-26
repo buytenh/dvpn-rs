@@ -22,7 +22,7 @@ use std::{
     iter,
 };
 
-use crate::{NodeId, PeerType, graph::Graph, lsa::LsaCollection, spf};
+use crate::{NodeId, PeerType, dijkstra, graph::Graph, lsa::LsaCollection};
 
 impl<'a, T: LsaCollection> Graph for &'a T {
     type Vertex = NodePlane<'a>;
@@ -109,7 +109,7 @@ pub trait CspfCollection: LsaCollection + Sized {
     {
         let mut visited = HashSet::new();
 
-        spf(
+        dijkstra(
             self,
             &NodePlane::new(root_id, false),
             |from_id, to_id, cost| {

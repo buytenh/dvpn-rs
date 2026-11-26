@@ -42,7 +42,7 @@ pub mod tun;
 
 pub use config::Config;
 pub use future_pool::FuturePool;
-pub use graph::{find_reachable_nodes, spf};
+pub use graph::{dijkstra, find_reachable_nodes};
 pub use minheap::MinHeap;
 pub use nodeid::{NODE_ID_LEN, NodeId};
 pub use peer_type::PeerType;

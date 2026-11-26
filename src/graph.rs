@@ -58,6 +58,49 @@ impl<T> PartialOrd for PredecessorCost<T> {
     }
 }
 
+pub fn dijkstra<T, U, F>(graph: T, root: &U, mut tree_edge_found: F)
+where
+    T: Graph<Vertex = U>,
+    U: Copy + Hash + Ord,
+    F: FnMut(U, U, u32),
+{
+    let mut visited = HashSet::new();
+    let mut unvisited_to_best_predecessor = MinHeap::new();
+
+    unvisited_to_best_predecessor.insert(
+        *root,
+        PredecessorCost {
+            cost: 0,
+            predecessor: *root,
+        },
+    );
+
+    while let Some((from, pc)) = unvisited_to_best_predecessor.pop_first() {
+        tree_edge_found(pc.predecessor, from, pc.cost);
+
+        visited.insert(from);
+
+        // predecessor -> from -> to
+        for (to, metric) in graph.edges(&from) {
+            if let Some(cost) = pc.cost.checked_add(u32::from(metric)) {
+                let new_pc = PredecessorCost {
+                    cost,
+                    predecessor: from,
+                };
+
+                let should_insert = match unvisited_to_best_predecessor.get(&to) {
+                    None => !visited.contains(&to),
+                    Some(pc) => new_pc < *pc,
+                };
+
+                if should_insert {
+                    unvisited_to_best_predecessor.insert(to, new_pc);
+                }
+            }
+        }
+    }
+}
+
 pub fn find_reachable_nodes<T, U, F>(graph: T, exclude: &[U], root: &U, mut node_found: F)
 where
     T: Graph<Vertex = U>,
@@ -89,60 +132,17 @@ where
     }
 }
 
-pub fn spf<T, U, F>(graph: T, root: &U, mut spf_tree_edge_found: F)
-where
-    T: Graph<Vertex = U>,
-    U: Copy + Hash + Ord,
-    F: FnMut(U, U, u32),
-{
-    let mut visited = HashSet::new();
-    let mut unvisited_to_best_predecessor = MinHeap::new();
-
-    unvisited_to_best_predecessor.insert(
-        *root,
-        PredecessorCost {
-            cost: 0,
-            predecessor: *root,
-        },
-    );
-
-    while let Some((from, pc)) = unvisited_to_best_predecessor.pop_first() {
-        spf_tree_edge_found(pc.predecessor, from, pc.cost);
-
-        visited.insert(from);
-
-        // predecessor -> from -> to
-        for (to, metric) in graph.edges(&from) {
-            if let Some(cost) = pc.cost.checked_add(u32::from(metric)) {
-                let new_pc = PredecessorCost {
-                    cost,
-                    predecessor: from,
-                };
-
-                let should_insert = match unvisited_to_best_predecessor.get(&to) {
-                    None => !visited.contains(&to),
-                    Some(pc) => new_pc < *pc,
-                };
-
-                if should_insert {
-                    unvisited_to_best_predecessor.insert(to, new_pc);
-                }
-            }
-        }
-    }
-}
-
 #[cfg(test)]
 mod test {
     use std::collections::BTreeMap;
 
-    use super::{Graph, spf};
+    use super::{Graph, dijkstra};
 
     #[test]
     fn basic() {
         let edges = [('A', 'B', 10), ('B', 'C', 10)];
 
-        let ret = run_spf(&edges, 'A');
+        let ret = run_dijkstra(&edges, 'A');
 
         assert_eq!(ret.get(&'A'), Some(&('A', 0)));
         assert_eq!(ret.get(&'B'), Some(&('A', 10)));
@@ -153,7 +153,7 @@ mod test {
     fn shorter_indirect() {
         let edges = [('A', 'C', 100), ('A', 'B', 10), ('B', 'C', 10)];
 
-        let ret = run_spf(&edges, 'A');
+        let ret = run_dijkstra(&edges, 'A');
 
         assert_eq!(ret.get(&'A'), Some(&('A', 0)));
         assert_eq!(ret.get(&'B'), Some(&('A', 10)));
@@ -164,19 +164,19 @@ mod test {
     fn equal_cost_prefer_direct() {
         let edges = [('A', 'B', 1), ('B', 'C', 1), ('A', 'C', 2)];
 
-        let ret = run_spf(&edges, 'A');
+        let ret = run_dijkstra(&edges, 'A');
 
         assert_eq!(ret.get(&'A'), Some(&('A', 0)));
         assert_eq!(ret.get(&'B'), Some(&('A', 1)));
         assert_eq!(ret.get(&'C'), Some(&('A', 2)));
     }
 
-    fn run_spf(edges: &[(char, char, u16)], root: char) -> BTreeMap<char, (char, u32)> {
+    fn run_dijkstra(edges: &[(char, char, u16)], root: char) -> BTreeMap<char, (char, u32)> {
         let edges = Edges { edges };
 
         let mut reachable = BTreeMap::<char, (char, u32)>::new();
 
-        spf(&edges, &root, |from, to, cost| {
+        dijkstra(&edges, &root, |from, to, cost| {
             reachable.insert(to, (from, cost));
         });
 
