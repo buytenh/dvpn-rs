@@ -104,9 +104,9 @@ fn map_lsa<'a>(
     lsa: Option<&'a Arc<Lsa<Valid<Rib>>>>,
     peer_id: Option<&NodeId>,
 ) -> Option<&'a Arc<Lsa<Valid<Rib>>>> {
-    if let Some(lsa_ref) = lsa.as_ref() {
+    if let Some(lsa_ref) = lsa {
         if lsa_ref.serialised_length() > LSA_MAX_SIZE {
-            warn!(?peer_id, node_id = ?lsa.map(|lsa| lsa.id()), "withholding oversized LSA");
+            warn!(?peer_id, node_id = ?lsa_ref.id(), "withholding oversized LSA");
             return None;
         }
 
