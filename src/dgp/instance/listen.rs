@@ -26,7 +26,7 @@ use std::{
 
 use async_stream::stream;
 use futures::StreamExt;
-use tokio::net::{TcpListener, TcpStream};
+use tokio::net::{TcpSocket, TcpStream};
 use tracing::{debug, info};
 
 use crate::{
@@ -44,6 +44,8 @@ pub async fn listen_peer(
     peer_id: &NodeId,
     ifindex: u32,
 ) -> Result<!, Error> {
+    let listening_socket = TcpSocket::new_v6()?;
+
     let local_addr = SocketAddr::V6(SocketAddrV6::new(
         local_id.to_link_local(),
         PORT,
@@ -51,7 +53,11 @@ pub async fn listen_peer(
         ifindex,
     ));
 
-    let listening_socket = TcpListener::bind(local_addr).await?;
+    listening_socket.set_reuseaddr(true)?;
+    listening_socket.set_reuseport(true)?;
+    listening_socket.bind(local_addr)?;
+
+    let listening_socket = listening_socket.listen(1024)?;
 
     let expected_remote_addr =
         SocketAddr::V6(SocketAddrV6::new(peer_id.to_link_local(), PORT, 0, ifindex));
