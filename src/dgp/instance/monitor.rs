@@ -24,10 +24,9 @@ use std::{
 };
 
 use futures::StreamExt;
-use socket2::{Domain, Socket, Type};
 use tokio::{
     io::AsyncRead,
-    net::{TcpListener, TcpStream},
+    net::{TcpSocket, TcpStream},
     time::timeout,
 };
 use tracing::debug;
@@ -40,19 +39,19 @@ use crate::{
     },
 };
 
-pub async fn monitor(local_id: &NodeId, dgp_instance_state_handle: &Arc<Mutex<DgpInstanceState>>) {
-    let socket = Socket::new(Domain::IPV6, Type::STREAM.cloexec().nonblocking(), None).unwrap();
+pub async fn monitor(
+    local_id: &NodeId,
+    dgp_instance_state_handle: &Arc<Mutex<DgpInstanceState>>,
+) -> ! {
+    let socket = TcpSocket::new_v6().unwrap();
 
     let listening_addr = SocketAddr::V6(SocketAddrV6::new(local_id.to_orchid(), dgp::PORT, 0, 0));
 
-    socket.set_freebind_v4(true).unwrap();
-    socket.set_freebind_v6(true).unwrap();
-    socket.set_nonblocking(true).unwrap();
-    socket.set_reuse_address(true).unwrap();
-    socket.bind(&listening_addr.into()).unwrap();
-    socket.listen(1024).unwrap();
+    socket.set_reuseaddr(true).unwrap();
+    socket.set_reuseport(true).unwrap();
+    socket.bind(listening_addr).unwrap();
 
-    let listener = TcpListener::from_std(socket.into()).unwrap();
+    let listener = socket.listen(1024).unwrap();
 
     debug!(
         ?local_id,
