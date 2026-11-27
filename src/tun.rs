@@ -17,7 +17,11 @@
  * Boston, MA 02110-1301, USA.
  */
 
-use std::{io::Error, net::IpAddr};
+use std::{
+    fs::File,
+    io::{Error, Write},
+    net::IpAddr,
+};
 
 use tokio_tun::Tun;
 
@@ -37,7 +41,7 @@ pub fn new_addr_anchor(local_id: &NodeId) -> Result<Tun, Error> {
 }
 
 pub fn new(template: &str, mtu: i32, local_id: &NodeId) -> Result<Tun, Error> {
-    Tun::builder()
+    let tun = Tun::builder()
         .name(template)
         .address(IpAddr::V6(local_id.to_link_local()), 10)
         .address(IpAddr::V6(local_id.to_orchid()), 128)
@@ -45,5 +49,9 @@ pub fn new(template: &str, mtu: i32, local_id: &NodeId) -> Result<Tun, Error> {
         .packet_info()
         .up()
         .build_one()
-        .map_err(|err| Error::other(format!("Error building TUN interface: {}", err)))
+        .map_err(|err| Error::other(format!("Error building TUN interface: {}", err)))?;
+
+    File::create(format!("/proc/sys/net/ipv6/conf/{}/forwarding", tun.name()))?.write_all(b"1")?;
+
+    Ok(tun)
 }
