@@ -22,7 +22,7 @@ use std::{cell::Cell, cmp::Ordering, io::Error, sync::Arc};
 use dvpn::{
     Config, dgp,
     lsa::{AttrKey, AttrValue, Lsa, LsaCollection, Valid, valid::Remote},
-    rib::LsaSet,
+    rib::{LsaSet, LsaUpdate},
 };
 use time::{OffsetDateTime, format_description};
 use tokio::signal;
@@ -50,22 +50,26 @@ pub async fn dbmon(config: Option<&str>) -> Result<(), Error> {
                 last_update_time = Some(now.unix_timestamp());
             }
 
+            // Skip deletions to retain the node names of deleted nodes
             for update in &updates {
-                if update.new_lsa().is_none()
-                    && let Some(old_lsa) = update.old_lsa()
-                {
-                    lsa_del(&lsas, old_lsa);
+                if let Some(lsa) = update.new_lsa() {
+                    lsas.lsas.insert(*lsa.id(), lsa.clone());
                 }
             }
 
-            lsas.update_adj_rib(&updates);
-
             for update in &updates {
-                if let Some(new_lsa) = update.new_lsa() {
-                    if let Some(old_lsa) = update.old_lsa() {
-                        lsa_mod(&lsas, old_lsa, new_lsa);
-                    } else {
-                        lsa_add(&lsas, new_lsa);
+                match update {
+                    LsaUpdate::Add { lsa } => lsa_add(&lsas, lsa),
+                    LsaUpdate::Mod { old_lsa, new_lsa } => lsa_mod(&lsas, old_lsa, new_lsa),
+                    LsaUpdate::Del { lsa } => lsa_del(&lsas, lsa),
+                }
+            }
+
+            if false {
+                // Apply deletions
+                for update in &updates {
+                    if let LsaUpdate::Del { lsa } = update {
+                        assert!(lsas.lsas.remove(lsa.id()).is_some());
                     }
                 }
             }
