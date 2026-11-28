@@ -60,19 +60,26 @@ pub async fn dvpn(config: Option<&str>) -> Result<(), Error> {
     for (name, (hostname, peer_id, peer_type)) in &config.connect_entries {
         debug!(name, hostname, ?peer_id, "starting peer connect task");
 
-        let join_handle = threaded_spawn(
-            name,
+        let pkey = pkey.clone();
+        let x509_certificate = x509_certificate.clone();
+        let dgp_instance = dgp_instance.clone();
+        let name_ = name.to_string();
+        let hostname = hostname.to_string();
+        let peer_id = *peer_id;
+        let peer_type = *peer_type;
+
+        let join_handle = threaded_spawn(name, move || {
             tconn::connect(
                 config.local_id,
-                pkey.clone(),
-                x509_certificate.clone(),
-                dgp_instance.clone(),
-                name.to_string(),
-                hostname.to_string(),
-                *peer_id,
-                *peer_type,
-            ),
-        );
+                pkey,
+                x509_certificate,
+                dgp_instance,
+                name_,
+                hostname,
+                peer_id,
+                peer_type,
+            )
+        });
 
         connect_tasks.insert(name, join_handle);
     }
@@ -82,17 +89,22 @@ pub async fn dvpn(config: Option<&str>) -> Result<(), Error> {
     for (listen_addr, configured_peers) in &config.listen_entries {
         debug!(?listen_addr, "starting listen task");
 
-        let join_handle = threaded_spawn(
-            format!("{}", listen_addr),
+        let pkey = pkey.clone();
+        let x509_certificate = x509_certificate.clone();
+        let dgp_instance = dgp_instance.clone();
+        let listen_addr = *listen_addr;
+        let configured_peers = Arc::new(Mutex::new(configured_peers.clone()));
+
+        let join_handle = threaded_spawn(format!("{}", listen_addr), move || {
             tconn::listen(
                 config.local_id,
-                pkey.clone(),
-                x509_certificate.clone(),
-                dgp_instance.clone(),
-                *listen_addr,
-                Arc::new(Mutex::new(configured_peers.clone())),
-            ),
-        );
+                pkey,
+                x509_certificate,
+                dgp_instance,
+                listen_addr,
+                configured_peers,
+            )
+        });
 
         listen_tasks.insert(listen_addr, join_handle);
     }

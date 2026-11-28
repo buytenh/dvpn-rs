@@ -26,10 +26,11 @@ use tokio::{
     task::{JoinHandle, spawn},
 };
 
-pub fn threaded_spawn<F>(name: impl Into<String>, future: F) -> JoinHandle<F::Output>
+pub fn threaded_spawn<F, G>(name: impl Into<String>, produce_future: G) -> JoinHandle<F::Output>
 where
-    F: Future + Send + 'static,
+    F: Future + 'static,
     F::Output: Send,
+    G: FnOnce() -> F + Send + 'static,
 {
     let name = name.into();
 
@@ -44,7 +45,7 @@ where
                     .enable_time()
                     .build_local(LocalOptions::default())
                     .unwrap()
-                    .block_on(future);
+                    .block_on(produce_future());
 
                 let _ = tx.send(ret);
             })

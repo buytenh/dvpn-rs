@@ -67,20 +67,24 @@ pub async fn listen(
     loop {
         match listener.accept().await {
             Ok((stream, remote_addr)) => {
+                let pkey = pkey.clone();
+                let x509_certificate = x509_certificate.clone();
+                let dgp_instance = dgp_instance.clone();
+                let configured_peers = configured_peers.clone();
+
                 // TODO: save join handle somewhere
-                threaded_spawn(
-                    format!("{}", remote_addr),
+                threaded_spawn(format!("{}", remote_addr), move || {
                     listen_connection(
                         local_id,
-                        pkey.clone(),
-                        x509_certificate.clone(),
-                        dgp_instance.clone(),
+                        pkey,
+                        x509_certificate,
+                        dgp_instance,
                         listen_addr,
                         stream,
                         remote_addr,
-                        configured_peers.clone(),
-                    ),
-                );
+                        configured_peers,
+                    )
+                });
             }
             Err(err) => {
                 info!(
