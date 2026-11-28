@@ -147,19 +147,17 @@ pub async fn connect(
                             "created tun interface"
                         );
 
-                        // This must be declared before peer_handle, so that peer_handle
-                        // is dropped first in case this Future is cancelled.
-                        let mut tconn_shutdown_feedback_tx = None;
-
-                        // tconn_shutdown_rx must be declared before peer_handle, so that
-                        // peer_handle is dropped first in case this Future is cancelled.
+                        // Drop order: peer_handle before tconn_shutdown_rx (implicit as
+                        // tconn_shutdown_rx is declared earlier)
                         let (ingress_filter_rx, tconn_shutdown_rx, mut peer_handle) = dgp_instance
                             .new_direct_peer(&name, &peer_id, tun.name(), ifindex, true, peer_type)
                             .await;
 
                         tokio::select! {
-                            ret = tconn_shutdown_rx => {
-                                tconn_shutdown_feedback_tx = Some(ret);
+                            tconn_shutdown_feedback_tx = tconn_shutdown_rx => {
+                                // Drop order: peer_handle before tconn_shutdown_feedback_tx
+                                drop(peer_handle);
+                                drop(tconn_shutdown_feedback_tx);
                             },
                             ret = bridge_tun(tls_stream, &tun, tconn_protocol, ingress_filter_rx) => {
                                 if let Err(err) = ret {
@@ -195,13 +193,6 @@ pub async fn connect(
                                 },
                             ) => {},
                         }
-
-                        peer_handle.drop_async().await;
-
-                        // If we terminate this connection normally, we don't want
-                        // tconn_shutdown_feedback_tx dropped until after
-                        // peer_handle.drop_async() completes.
-                        drop(tconn_shutdown_feedback_tx);
                     }
                 }
             }

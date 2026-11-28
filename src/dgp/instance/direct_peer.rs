@@ -17,10 +17,10 @@
  * Boston, MA 02110-1301, USA.
  */
 
-use std::sync::Arc;
+use std::sync::{Arc, oneshot as std_oneshot};
 
 use smallvec::SmallVec;
-use tokio::sync::{oneshot, watch};
+use tokio::sync::{oneshot as tokio_oneshot, watch};
 use tracing::{debug, info};
 
 use crate::{
@@ -37,12 +37,12 @@ pub struct DirectPeer {
     pub peer_type: PeerType,
     pub filter_versions: SmallVec<[Arc<IngressFilter>; 3]>,
     pub ingress_filter_tx: watch::Sender<Arc<IngressFilter>>,
-    tconn_shutdown_tx: oneshot::Sender<oneshot::Sender<()>>,
+    tconn_shutdown_tx: tokio_oneshot::Sender<tokio_oneshot::Sender<()>>,
 }
 
 pub struct DirectPeerHandle<'a> {
     dgp_instance: &'a DgpInstance,
-    dgp_shutdown_tx: Option<oneshot::Sender<oneshot::Sender<()>>>,
+    dgp_shutdown_tx: Option<tokio_oneshot::Sender<std_oneshot::Sender<()>>>,
     name: &'a str,
     peer_id: &'a NodeId,
     itf: &'a str,
@@ -63,7 +63,7 @@ impl DgpInstance {
         peer_type: PeerType,
     ) -> (
         watch::Receiver<Arc<IngressFilter>>,
-        oneshot::Receiver<oneshot::Sender<()>>,
+        tokio_oneshot::Receiver<tokio_oneshot::Sender<()>>,
         DirectPeerHandle<'a>,
     ) {
         debug!(
@@ -122,7 +122,7 @@ impl DgpInstance {
 
                         let (ingress_filter_tx, ingress_filter_rx) = watch::channel(ingress_filter);
 
-                        let (tconn_shutdown_tx, tconn_shutdown_rx) = oneshot::channel();
+                        let (tconn_shutdown_tx, tconn_shutdown_rx) = tokio_oneshot::channel();
 
                         let direct_peer = DirectPeer {
                             name: name.to_owned(),
@@ -179,7 +179,7 @@ impl DgpInstance {
                     // for this peer_id strictly before tconn_shutdown_feedback_tx is dropped.
 
                     let (tconn_shutdown_feedback_tx, tconn_shutdown_feedback_rx) =
-                        oneshot::channel();
+                        tokio_oneshot::channel();
 
                     let _ = old_direct_peer
                         .tconn_shutdown_tx
@@ -202,7 +202,7 @@ impl DgpInstance {
             }
         };
 
-        let (dgp_shutdown_tx, dgp_shutdown_rx) = oneshot::channel();
+        let (dgp_shutdown_tx, dgp_shutdown_rx) = tokio_oneshot::channel();
 
         if connect {
             self.dgp_command_tx
@@ -288,16 +288,18 @@ impl<'a> DirectPeerHandle<'a> {
         let prev_metric = self.metric;
 
         if prev_metric != metric {
-            let mut dgp_instance_state =
-                self.dgp_instance.dgp_instance_state_handle.lock().unwrap();
-
-            dgp_instance_state.local_lsa.add_peer(
-                self.peer_id,
-                &PeerInfo {
-                    metric: metric.unwrap_or(METRIC_UNKNOWN),
-                    peer_type: self.peer_type,
-                },
-            );
+            self.dgp_instance
+                .dgp_instance_state_handle
+                .lock()
+                .unwrap()
+                .local_lsa
+                .add_peer(
+                    self.peer_id,
+                    &PeerInfo {
+                        metric: metric.unwrap_or(METRIC_UNKNOWN),
+                        peer_type: self.peer_type,
+                    },
+                );
 
             self.dgp_instance.schedule_local_lsa_update();
 
@@ -306,15 +308,17 @@ impl<'a> DirectPeerHandle<'a> {
 
         prev_metric
     }
+}
 
-    pub async fn drop_async(mut self) {
+impl<'a> Drop for DirectPeerHandle<'a> {
+    fn drop(&mut self) {
         debug!(
             peer_id = ?self.peer_id,
             itf = self.itf,
             "shutting down DGP for peer"
         );
 
-        let (dgp_shutdown_feedback_tx, dgp_shutdown_feedback_rx) = oneshot::channel();
+        let (dgp_shutdown_feedback_tx, dgp_shutdown_feedback_rx) = std_oneshot::channel();
 
         let _ = self
             .dgp_shutdown_tx
@@ -323,16 +327,7 @@ impl<'a> DirectPeerHandle<'a> {
             .send(dgp_shutdown_feedback_tx);
 
         // The other end always drops the tx side of this channel without calling .send() on it.
-        dgp_shutdown_feedback_rx.await.unwrap_err();
-    }
-}
-
-// don't have async Drop :(
-impl<'a> Drop for DirectPeerHandle<'a> {
-    fn drop(&mut self) {
-        // Initiate DGP shutdown for this peer in case the peer handle was dropped without
-        // .drop_async() having been called on it.
-        self.dgp_shutdown_tx = None;
+        dgp_shutdown_feedback_rx.recv().unwrap_err();
 
         self.dgp_instance
             .drop_direct_peer(self.name, self.peer_id, self.itf);

@@ -20,6 +20,7 @@
 #![feature(coroutines)]
 #![feature(gethostname)]
 #![feature(iter_from_coroutine)]
+#![feature(oneshot_channel)]
 #![feature(thread_sleep_until)]
 #![feature(yield_expr)]
 

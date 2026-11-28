@@ -21,13 +21,13 @@ use std::{
     collections::BTreeMap,
     net::Ipv6Addr,
     pin::pin,
-    sync::{Arc, Mutex},
+    sync::{Arc, Mutex, oneshot as std_oneshot},
 };
 
 use futures::StreamExt;
 use tokio::{
     signal::unix::{SignalKind, signal},
-    sync::{mpsc, oneshot, watch},
+    sync::{mpsc, oneshot as tokio_oneshot, watch},
     time::{Instant, timeout_at},
 };
 use tracing::{debug, info, trace};
@@ -46,13 +46,13 @@ pub enum DgpCommand {
         name: String,
         peer_id: NodeId,
         ifindex: u32,
-        dgp_shutdown_rx: tokio::sync::oneshot::Receiver<tokio::sync::oneshot::Sender<()>>,
+        dgp_shutdown_rx: tokio_oneshot::Receiver<std_oneshot::Sender<()>>,
     },
     Listen {
         name: String,
         peer_id: NodeId,
         ifindex: u32,
-        dgp_shutdown_rx: tokio::sync::oneshot::Receiver<tokio::sync::oneshot::Sender<()>>,
+        dgp_shutdown_rx: tokio_oneshot::Receiver<std_oneshot::Sender<()>>,
     },
 }
 
@@ -332,12 +332,17 @@ async fn peer_connect(
     name: String,
     peer_id: NodeId,
     ifindex: u32,
-    dgp_shutdown_rx: oneshot::Receiver<oneshot::Sender<()>>,
+    dgp_shutdown_rx: tokio_oneshot::Receiver<std_oneshot::Sender<()>>,
 ) {
+    let mut dgp_shutdown_feedback_tx = None;
+
     tokio::select! {
         _ = connect_peer(local_id, dgp_instance_state_handle, &name, &peer_id, ifindex) => {},
-        _ = dgp_shutdown_rx => {},
+        ret = dgp_shutdown_rx => dgp_shutdown_feedback_tx = Some(ret),
     }
+
+    // Drop order: connect_peer() Future before dgp_shutdown_feedback_tx
+    drop(dgp_shutdown_feedback_tx);
 }
 
 async fn peer_listen(
@@ -346,10 +351,15 @@ async fn peer_listen(
     name: String,
     peer_id: NodeId,
     ifindex: u32,
-    dgp_shutdown_rx: oneshot::Receiver<oneshot::Sender<()>>,
+    dgp_shutdown_rx: tokio_oneshot::Receiver<std_oneshot::Sender<()>>,
 ) {
+    let mut dgp_shutdown_feedback_tx = None;
+
     tokio::select! {
         _ = listen_peer(local_id, dgp_instance_state_handle, &name, &peer_id, ifindex) => {},
-        _ = dgp_shutdown_rx => {}
+        ret = dgp_shutdown_rx => dgp_shutdown_feedback_tx = Some(ret),
     }
+
+    // Drop order: listen_peer() Future before dgp_shutdown_feedback_tx
+    drop(dgp_shutdown_feedback_tx);
 }
