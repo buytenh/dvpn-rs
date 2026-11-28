@@ -46,7 +46,7 @@ pub async fn connect_peer(
     name: &str,
     peer_id: &NodeId,
     ifindex: u32,
-) -> Result<!, Error> {
+) -> ! {
     let local_addr = SocketAddr::V6(SocketAddrV6::new(
         local_id.to_link_local(),
         PORT,
@@ -66,10 +66,10 @@ pub async fn connect_peer(
             "connecting"
         );
 
-        let socket = TcpSocket::new_v6()?;
-        socket.set_reuseaddr(true)?;
-        socket.set_reuseport(true)?;
-        socket.bind(local_addr)?;
+        let socket = TcpSocket::new_v6().unwrap();
+        socket.set_reuseaddr(true).unwrap();
+        socket.set_reuseport(true).unwrap();
+        socket.bind(local_addr).unwrap();
 
         match timeout(CONNECT_TIMEOUT, socket.connect(remote_addr))
             .await

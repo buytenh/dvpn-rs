@@ -26,7 +26,7 @@ use std::{
 
 use async_stream::stream;
 use futures::StreamExt;
-use tokio::net::{TcpSocket, TcpStream};
+use tokio::net::TcpSocket;
 use tracing::{debug, info};
 
 use crate::{
@@ -43,8 +43,8 @@ pub async fn listen_peer(
     name: &str,
     peer_id: &NodeId,
     ifindex: u32,
-) -> Result<!, Error> {
-    let listening_socket = TcpSocket::new_v6()?;
+) -> ! {
+    let listening_socket = TcpSocket::new_v6().unwrap();
 
     let local_addr = SocketAddr::V6(SocketAddrV6::new(
         local_id.to_link_local(),
@@ -53,11 +53,11 @@ pub async fn listen_peer(
         ifindex,
     ));
 
-    listening_socket.set_reuseaddr(true)?;
-    listening_socket.set_reuseport(true)?;
-    listening_socket.bind(local_addr)?;
+    listening_socket.set_reuseaddr(true).unwrap();
+    listening_socket.set_reuseport(true).unwrap();
+    listening_socket.bind(local_addr).unwrap();
 
-    let listening_socket = listening_socket.listen(1024)?;
+    let listening_socket = listening_socket.listen(1024).unwrap();
 
     let expected_remote_addr =
         SocketAddr::V6(SocketAddrV6::new(peer_id.to_link_local(), PORT, 0, ifindex));
@@ -75,7 +75,7 @@ pub async fn listen_peer(
     let mut incoming_connections = pin!(stream! {
         loop {
             // Should gracefully handle ECONNABORTED on non-Linux platforms
-            let (stream, remote_addr) = listening_socket.accept().await?;
+            let (stream, remote_addr) = listening_socket.accept().await.unwrap();
 
             if remote_addr != expected_remote_addr {
                 info!(
@@ -91,7 +91,7 @@ pub async fn listen_peer(
                 continue;
             }
 
-            yield Ok::<(TcpStream, SocketAddr), Error>((stream, remote_addr));
+            yield (stream, remote_addr);
         }
     });
 
@@ -99,7 +99,7 @@ pub async fn listen_peer(
 
     loop {
         let (stream, remote_addr) = match new_connection.take() {
-            None => incoming_connections.next().await.unwrap()?,
+            None => incoming_connections.next().await.unwrap(),
             Some(new_connection) => new_connection,
         };
 
@@ -117,7 +117,7 @@ pub async fn listen_peer(
 
         let err = tokio::select! {
             ret = incoming_connections.next() => {
-                new_connection = Some(ret.unwrap()?);
+                new_connection = Some(ret.unwrap());
 
                 Err(Error::other("replaced by new incoming connection"))
             },
