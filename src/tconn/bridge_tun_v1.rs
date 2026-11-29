@@ -26,14 +26,14 @@ use std::{
 
 use rand::Rng;
 use tokio::{
-    io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt, split},
+    io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt},
     sync::watch,
     time::{Instant, timeout_at},
 };
 use tokio_tun::Tun;
 use tracing::{trace, warn};
 
-use crate::rib::IngressFilter;
+use crate::{rib::IngressFilter, split_local};
 
 const IPV6_ETHERTYPE: u16 = 0x86DD;
 const KEEPALIVE_INTERVAL: u64 = 15;
@@ -49,7 +49,7 @@ pub async fn bridge_tun_v1<T>(
 where
     T: AsyncRead + AsyncWrite + Unpin,
 {
-    let (rx_stream, tx_stream) = split(stream);
+    let (rx_stream, tx_stream) = split_local(stream);
 
     tokio::select! {
         ret = tconn_to_tun(rx_stream, tun, ingress_filter_rx) => { ret },
