@@ -44,16 +44,20 @@ impl Display for LocRib {
             let mut lsas = lsa_set.lsas.heap().to_vec();
             lsas.sort();
 
-            for (i, (lsa, _peer_id)) in lsas.into_iter().enumerate() {
-                let lsa_version = lsa.version();
+            if let Some(best_lsa) = lsas.first()
+                && best_lsa.0.version() >= lsa_set.highest_version_seen
+            {
+                // do nothing
+            } else {
+                writeln!(
+                    f,
+                    "{:16x?} highest version seen                []",
+                    lsa_set.highest_version_seen
+                )?;
+            }
 
-                if i == 0 && lsa_version < lsa_set.highest_version_seen {
-                    writeln!(
-                        f,
-                        "{:16x?} highest version seen                []",
-                        lsa_set.highest_version_seen
-                    )?;
-                }
+            for (lsa, _peer_id) in lsas.into_iter() {
+                let lsa_version = lsa.version();
 
                 match lsa {
                     LocRibLsa::Valid(lsa, insertion_time) => {
