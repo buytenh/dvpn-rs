@@ -33,9 +33,10 @@ impl Ord for LocRibLsa {
     fn cmp(&self, other: &Self) -> Ordering {
         match self {
             LocRibLsa::Valid(a, atime) => match other {
-                LocRibLsa::Valid(b, btime) => b
+                LocRibLsa::Valid(b, btime) => a
                     .version()
-                    .cmp(&a.version())
+                    .cmp(&b.version())
+                    .reverse()
                     .then_with(|| a.adv_path().len().cmp(&b.adv_path().len()))
                     .then_with(|| atime.cmp(btime))
                     .then_with(|| Arc::as_ptr(a).cmp(&Arc::as_ptr(b))),
@@ -43,9 +44,10 @@ impl Ord for LocRibLsa {
             },
             LocRibLsa::Invalid(a, _) => match other {
                 LocRibLsa::Valid(_, _) => Ordering::Greater,
-                LocRibLsa::Invalid(b, _) => b
+                LocRibLsa::Invalid(b, _) => a
                     .version()
-                    .cmp(&a.version())
+                    .cmp(&b.version())
+                    .reverse()
                     .then_with(|| a.adv_path().len().cmp(&b.adv_path().len()))
                     .then_with(|| Arc::as_ptr(a).cmp(&Arc::as_ptr(b))),
             },
@@ -55,7 +57,7 @@ impl Ord for LocRibLsa {
 
 impl PartialEq for LocRibLsa {
     fn eq(&self, other: &Self) -> bool {
-        self.cmp(other) == Ordering::Equal
+        self.cmp(other).is_eq()
     }
 }
 
