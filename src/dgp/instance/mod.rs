@@ -19,6 +19,7 @@
 
 mod connect;
 mod direct_peer;
+mod dns_server;
 mod listen;
 mod monitor;
 mod session;
@@ -33,6 +34,7 @@ use std::{
 
 pub use connect::connect_peer;
 pub use direct_peer::{DirectPeer, DirectPeerHandle};
+pub use dns_server::dns_server;
 pub use listen::listen_peer;
 pub use monitor::monitor;
 use openssl::pkey::{PKey, Private};
@@ -95,6 +97,9 @@ impl DgpInstance {
 
         let task = dgp_task(
             local_id,
+            node_name
+                .map(str::to_owned)
+                .unwrap_or_else(|| format!("z2bq{}", local_id)),
             dgp_command_rx,
             local_lsa_update_rx,
             dgp_instance_state_handle,

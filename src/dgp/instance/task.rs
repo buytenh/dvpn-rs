@@ -34,7 +34,9 @@ use tracing::{debug, info, trace};
 
 use crate::{
     FuturePool, NodeId, Tbf,
-    dgp::instance::{DgpInstance, DgpInstanceState, connect_peer, listen_peer, monitor},
+    dgp::instance::{
+        DgpInstance, DgpInstanceState, connect_peer, dns_server, listen_peer, monitor,
+    },
     itf,
     lsa::LsaCollection,
     rib::{CspfCollection, IngressFilter},
@@ -58,11 +60,14 @@ pub enum DgpCommand {
 
 pub async fn dgp_task(
     local_id: NodeId,
+    node_name: String,
     mut dgp_command_rx: mpsc::Receiver<DgpCommand>,
     local_lsa_update_rx: watch::Receiver<()>,
     dgp_instance_state_handle: Arc<Mutex<DgpInstanceState>>,
 ) {
     debug!(?local_id, "starting DGP task");
+
+    let mut dns_server = pin!(dns_server(&node_name, &dgp_instance_state_handle));
 
     let mut filter_builder = pin!(filter_builder(&local_id, &dgp_instance_state_handle));
 
@@ -92,6 +97,7 @@ pub async fn dgp_task(
     loop {
         let ret = tokio::select! {
             ret = dgp_command_rx.recv() => ret.ok_or(()).map(Some),
+            _ = &mut dns_server => Err(()),
             _ = &mut filter_builder => Err(()),
             _ = &mut local_lsa_updater => Err(()),
             _ = &mut monitor => Err(()),

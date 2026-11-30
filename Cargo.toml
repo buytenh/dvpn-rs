@@ -20,6 +20,7 @@ tokio-openssl = "=0.6.3"
 tokio-tun = "=1.0.0"
 tracing = "=0.1.44"
 tracing-subscriber = { version = "=0.3.23", features = ["env-filter"] }
+zerocopy = { version = "=0.8.66", features = ["derive"] }
 
 [profile.release]
 debug = 1

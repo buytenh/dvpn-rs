@@ -53,7 +53,9 @@ PeerFingerprint=59:e5:2c:90:96:0a:68:62:38:0f:ab:44:2e:79:c7:f7:86:30:7c:9a:b9:b
 
 Specify a host name or IP address at which the passive node can be reached, and fill in the key fingerprint of the passive node.
 
-Starting dvpn on both nodes will have the active node establish a connection to the passive node, and `dvpn --mkhosts` on either node should then show participation in a mesh network with two nodes, with the configured node name and the assigned overlay network address for each of the nodes:
+Starting dvpn on both nodes will have the active node establish a connection to the passive node, and, if your systems use systemd-resolved for host name resolution, the nodes should now be able to reach each other via the `active.dvpn` / `passive.dvpn` host names, which will map to the relevant overlay network addresses.
+
+If you can't or don't want to use host name resolution via systemd-resolved, you can use `dvpn --mkhosts` on either node to show a list of all nodes in the mesh network along with their overlay network addresses:
 
 ```
 2001:2f:f953:8f2b:1998:70e8:ec08:83c1 active

@@ -19,6 +19,7 @@
 
 #![feature(coroutines)]
 #![feature(gethostname)]
+#![feature(ip_as_octets)]
 #![feature(iter_from_coroutine)]
 #![feature(oneshot_channel)]
 #![feature(thread_sleep_until)]
@@ -27,6 +28,7 @@
 pub mod cert;
 mod config;
 pub mod dgp;
+pub mod dns;
 mod future_pool;
 mod graph;
 pub mod itf;

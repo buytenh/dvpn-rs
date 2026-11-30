@@ -27,10 +27,13 @@ use tokio_tun::Tun;
 
 use crate::NodeId;
 
+pub const ANCHOR_INTERFACE: &str = "dvpnaddr";
+
 pub fn new_addr_anchor(local_id: &NodeId) -> Result<Tun, Error> {
     Tun::builder()
-        .name("dvpnaddr")
+        .name(ANCHOR_INTERFACE)
         .address(IpAddr::V6(local_id.to_orchid()), 128)
+        .up()
         .build_one()
         .map_err(|err| {
             Error::other(format!(
