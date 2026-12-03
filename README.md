@@ -72,6 +72,8 @@ In reference to the first section of this document, the default behavior for any
 
 Altering the default traffic forwarding authorization behavior can be done by way of the `PeerType=` configuration file directive.  If you need or want to do this, it would be good to read the relevant documentation for the CSPF routing algorithm, which currently exists only as a comment in the [CSPF route computation code](src/rib/cspf.rs).  (You may also want to read the relevant comments in the [ingress filtering code](src/rib/ingress_filter.rs).)
 
+Note that if you use firewalld, you will want to make sure that it is not configured in `IPv6_rpfilter=strict` mode, as that mode is incompatible with dvpn due to dvpn commonly producing situations where there is asymmetric routing.  The reverse path filtering logic built directly into dvpn has full knowledge of the entire mesh network and can say with certainty whether a given reverse path is valid, unlike the reverse path filtering algorithm built into the Linux kernel which operates based on heuristics.  To avoid the Linux kernel erroneously filtering out legitimate ingress traffic, either disable firewalld or run it in `loose` mode.
+
 # Some useful built-in tools
 
 `dvpn --rttree` displays the shortest-path-first routing tree rooted at the local node, monitoring the mesh network routing database for changes, and re-computing and re-displaying the routing tree if relevant changes occur.
