@@ -1,6 +1,6 @@
 # dvpn: Overlay network with cryptographic properties
 
-dvpn is an overlay network where each node is reachable via an IPv6 address that is determined by (96 bits of the hash of) its public key, and where each node signs the routing updates it submits to the network-wide routing protocol, such that impersonation of a node requires possession of that node's private key.  This cryptographically ensures the following properties:
+dvpn is an overlay network where each node is reachable via an IPv6 address that is determined by (96 bits of the hash of) its public key, and where each node signs the routing updates it originates into the network-wide routing protocol with its private key, such that impersonation of a node requires possession of that node's private key.  This cryptographically ensures the following properties:
 
 * Traffic from node A to node C can transit through node B only if either A or C has (indirectly or directly) authorized B to forward traffic for it.
 * Protection against spoofing is provided by reverse path filtering on every node, such that a packet with a given source address is accepted only from nodes that are authorized to forward traffic for the node that the source address belongs to.
@@ -53,7 +53,7 @@ PeerFingerprint=59:e5:2c:90:96:0a:68:62:38:0f:ab:44:2e:79:c7:f7:86:30:7c:9a:b9:b
 
 Specify a host name or IP address at which the passive node can be reached, and fill in the key fingerprint of the passive node.
 
-Starting dvpn on both nodes will have the active node establish a connection to the passive node, and, if your systems use systemd-resolved for host name resolution, the nodes should now be able to reach each other via the `active.dvpn` / `passive.dvpn` host names, which will map to the relevant overlay network addresses.
+Starting dvpn on both nodes will have the active node establish a connection to the passive node, and, if your systems use systemd-resolved for host name resolution, the nodes should now be able to reach each other via the `active.dvpn` / `passive.dvpn` host names, which will be mapped to the relevant overlay network addresses.
 
 If you can't or don't want to use host name resolution via systemd-resolved, you can use `dvpn --mkhosts` on either node to show a list of all nodes in the mesh network along with their overlay network addresses:
 
@@ -78,7 +78,7 @@ Note that if you use firewalld, you will want to make sure that it is not config
 
 # Some useful built-in tools
 
-`dvpn --rttree` displays the shortest-path-first routing tree rooted at the local node, monitoring the mesh network routing database for changes, and re-computing and re-displaying the routing tree if relevant changes occur.
+`dvpn --rttree` displays the shortest-path-first routing tree rooted at the local node, monitoring the mesh network routing database for changes and re-computing and re-displaying the routing tree if relevant changes occur.
 
 `dvpn --mkgraph --spf` is similar, but displays the tree in graphical form.  This display also updates in response to changes in the routing database.  Requires graphviz (`dot`) and `eog` to be installed.
 
@@ -102,13 +102,13 @@ Ideas stolen from BGP:
 
 Ideas stolen from OSPF:
 
-* Network topology information is carried in link state advertisments (LSAs) that are exchanged between network participants.
-* When a node receives a routing protocol update from a peer, it floods this update to every other adjacent peer.  (Subject to validity and anti-rollback and other checks on the protocol message.)
+* Network topology information is carried in link state advertisments (LSAs) that are exchanged between network participants.  (But in DGP, unlike in OSPF, every LSA is signed by its originator.)
+* When a node receives a routing protocol update from a peer, it floods this update to every other adjacent peer.  (Subject to signature and validity and anti-rollback checks.)
 * LSAs are used to construct a graph representation of the network, and the Dijkstra algorithm is run on this graph to determine the shortest-path tree rooted at the local node, which then gives us the routing table for the local node.
 
 Ideas stolen from BGP again:
 
-* Each LSA received from or re-advertised to a peer carries along with it an ADV_PATH (similar to BGP's AS_PATH), which is an ordered list of nodes the LSA has passed through to arrive at the local node.  Keeping track of this path as an LSA propagates through the mesh network allows quickly and reliably withdrawing a stale LSA when its originating node drops off the network.
+* Each LSA received from or re-advertised to a peer carries along with it an `ADV_PATH`, which is an ordered list of nodes the LSA has passed through to arrive at the local node, and is similar to BGP's `AS_PATH` except that it includes an entry for every single "router" on the propagation path.  Keeping track of this path as an LSA propagates through the mesh network allows quickly and reliably withdrawing a stale LSA when its originating node drops off the network, which is something that OSPF cannot do.
 * BGP as deployed on the internet to manage the routing of traffic between Autonomous Systems uses a model of transit, peering and customer relationships that forms the basis of DGP's concept of traffic forwarding authorization.
 
 # Rationale
@@ -123,4 +123,4 @@ Because of the latter reason, I decided against asking an LLM to rewrite the C v
 
 Much like playing a musical instrument, I think that programming is a skill that is acquired and maintained through repeated practice, and because I think that this is a skill that is worth acquiring and maintaining, and because I enjoy the process of cultivating this skill, I aim to practice at least a few hours every day, and rewriting dvpn in Rust by hand, without the use of any AI, neatly fit this aim.  (This does not mean that I am against the use of AI in general -- it just means that using AI would have run against my particular goals for this project.)
 
-As far as I know, dvpn has no users beyond me and a few of my real-life friends, and I am thus not accountable to a large user community, and that is why I took the liberty for dvpn to use some unstable Rust features, and why it doesn't have any sort of release model or schedule, etc.  I'm open to changing this in the future if dvpn ever becomes popular, although I don't expect that to happen.
+As far as I know, dvpn has no users beyond me and a few of my real-life friends, and I am thus not accountable to a large user community, and that is why I took the liberty for dvpn to use some unstable Rust features, and why it doesn't have any sort of release model or release schedule, etc.  I'm open to changing this in the future if dvpn ever becomes popular, although I don't expect that to happen.

@@ -25,7 +25,6 @@ use std::{
 
 use crate::{NodeId, PeerType, find_reachable_nodes, lsa::LsaCollection, rib::NodePlane};
 
-//
 // Build a packet ingress filter for the following scenario:
 //
 //     A ~~~ B --- C ~~~ D
@@ -38,7 +37,6 @@ use crate::{NodeId, PeerType, find_reachable_nodes, lsa::LsaCollection, rib::Nod
 //     D = packet destination
 //
 // Note that it is possible that A == B and/or C == D.
-//
 #[derive(Debug)]
 pub struct IngressFilter {
     pub src_addrs: HashMap<Ipv6Addr, NodeRelationship>,
@@ -162,8 +160,9 @@ impl IngressFilter {
             },
         );
 
-        // Recursively numerate all other reachable nodes by traversing at most one Customer
-        // or Epeer edge, and mark all currently unmarked nodes as ::TransitEpeer nodes.
+        // Recursively enumerate all other reachable nodes by traversing at most one
+        // Customer or Epeer edge, and mark all nodes so reachable but not yet previously
+        // marked as ::TransitEpeer nodes.
         find_reachable_nodes(
             lsa_collection,
             &[

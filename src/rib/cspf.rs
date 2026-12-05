@@ -64,9 +64,10 @@ use crate::{NodeId, PeerType, dijkstra, graph::Graph, lsa::LsaCollection};
 // the clients participate in the VPN's routing protocol, and with a standard
 // metric-centered routing protocol such as OSPF, there is no way to prevent a situation
 // where link failures can cause some of the inter-concentrator traffic to be routed
-// through a client, as in the diagram above, where a link failure between the
-// concentrators can cause traffic between client A and client C to be routed through
-// client B.  This is something that we really don't want.
+// through a client participating in the routing protocol, as in the diagram above, where
+// a link failure between the concentrators can cause traffic between client A and client
+// C to be routed through client B if B participates in the routing protocol.  This is
+// something that we really don't want.
 //
 // dvpn solves this with a custom routing protocol, DGP (dvpn gateway protocol), which is
 // a metric-centered routing protocol like OSPF, but with the additional feature, inspired
@@ -82,9 +83,9 @@ use crate::{NodeId, PeerType, dijkstra, graph::Graph, lsa::LsaCollection};
 // considered during routing calculations, thereby preventing the problem that we sought
 // to prevent.
 //
-// Given how two bits are used to classify each of a node's peers (whether or not the
-// node is willing to transit for a given peer and whether or not it wants the peer to
-// transit for it), that gives us four possible distinct peer classifications:
+// Given how two bits are used to classify each of a node's peers (that is, whether or
+// not the node is willing to transit for a given peer and whether or not it wants the
+// peer to transit for it), we end up with four possible peer classifications:
 //
 //     +---+    +---+
 //     | A +----+ B |
@@ -102,7 +103,7 @@ use crate::{NodeId, PeerType, dijkstra, graph::Graph, lsa::LsaCollection};
 //   to deliver traffic between it and other ASes.
 //
 // - "ipeer" reflects the situation where two routers in the same AS speak iBGP with each
-//   other, and where A will treat all customers connected to B as its own customers (and
+//   other, where A will treat all customers connected to B as its own customers (and
 //   vice versa) and where any transits connected to A can be used as transits by B (and
 //   vice versa).
 //
@@ -135,7 +136,7 @@ use crate::{NodeId, PeerType, dijkstra, graph::Graph, lsa::LsaCollection};
 // 3. any number of ipeer or customer peers
 //
 // Stated differently once again, once traffic from a node has been forwarded to an epeer
-// or customer peer on its journey to its destination, it can no longer be forwarded to a
+// or customer peer on its journey to its destination, it can not again be forwarded to a
 // transit peer or to another epeer peer.
 //
 // It turns out that we can make the standard Dijkstra shortest path finding algorithm
@@ -165,9 +166,9 @@ use crate::{NodeId, PeerType, dijkstra, graph::Graph, lsa::LsaCollection};
 // This can be illustrated as follows:
 //
 // - If, starting from A_transit, we have reached a node N_transit, we will have gotten
-//   there by taking only ipeer and transit edges, which means that we will have not yet
-//   crossed a customer edge or an epeer edge, and as long as we continue to follow only
-//   ipeer and transit edges, we stay in the *_transit plane.
+//   there by following only ipeer and transit edges, which means that we will have not
+//   yet crossed a customer edge or an epeer edge, and as long as we continue to follow
+//   only ipeer and transit edges, we stay in the *_transit plane.
 //
 // - If we follow an epeer or a customer edge at any point in our journey, we end up in
 //   the *_nontransit plane, and from there, we can only follow other ipeer or customer
@@ -182,8 +183,8 @@ use crate::{NodeId, PeerType, dijkstra, graph::Graph, lsa::LsaCollection};
 //     one of my epeers through that epeer").
 //
 // In the code below, NodePlane represents a node in the CSPF graph, with
-// NodePlane::new(a, false) corresponding to A_transit, and NodePlane::new(a, true) to
-// A_nontransit.
+// NodePlane::new(A, false) corresponding to A_transit, and NodePlane::new(A, true)
+// corresponding to A_nontransit.
 impl<'a, T: LsaCollection> Graph for &'a T {
     type Vertex = NodePlane<'a>;
 
