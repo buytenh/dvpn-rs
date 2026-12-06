@@ -77,7 +77,7 @@ pub async fn dns_server(
     let _ = Command::new("resolvectl")
         .arg("domain")
         .arg(ANCHOR_INTERFACE)
-        .arg("~dvpn")
+        .arg(format!("~{}", TOP_LEVEL_DOMAIN))
         .arg("~f.2.0.0.1.0.0.2.ip6.arpa")
         .status();
 
