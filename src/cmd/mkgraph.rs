@@ -18,6 +18,7 @@
  */
 
 use std::{
+    borrow::Cow,
     cell::Cell,
     collections::BTreeMap,
     fmt::Write as FmtWrite,
@@ -145,7 +146,7 @@ struct Node {
 
 #[derive(Debug)]
 struct NodeDraw {
-    attributes: Option<String>,
+    attributes: Option<Cow<'static, str>>,
 }
 
 #[derive(Debug)]
@@ -283,9 +284,9 @@ impl Graph {
 
         for node in self.nodes.values_mut() {
             let attributes = if node.local_node {
-                Some("color=blue fontcolor=blue".to_owned())
+                Some("color=blue fontcolor=blue".into())
             } else if node.missing_lsa {
-                Some("color=yellow fontcolor=yellow".to_owned())
+                Some("color=yellow fontcolor=yellow".into())
             } else {
                 None
             };
@@ -325,7 +326,7 @@ impl Graph {
             };
 
             let attributes = match edge.backward_metric {
-                None => Some("color=yellow fontcolor=yellow".to_owned()),
+                None => Some("color=yellow fontcolor=yellow".into()),
                 Some(_) => None,
             };
 
@@ -348,9 +349,9 @@ impl Graph {
             };
 
             let attr = if node.missing_lsa {
-                format!("label=\"{}\" color=yellow fontcolor=yellow", label)
+                format!("label=\"{}\" color=yellow fontcolor=yellow", label).into()
             } else {
-                format!("label=\"{}\"", label)
+                format!("label=\"{}\"", label).into()
             };
 
             node.draw = Some(NodeDraw {

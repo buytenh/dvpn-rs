@@ -17,7 +17,7 @@
  * Boston, MA 02110-1301, USA.
  */
 
-use std::{sync::Arc, time::Instant};
+use std::{borrow::Cow, sync::Arc, time::Instant};
 
 use tracing::debug;
 
@@ -74,7 +74,7 @@ impl LocRib {
                             local_id = ?self.local_id,
                             ?peer_id,
                             node_id = ?lsa.id(),
-                            reject_reason,
+                            reject_reason = &*reject_reason,
                             "received invalid LSA from peer"
                         );
 
@@ -93,35 +93,37 @@ impl LocRib {
         self.broadcast(updates_out);
     }
 
-    fn check_remote_valid(&self, peer_id: &NodeId, lsa: &Lsa<Valid<Remote>>) -> Result<(), String> {
+    fn check_remote_valid(
+        &self,
+        peer_id: &NodeId,
+        lsa: &Lsa<Valid<Remote>>,
+    ) -> Result<(), Cow<'static, str>> {
         if self.local_id == *lsa.id() {
-            return Err("LSA is for local node".to_owned());
+            return Err("LSA is for local node".into());
         }
 
         let adv_path = lsa.adv_path();
 
         if !adv_path.ends_with(&[*lsa.id()]) {
-            return Err("LSA ADV_PATH doesn't start with node ID".to_owned());
+            return Err("LSA ADV_PATH doesn't start with node ID".into());
         }
 
         if adv_path.contains(&self.local_id) {
-            return Err(format!(
-                "LSA ADV_PATH contains local node ID {}",
-                self.local_id
-            ));
+            return Err(format!("LSA ADV_PATH contains local node ID {}", self.local_id).into());
         }
 
         if !adv_path.starts_with(&[*peer_id]) {
             return Err(format!(
                 "LSA received from {} but ADV_PATH ends with {}",
                 peer_id, adv_path[0]
-            ));
+            )
+            .into());
         }
 
         // Account for 2 extra bytes because increasing the ADV_PATH length could grow both
         // the attribute length field and the total LSA length field by one byte each.
         if lsa.serialised_length() + 2 + NODE_ID_LEN > LSA_MAX_SIZE {
-            return Err("LSA would be made oversized by ADV_PATH prepending".to_owned());
+            return Err("LSA would be made oversized by ADV_PATH prepending".into());
         }
 
         Ok(())

@@ -35,7 +35,7 @@ mod test_signature;
 #[cfg(test)]
 mod test_version;
 
-use std::{mem::size_of, str};
+use std::{borrow::Cow, mem::size_of, str};
 
 use openssl::{
     hash::MessageDigest,
@@ -76,7 +76,7 @@ impl Lsa<Unverified> {
         }
     }
 
-    fn validate_all(&self) -> Result<(), String> {
+    fn validate_all(&self) -> Result<(), Cow<'static, str>> {
         self.validate_signature(self.validate_pubkey()?)?;
 
         self.validate_adv_path()?;
@@ -87,16 +87,16 @@ impl Lsa<Unverified> {
         Ok(())
     }
 
-    fn validate_adv_path(&self) -> Result<(), String> {
+    fn validate_adv_path(&self) -> Result<(), Cow<'static, str>> {
         match self.root.attr_set.get(&AttrKey::new(ATTR_TYPE_ADV_PATH)) {
-            None => Err("ADV_PATH missing".to_owned()),
+            None => Err("ADV_PATH missing".into()),
             Some(val) => match val.is_signed {
-                true => Err("ADV_PATH is signed".to_owned()),
+                true => Err("ADV_PATH is signed".into()),
                 false => match &val.data {
-                    AttrData::Set(_) => Err("ADV_PATH is a TLV".to_owned()),
+                    AttrData::Set(_) => Err("ADV_PATH is a TLV".into()),
                     AttrData::Value(val) => {
                         if (val.len() % NODE_ID_LEN) != 0 {
-                            Err(format!("ADV_PATH has invalid length {}", val.len()))
+                            Err(format!("ADV_PATH has invalid length {}", val.len()).into())
                         } else {
                             Ok(())
                         }
@@ -106,7 +106,7 @@ impl Lsa<Unverified> {
         }
     }
 
-    fn validate_peers(&self) -> Result<(), String> {
+    fn validate_peers(&self) -> Result<(), Cow<'static, str>> {
         for (k, v) in &self.root.attr_set {
             if k.attr_type == ATTR_TYPE_PEER {
                 Self::validate_peer(k, v)?;
@@ -116,18 +116,20 @@ impl Lsa<Unverified> {
         Ok(())
     }
 
-    fn validate_peer(k: &AttrKey, v: &AttrValue) -> Result<(), String> {
+    fn validate_peer(k: &AttrKey, v: &AttrValue) -> Result<(), Cow<'static, str>> {
         match k.key {
-            None => Err("PEER found without key".to_owned()),
+            None => Err("PEER found without key".into()),
             Some(ref key) => match key[..].try_into() {
-                Err(_) => Err(format!("PEER found with invalid key ({:02x?})", key)),
+                Err(_) => Err(format!("PEER found with invalid key ({:02x?})", key).into()),
                 Ok(id) => {
                     let id = NodeId::new(id);
 
                     match v.is_signed {
-                        false => Err(format!("PEER {} is not signed", id)),
+                        false => Err(format!("PEER {} is not signed", id).into()),
                         true => match v.data {
-                            AttrData::Value(_) => Err(format!("PEER {} has non-TLV payload", id)),
+                            AttrData::Value(_) => {
+                                Err(format!("PEER {} has non-TLV payload", id).into())
+                            }
                             AttrData::Set(ref val) => {
                                 Self::validate_peer_metric(&id, val)?;
                                 Self::validate_peer_flags(&id, val)?;
@@ -140,16 +142,18 @@ impl Lsa<Unverified> {
         }
     }
 
-    fn validate_peer_metric(peer_id: &NodeId, val: &AttrSet) -> Result<(), String> {
+    fn validate_peer_metric(peer_id: &NodeId, val: &AttrSet) -> Result<(), Cow<'static, str>> {
         match val.attr_set.get(&AttrKey::new(PEER_ATTR_TYPE_METRIC)) {
-            None => Err(format!("PEER {} has no METRIC", peer_id)),
+            None => Err(format!("PEER {} has no METRIC", peer_id).into()),
             Some(val) => match val.is_signed {
-                false => Err(format!("PEER {} has METRIC that is not signed", peer_id)),
+                false => Err(format!("PEER {} has METRIC that is not signed", peer_id).into()),
                 true => match &val.data {
-                    AttrData::Set(_) => Err(format!("PEER {} has METRIC that is a TLV", peer_id)),
+                    AttrData::Set(_) => {
+                        Err(format!("PEER {} has METRIC that is a TLV", peer_id).into())
+                    }
                     AttrData::Value(val) => {
                         if val.len() != size_of::<u16>() {
-                            Err(format!("PEER {} has incorrectly sized METRIC", peer_id))
+                            Err(format!("PEER {} has incorrectly sized METRIC", peer_id).into())
                         } else {
                             Ok(())
                         }
@@ -159,21 +163,18 @@ impl Lsa<Unverified> {
         }
     }
 
-    fn validate_peer_flags(peer_id: &NodeId, val: &AttrSet) -> Result<(), String> {
+    fn validate_peer_flags(peer_id: &NodeId, val: &AttrSet) -> Result<(), Cow<'static, str>> {
         match val.attr_set.get(&AttrKey::new(PEER_ATTR_TYPE_FLAGS)) {
-            None => Err(format!("PEER {} has no PEER_FLAGS", peer_id)),
+            None => Err(format!("PEER {} has no PEER_FLAGS", peer_id).into()),
             Some(val) => match val.is_signed {
-                false => Err(format!(
-                    "PEER {} has PEER_FLAGS that is not signed",
-                    peer_id
-                )),
+                false => Err(format!("PEER {} has PEER_FLAGS that is not signed", peer_id).into()),
                 true => match &val.data {
                     AttrData::Set(_) => {
-                        Err(format!("PEER {} has PEER_FLAGS that is a TLV", peer_id))
+                        Err(format!("PEER {} has PEER_FLAGS that is a TLV", peer_id).into())
                     }
                     AttrData::Value(val) => {
                         if val.len() != size_of::<u8>() {
-                            Err(format!("PEER {} has incorrectly sized PEER_FLAGS", peer_id))
+                            Err(format!("PEER {} has incorrectly sized PEER_FLAGS", peer_id).into())
                         } else {
                             Ok(())
                         }
@@ -183,18 +184,18 @@ impl Lsa<Unverified> {
         }
     }
 
-    fn validate_node_name(&self) -> Result<(), String> {
+    fn validate_node_name(&self) -> Result<(), Cow<'static, str>> {
         match self.root.attr_set.get(&AttrKey::new(ATTR_TYPE_NODE_NAME)) {
             None => Ok(()),
             Some(val) => match val.is_signed {
-                false => Err("NODE_NAME is not signed".to_owned()),
+                false => Err("NODE_NAME is not signed".into()),
                 true => match &val.data {
-                    AttrData::Set(_) => Err("NODE_NAME is a TLV".to_owned()),
+                    AttrData::Set(_) => Err("NODE_NAME is a TLV".into()),
                     AttrData::Value(val) => match str::from_utf8(&val[..]) {
-                        Err(_) => Err("NODE_NAME is not valid UTF-8".to_owned()),
+                        Err(_) => Err("NODE_NAME is not valid UTF-8".into()),
                         Ok(str) => {
                             if str.chars().any(|c| c.is_control()) {
-                                Err("NODE_NAME contains control characters".to_owned())
+                                Err("NODE_NAME contains control characters".into())
                             } else {
                                 Ok(())
                             }
@@ -205,18 +206,18 @@ impl Lsa<Unverified> {
         }
     }
 
-    fn validate_version(&self) -> Result<(), String> {
+    fn validate_version(&self) -> Result<(), Cow<'static, str>> {
         match self.root.attr_set.get(&AttrKey::new(ATTR_TYPE_VERSION)) {
-            None => Err("VERSION missing".to_owned()),
+            None => Err("VERSION missing".into()),
             Some(val) => match val.is_signed {
-                false => Err("VERSION is not signed".to_owned()),
+                false => Err("VERSION is not signed".into()),
                 true => match &val.data {
-                    AttrData::Set(_) => Err("VERSION is a TLV".to_owned()),
+                    AttrData::Set(_) => Err("VERSION is a TLV".into()),
                     AttrData::Value(val) => {
                         let len = val.len();
 
                         if len != size_of::<u64>() {
-                            Err(format!("VERSION has invalid length {}", len))
+                            Err(format!("VERSION has invalid length {}", len).into())
                         } else {
                             Ok(())
                         }
@@ -226,34 +227,34 @@ impl Lsa<Unverified> {
         }
     }
 
-    fn validate_pubkey(&self) -> Result<PKey<Public>, String> {
+    fn validate_pubkey(&self) -> Result<PKey<Public>, Cow<'static, str>> {
         match self.root.attr_set.get(&AttrKey::new(ATTR_TYPE_PUBKEY)) {
-            None => Err("PUBKEY missing".to_owned()),
+            None => Err("PUBKEY missing".into()),
             Some(val) => match val.is_signed {
-                false => Err("PUBKEY is not signed".to_owned()),
+                false => Err("PUBKEY is not signed".into()),
                 true => match &val.data {
-                    AttrData::Set(_) => Err("PUBKEY is a TLV".to_owned()),
+                    AttrData::Set(_) => Err("PUBKEY is a TLV".into()),
                     AttrData::Value(val) => match PKey::public_key_from_der(val) {
-                        Err(_) => Err("PUBKEY has invalid format".to_owned()),
+                        Err(_) => Err("PUBKEY has invalid format".into()),
                         Ok(pkey) => {
                             if let Ok(rsa) = pkey.rsa() {
                                 if rsa.size() < 128 {
                                     return Err(format!(
                                         "PUBKEY is too small ({} RSA bits)",
                                         8 * rsa.size()
-                                    ));
+                                    )
+                                    .into());
                                 }
                             } else if let Ok(ec) = pkey.ec_key() {
                                 if ec.group().order_bits() < 192 {
                                     return Err(format!(
                                         "PUBKEY is too small (EC group order is {} bits)",
                                         ec.group().order_bits()
-                                    ));
+                                    )
+                                    .into());
                                 }
                             } else {
-                                return Err(
-                                    "PUBKEY can't be decoded as RSA key or EC key".to_string()
-                                );
+                                return Err("PUBKEY can't be decoded as RSA key or EC key".into());
                             }
 
                             let node_id = NodeId::from_der(val);
@@ -262,7 +263,8 @@ impl Lsa<Unverified> {
                                 Err(format!(
                                     "PUBKEY hash doesn't match node ID ({:02x?} versus {:02x?})",
                                     node_id, self.id
-                                ))
+                                )
+                                .into())
                             } else {
                                 Ok(pkey)
                             }
@@ -273,20 +275,20 @@ impl Lsa<Unverified> {
         }
     }
 
-    fn validate_signature(&self, pkey: PKey<Public>) -> Result<(), String> {
+    fn validate_signature(&self, pkey: PKey<Public>) -> Result<(), Cow<'static, str>> {
         match self.root.attr_set.get(&AttrKey::new(ATTR_TYPE_SIGNATURE)) {
-            None => Err("SIGNATURE missing".to_owned()),
+            None => Err("SIGNATURE missing".into()),
             Some(val) => match val.is_signed {
-                true => Err("SIGNATURE is signed".to_owned()),
+                true => Err("SIGNATURE is signed".into()),
                 false => match &val.data {
-                    AttrData::Set(_) => Err("SIGNATURE is a TLV".to_owned()),
+                    AttrData::Set(_) => Err("SIGNATURE is a TLV".into()),
                     AttrData::Value(val) => {
                         match Verifier::new(MessageDigest::sha256(), &pkey)
                             .unwrap()
                             .verify_oneshot(val, &self.serialise_for_signature_check())
                         {
-                            Err(_) => Err("SIGNATURE parsing failed".to_owned()),
-                            Ok(false) => Err("SIGNATURE verification failed".to_owned()),
+                            Err(_) => Err("SIGNATURE parsing failed".into()),
+                            Ok(false) => Err("SIGNATURE verification failed".into()),
                             Ok(true) => Ok(()),
                         }
                     }

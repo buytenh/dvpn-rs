@@ -23,6 +23,7 @@ mod subscribe;
 mod update;
 
 use std::{
+    borrow::Cow,
     collections::BTreeMap,
     sync::{Arc, Mutex},
     time::Instant,
@@ -55,7 +56,7 @@ struct LocRibLsaSet {
 #[derive(Clone, Debug)]
 pub enum LocRibLsa {
     Valid(Arc<Lsa<Valid<Rib>>>, Instant),
-    Invalid(Arc<Lsa<Valid<Remote>>>, String),
+    Invalid(Arc<Lsa<Valid<Remote>>>, Cow<'static, str>),
 }
 
 #[derive(Debug)]

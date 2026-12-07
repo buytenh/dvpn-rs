@@ -17,16 +17,18 @@
  * Boston, MA 02110-1301, USA.
  */
 
+use std::borrow::Cow;
+
 use crate::lsa::Lsa;
 
 #[derive(Debug)]
 pub struct Invalid {
     serialised_length: usize,
-    first_validation_error: String,
+    first_validation_error: Cow<'static, str>,
 }
 
 impl Invalid {
-    pub fn new(serialised_length: usize, first_validation_error: String) -> Self {
+    pub fn new(serialised_length: usize, first_validation_error: Cow<'static, str>) -> Self {
         Invalid {
             serialised_length,
             first_validation_error,

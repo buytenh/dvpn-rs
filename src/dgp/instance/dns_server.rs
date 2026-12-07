@@ -105,21 +105,21 @@ impl DnsInfo {
     fn new(local_node: &str, local_addr: Ipv4Addr) -> Self {
         let mut local_name = Name::new();
         local_name
-            .append_component_cow(Cow::Owned(local_node.to_string()))
+            .append_component_cow(local_node.to_string().into())
             .unwrap();
         local_name
-            .append_component_cow(Cow::Borrowed(TOP_LEVEL_DOMAIN))
+            .append_component_cow(TOP_LEVEL_DOMAIN.into())
             .unwrap();
 
         let mut responsible_person = Name::new();
         responsible_person
-            .append_component_cow(Cow::Borrowed("hostmaster"))
+            .append_component_cow("hostmaster".into())
             .unwrap();
         responsible_person
-            .append_component_cow(Cow::Owned(local_node.to_string()))
+            .append_component_cow(local_node.to_string().into())
             .unwrap();
         responsible_person
-            .append_component_cow(Cow::Borrowed(TOP_LEVEL_DOMAIN))
+            .append_component_cow(TOP_LEVEL_DOMAIN.into())
             .unwrap();
 
         let mut dns_info = DnsInfo {
@@ -149,10 +149,8 @@ impl DnsInfo {
         {
             let mut name = Name::new();
 
-            name.append_component_cow(Cow::Owned(host.to_owned()))
-                .unwrap();
-            name.append_component_cow(Cow::Borrowed(TOP_LEVEL_DOMAIN))
-                .unwrap();
+            name.append_component_cow(host.to_string().into()).unwrap();
+            name.append_component_cow(TOP_LEVEL_DOMAIN.into()).unwrap();
 
             self.reverse.entry(addr).or_default().insert(name);
         }
@@ -180,10 +178,8 @@ impl DnsInfo {
 
             let mut name = Name::new();
 
-            name.append_component_cow(Cow::Owned(host.to_owned()))
-                .unwrap();
-            name.append_component_cow(Cow::Borrowed(TOP_LEVEL_DOMAIN))
-                .unwrap();
+            name.append_component_cow(host.to_string().into()).unwrap();
+            name.append_component_cow(TOP_LEVEL_DOMAIN.into()).unwrap();
 
             assert!(name_set.remove(&name));
 
