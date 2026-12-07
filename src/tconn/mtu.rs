@@ -17,7 +17,11 @@
  * Boston, MA 02110-1301, USA.
  */
 
-use std::{io::Error, mem, os::fd::RawFd};
+use std::{
+    io::Error,
+    mem,
+    os::fd::{AsRawFd, RawFd},
+};
 
 use crate::tconn::alpn::TconnProtocol;
 
@@ -32,8 +36,8 @@ use crate::tconn::alpn::TconnProtocol;
 //    1 TLS encrypted content type
 //
 // That is, total encapsulation overhead is 24/25 bytes.
-pub fn tconn_mtu(raw_fd: RawFd, alpn_protocol: TconnProtocol) -> i32 {
-    let max_seg = tcp_max_seg(raw_fd).unwrap_or(1448);
+pub fn tconn_mtu(stream: &impl AsRawFd, alpn_protocol: TconnProtocol) -> i32 {
+    let max_seg = tcp_max_seg(stream.as_raw_fd()).unwrap_or(1448);
 
     let mtu = match alpn_protocol {
         TconnProtocol::V1 => max_seg - 5 - 3 - 16 - 1,

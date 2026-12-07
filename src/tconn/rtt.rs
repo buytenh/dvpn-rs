@@ -17,7 +17,14 @@
  * Boston, MA 02110-1301, USA.
  */
 
-use std::{collections::VecDeque, io::Error, mem, mem::offset_of, os::fd::RawFd, time::Duration};
+use std::{
+    collections::VecDeque,
+    io::Error,
+    mem,
+    mem::offset_of,
+    os::fd::{AsRawFd, RawFd},
+    time::Duration,
+};
 
 use tokio::time::sleep;
 use tracing::trace;
@@ -28,7 +35,7 @@ const SAMPLE_INTERVAL: Duration = Duration::from_secs(10);
 const NUM_SAMPLES: usize = 45;
 
 pub async fn rtt_monitor<'a>(
-    raw_fd: RawFd,
+    stream: impl AsRawFd,
     peer_interface_handle: &PeerInterfaceHandle<'a>,
     log_metric_change: impl Fn(Option<u16>, Option<u16>, Option<u16>, &VecDeque<u16>),
 ) {
@@ -42,7 +49,7 @@ pub async fn rtt_monitor<'a>(
         } else {
             None
         };
-        rtts.push_back(tcp_rtt(raw_fd).unwrap());
+        rtts.push_back(tcp_rtt(stream.as_raw_fd()).unwrap());
 
         let metric = rtts.iter().min().copied();
 

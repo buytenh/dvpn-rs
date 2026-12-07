@@ -20,7 +20,6 @@
 use std::{
     io::{Error, ErrorKind},
     net::SocketAddr,
-    os::fd::AsRawFd,
     pin::Pin,
     sync::{Arc, Mutex},
     time::Duration,
@@ -47,8 +46,8 @@ use crate::{
     dgp::instance::DgpInstance,
     set_thread_name,
     tconn::{
-        ALPN_PROTOCOLS, HANDSHAKE_TIMEOUT, alpn::TconnProtocol, bridge_tun, key_ids, rtt_monitor,
-        tconn_mtu, verify_callback,
+        ALPN_PROTOCOLS, ArcTcpStream, HANDSHAKE_TIMEOUT, alpn::TconnProtocol, bridge_tun, key_ids,
+        rtt_monitor, tconn_mtu, verify_callback,
     },
     threaded_spawn, tun,
 };
@@ -174,7 +173,9 @@ async fn inner(
     let ssl_ctx = server_ssl_context(&pkey, &x509_certificates, configured_peers.clone())?;
     let ssl = Ssl::new(&ssl_ctx)?;
 
-    let stream = BufReader::with_capacity(65536, stream);
+    let arc_tcp_stream = Arc::new(stream);
+
+    let stream = BufReader::with_capacity(65536, ArcTcpStream::new(&arc_tcp_stream));
 
     let mut tls_stream = SslStream::new(ssl, stream)?;
 
@@ -230,9 +231,11 @@ async fn inner(
 
     set_thread_name(&*name);
 
-    let raw_fd = tls_stream.get_ref().get_ref().as_raw_fd();
-
-    let tun = tun::new("dvpn%d", tconn_mtu(raw_fd, tconn_protocol), &local_id)?;
+    let tun = tun::new(
+        "dvpn%d",
+        tconn_mtu(&arc_tcp_stream, tconn_protocol),
+        &local_id,
+    )?;
 
     let ifindex = tun.index().unwrap();
     Span::current().record("ifindex", ifindex);
@@ -259,7 +262,7 @@ async fn inner(
             }
         },
         _ = rtt_monitor(
-            raw_fd,
+            arc_tcp_stream.clone(),
             &peer_interface_handle,
             |previous_metric, metric, removed_sample, rtts| {
                 info!(

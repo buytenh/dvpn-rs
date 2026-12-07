@@ -18,6 +18,7 @@
  */
 
 mod alpn;
+mod arc_tcp_stream;
 mod bridge_tun;
 mod bridge_tun_v1;
 mod bridge_tun_v2;
@@ -29,6 +30,7 @@ mod mtu;
 mod rtt;
 
 pub use alpn::ALPN_PROTOCOLS;
+pub use arc_tcp_stream::ArcTcpStream;
 pub use bridge_tun::bridge_tun;
 pub use bridge_tun_v1::bridge_tun_v1;
 pub use bridge_tun_v2::bridge_tun_v2;

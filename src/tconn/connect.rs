@@ -19,7 +19,6 @@
 
 use std::{
     io::{Error, ErrorKind},
-    os::fd::AsRawFd,
     pin::Pin,
     sync::Arc,
     time::Duration,
@@ -42,8 +41,8 @@ use crate::{
     ConfigPeerType, NodeId,
     dgp::instance::DgpInstance,
     tconn::{
-        ALPN_PROTOCOLS, HANDSHAKE_TIMEOUT, alpn::TconnProtocol, bridge_tun, key_ids, rtt_monitor,
-        tconn_mtu, verify_callback,
+        ALPN_PROTOCOLS, ArcTcpStream, HANDSHAKE_TIMEOUT, alpn::TconnProtocol, bridge_tun, key_ids,
+        rtt_monitor, tconn_mtu, verify_callback,
     },
     tun,
 };
@@ -126,7 +125,9 @@ pub async fn inner(
     let ssl_ctx = client_ssl_context(pkey, x509_certificates, *key_id)?;
     let ssl = Ssl::new(&ssl_ctx)?;
 
-    let stream = BufReader::with_capacity(65536, stream);
+    let arc_tcp_stream = Arc::new(stream);
+
+    let stream = BufReader::with_capacity(65536, ArcTcpStream::new(&arc_tcp_stream));
 
     let mut tls_stream = SslStream::new(ssl, stream)?;
 
@@ -161,9 +162,11 @@ pub async fn inner(
 
     debug!("TLS handshake complete");
 
-    let raw_fd = tls_stream.get_ref().get_ref().as_raw_fd();
-
-    let tun = tun::new("dvpn%d", tconn_mtu(raw_fd, tconn_protocol), local_id)?;
+    let tun = tun::new(
+        "dvpn%d",
+        tconn_mtu(&arc_tcp_stream, tconn_protocol),
+        local_id,
+    )?;
 
     let ifindex = tun.index().unwrap();
     Span::current().record("ifindex", ifindex);
@@ -190,7 +193,7 @@ pub async fn inner(
             }
         },
         _ = rtt_monitor(
-            raw_fd,
+            arc_tcp_stream.clone(),
             &peer_interface_handle,
             |previous_metric, metric, removed_sample, rtts| {
                 info!(
