@@ -17,7 +17,7 @@
  * Boston, MA 02110-1301, USA.
  */
 
-use std::{collections::VecDeque, io::Error, mem, os::fd::RawFd, time::Duration};
+use std::{collections::VecDeque, io::Error, mem, mem::offset_of, os::fd::RawFd, time::Duration};
 
 use tokio::time::sleep;
 use tracing::trace;
@@ -78,12 +78,18 @@ fn tcp_rtt(raw_fd: RawFd) -> Result<u16, Error> {
         )
     };
 
-    if res == 0 && usize::try_from(len) == Ok(mem::size_of::<libc::tcp_info>()) {
-        Ok(info
-            .tcpi_min_rtt
-            .div_ceil(1000)
-            .try_into()
-            .unwrap_or(u16::MAX))
+    if res == 0 {
+        if usize::try_from(len).unwrap()
+            >= offset_of!(libc::tcp_info, tcpi_min_rtt) + size_of_val(&info.tcpi_min_rtt)
+        {
+            Ok(info
+                .tcpi_min_rtt
+                .div_ceil(1000)
+                .try_into()
+                .unwrap_or(u16::MAX))
+        } else {
+            Ok(u16::MAX)
+        }
     } else {
         Err(Error::last_os_error())
     }
