@@ -126,10 +126,7 @@ pub async fn dvpn(config: Option<&str>) -> Result<(), Error> {
 
         join_handle.abort();
 
-        match join_handle.await {
-            Ok(res) => res.unwrap(),
-            Err(err) => assert!(err.is_cancelled()),
-        }
+        assert!(join_handle.await.unwrap_err().is_cancelled());
     }
 
     // TODO; shut down DGP task properly

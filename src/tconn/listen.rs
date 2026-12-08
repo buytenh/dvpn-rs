@@ -24,6 +24,7 @@ use std::{
     os::fd::AsRawFd,
     pin::Pin,
     sync::{Arc, Mutex},
+    time::Duration,
 };
 
 use openssl::{
@@ -37,7 +38,7 @@ use openssl::{
 use tokio::{
     io::BufReader,
     net::{TcpListener, TcpStream},
-    time::timeout,
+    time::{sleep, timeout},
 };
 use tokio_openssl::SslStream;
 use tracing::{debug, info, warn};
@@ -59,8 +60,22 @@ pub async fn listen(
     dgp_instance: DgpInstance,
     listen_addr: SocketAddr,
     configured_peers: Arc<Mutex<BTreeMap<NodeId, (String, PeerType)>>>,
-) -> Result<(), Error> {
-    let listener = TcpListener::bind(&listen_addr).await?;
+) -> ! {
+    let listener = loop {
+        match TcpListener::bind(&listen_addr).await {
+            Ok(listener) => break listener,
+            Err(err) => {
+                warn!(
+                    ?local_id,
+                    ?listen_addr,
+                    ?err,
+                    "error opening listening tconn socket, retrying"
+                );
+
+                sleep(Duration::from_secs(1)).await;
+            }
+        }
+    };
 
     debug!(?local_id, ?listen_addr, "listening for tconn connections");
 
