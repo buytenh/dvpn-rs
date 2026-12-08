@@ -82,40 +82,35 @@ impl LsaCollection for LocRib {
     type T = Rib;
 
     fn best_lsa(&self, node_id: &NodeId) -> Option<&Arc<Lsa<Valid<Rib>>>> {
-        if let Some(lsa_set) = self.lsa_sets.get(node_id)
-            && let Some((_peer_id, LocRibLsa::Valid(lsa, _insertion_time))) =
-                lsa_set.lsas.peek_first()
-        {
-            debug_assert!(lsa.version() <= lsa_set.highest_version_seen);
+        self.lsa_sets
+            .get(node_id)
+            .and_then(|lsa_set| lsa_set.best_lsa())
+    }
 
-            if lsa.version() == lsa_set.highest_version_seen {
+    fn iter(&self) -> impl Iterator<Item = (&NodeId, &Arc<Lsa<Valid<Self::T>>>)> {
+        self.lsa_sets
+            .iter()
+            .filter_map(|(node_id, lsa_set)| lsa_set.best_lsa().map(|lsa| (node_id, lsa)))
+    }
+}
+
+impl LocRibLsaSet {
+    fn best_lsa(&self) -> Option<&Arc<Lsa<Valid<Rib>>>> {
+        if let Some((_peer_id, LocRibLsa::Valid(lsa, _insertion_time))) = self.lsas.peek_first() {
+            debug_assert!(lsa.version() <= self.highest_version_seen);
+
+            if lsa.version() == self.highest_version_seen {
                 return Some(lsa);
             }
 
             warn!(
-                seen_version = format_args!("{:#012x}", lsa_set.highest_version_seen),
+                seen_version = format_args!("{:#012x}", self.highest_version_seen),
                 lsa_version = format_args!("{:#012x}", lsa.version()),
                 "rejecting older LSA"
             );
         }
 
         None
-    }
-
-    fn iter(&self) -> impl Iterator<Item = (&NodeId, &Arc<Lsa<Valid<Self::T>>>)> {
-        self.lsa_sets.iter().filter_map(|(node_id, lsa_set)| {
-            if let Some((_peer_id, LocRibLsa::Valid(lsa, _insertion_time))) =
-                lsa_set.lsas.peek_first()
-            {
-                debug_assert!(lsa.version() <= lsa_set.highest_version_seen);
-
-                if lsa.version() == lsa_set.highest_version_seen {
-                    return Some((node_id, lsa));
-                }
-            }
-
-            None
-        })
     }
 }
 
