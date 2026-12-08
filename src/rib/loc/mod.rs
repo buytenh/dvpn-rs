@@ -29,8 +29,6 @@ use std::{
     time::Instant,
 };
 
-use tracing::warn;
-
 use crate::{
     MinHeap, NodeId,
     lsa::{
@@ -102,12 +100,6 @@ impl LocRibLsaSet {
             if lsa.version() == self.highest_version_seen {
                 return Some(lsa);
             }
-
-            warn!(
-                seen_version = format_args!("{:#012x}", self.highest_version_seen),
-                lsa_version = format_args!("{:#012x}", lsa.version()),
-                "rejecting older LSA"
-            );
         }
 
         None

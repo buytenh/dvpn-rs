@@ -19,13 +19,13 @@
 
 use std::{borrow::Cow, sync::Arc, time::Instant};
 
-use tracing::debug;
+use tracing::{debug, warn};
 
 use crate::{
     NODE_ID_LEN, NodeId,
     dgp::LSA_MAX_SIZE,
     lsa::{
-        Lsa, LsaCollection, Valid,
+        Lsa, Valid,
         valid::{Remote, Rib},
     },
     rib::{
@@ -185,11 +185,13 @@ impl LocRib {
     ) {
         let node_id = *node_id;
 
-        let previous_best = self.best_lsa(&node_id).cloned();
+        let lsa_set = self.lsa_sets.entry(node_id).or_default();
 
-        op(self.lsa_sets.entry(node_id).or_default());
+        let previous_best = lsa_set.best_lsa().cloned();
 
-        let best = self.best_lsa(&node_id);
+        op(lsa_set);
+
+        let best = lsa_set.best_lsa();
 
         if let Some(previous_best) = previous_best {
             if let Some(best) = best {
@@ -201,6 +203,18 @@ impl LocRib {
             }
         } else if let Some(best) = best {
             updates_out.push(LsaUpdate::new_add(best));
+        }
+
+        if let Some((peer_id, LocRibLsa::Valid(lsa, _insertion_time))) = lsa_set.lsas.peek_first()
+            && lsa.version() < lsa_set.highest_version_seen
+        {
+            warn!(
+                ?node_id,
+                seen_version = format_args!("{:#012x}", lsa_set.highest_version_seen),
+                ?peer_id,
+                lsa_version = format_args!("{:#012x}", lsa.version()),
+                "best LSA is stale"
+            );
         }
     }
 
