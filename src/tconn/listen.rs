@@ -74,7 +74,7 @@ pub async fn listen(
 
                 // TODO: save join handle somewhere
                 threaded_spawn(format!("{}", remote_addr), move || {
-                    listen_connection(
+                    handle_incoming_connection_wrap(
                         local_id,
                         pkey,
                         x509_certificate,
@@ -99,7 +99,40 @@ pub async fn listen(
 }
 
 #[allow(clippy::too_many_arguments)]
-async fn listen_connection(
+async fn handle_incoming_connection_wrap(
+    local_id: NodeId,
+    pkey: Arc<PKey<Private>>,
+    x509_certificate: Arc<X509>,
+    dgp_instance: DgpInstance,
+    listen_addr: SocketAddr,
+    stream: TcpStream,
+    remote_addr: SocketAddr,
+    configured_peers: Arc<Mutex<BTreeMap<NodeId, (String, PeerType)>>>,
+) {
+    if let Err(err) = handle_incoming_connection(
+        local_id,
+        pkey,
+        x509_certificate,
+        dgp_instance,
+        listen_addr,
+        stream,
+        remote_addr,
+        configured_peers,
+    )
+    .await
+    {
+        warn!(
+            ?local_id,
+            ?listen_addr,
+            ?remote_addr,
+            ?err,
+            "error handling incoming connection",
+        );
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+async fn handle_incoming_connection(
     local_id: NodeId,
     pkey: Arc<PKey<Private>>,
     x509_certificate: Arc<X509>,
