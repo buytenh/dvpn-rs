@@ -59,9 +59,9 @@ pub async fn connect(
     hostname: String,
     peer_id: NodeId,
     peer_type: PeerType,
-) -> Result<(), Error> {
+) -> ! {
     loop {
-        try_connect(
+        if let Err(err) = try_connect(
             &local_id,
             &pkey,
             &x509_certificate,
@@ -71,7 +71,18 @@ pub async fn connect(
             &peer_id,
             peer_type,
         )
-        .await?;
+        .await
+        {
+            warn!(
+                ?local_id,
+                name,
+                hostname,
+                ?peer_id,
+                ?peer_type,
+                ?err,
+                "error connecting"
+            );
+        }
 
         let sleep_duration = Duration::from_millis(rand::thread_rng().gen_range(900..=1100));
 
