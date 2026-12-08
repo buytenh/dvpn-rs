@@ -17,14 +17,9 @@
  * Boston, MA 02110-1301, USA.
  */
 
-use std::thread;
+use std::{sync::oneshot as std_oneshot, thread};
 
-use tokio::{
-    runtime,
-    runtime::LocalOptions,
-    sync::oneshot,
-    task::{JoinHandle, spawn},
-};
+use tokio::{runtime, runtime::LocalOptions, sync::oneshot as tokio_oneshot, task::JoinHandle};
 
 pub fn threaded_spawn<F, G>(name: impl Into<String>, produce_future: G) -> JoinHandle<F::Output>
 where
@@ -34,23 +29,38 @@ where
 {
     let name = name.into();
 
-    spawn(async {
-        let (tx, rx) = oneshot::channel();
+    let (handle_tx, handle_rx) = std_oneshot::channel();
 
-        thread::Builder::new()
-            .name(name)
-            .spawn(|| {
-                let ret = runtime::Builder::new_current_thread()
-                    .enable_io()
-                    .enable_time()
-                    .build_local(LocalOptions::default())
-                    .unwrap()
-                    .block_on(produce_future());
+    thread::Builder::new()
+        .name(name)
+        .spawn(|| {
+            let runtime = runtime::Builder::new_current_thread()
+                .enable_io()
+                .enable_time()
+                .build_local(LocalOptions::default())
+                .unwrap();
 
-                let _ = tx.send(ret);
-            })
-            .unwrap();
+            let (thread_shutdown_wait_tx, thread_shutdown_wait_rx) = tokio_oneshot::channel();
 
-        rx.await.unwrap()
-    })
+            let join_handle =
+                runtime.spawn_local(run_notify(produce_future(), thread_shutdown_wait_tx));
+
+            handle_tx.send(join_handle).unwrap();
+
+            runtime.block_on(thread_shutdown_wait_rx).unwrap_err();
+        })
+        .unwrap();
+
+    handle_rx.recv().unwrap()
+}
+
+async fn run_notify<F>(run: F, thread_shutdown_wait_tx: tokio_oneshot::Sender<()>) -> F::Output
+where
+    F: Future,
+{
+    let ret = run.await;
+
+    drop(thread_shutdown_wait_tx);
+
+    ret
 }
