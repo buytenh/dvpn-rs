@@ -99,10 +99,11 @@ pub async fn try_connect(
         "connecting"
     );
 
-    match timeout(CONNECT_TIMEOUT, TcpStream::connect(&hostname))
+    let stream = match timeout(CONNECT_TIMEOUT, TcpStream::connect(&hostname))
         .await
         .unwrap_or(Err(Error::from(ErrorKind::TimedOut)))
     {
+        Ok(stream) => stream,
         Err(err) => {
             debug!(
                 ?local_id,
@@ -113,116 +114,117 @@ pub async fn try_connect(
                 ?err,
                 "connection error"
             );
+
+            return Ok(());
         }
-        Ok(stream) => {
-            debug!(?local_id, name, hostname, ?peer_id, ?peer_type, "connected");
+    };
 
-            stream.set_nodelay(true)?;
+    debug!(?local_id, name, hostname, ?peer_id, ?peer_type, "connected");
 
-            let ssl_ctx = client_ssl_context(pkey, x509_certificate, *peer_id)?;
-            let ssl = Ssl::new(&ssl_ctx)?;
+    stream.set_nodelay(true)?;
 
-            let stream = BufReader::with_capacity(65536, stream);
+    let ssl_ctx = client_ssl_context(pkey, x509_certificate, *peer_id)?;
+    let ssl = Ssl::new(&ssl_ctx)?;
 
-            let mut tls_stream = SslStream::new(ssl, stream)?;
+    let stream = BufReader::with_capacity(65536, stream);
 
-            match timeout(HANDSHAKE_TIMEOUT, Pin::new(&mut tls_stream).connect())
-                .await
-                .map(|connect_ret| {
-                    // map Result<(), ssl::Error> to Result<(), io::Error>
-                    connect_ret.map_err(|err| Error::other(format!("{}", err)))
-                })
-                .unwrap_or(Err(Error::from(ErrorKind::TimedOut)))
-            {
-                Err(err) => {
-                    debug!(
-                        ?local_id,
-                        name,
-                        hostname,
-                        ?peer_id,
-                        ?peer_type,
-                        ?err,
-                        "error performing TLS handshake"
-                    );
-                }
-                Ok(_) => {
-                    let tconn_protocol =
-                        TconnProtocol::from_bytes(tls_stream.ssl().selected_alpn_protocol());
+    let mut tls_stream = SslStream::new(ssl, stream)?;
 
-                    debug!(
-                        ?local_id,
-                        name,
-                        hostname,
-                        ?peer_id,
-                        ?peer_type,
-                        ?tconn_protocol,
-                        "TLS handshake complete"
-                    );
+    match timeout(HANDSHAKE_TIMEOUT, Pin::new(&mut tls_stream).connect())
+        .await
+        .map(|connect_ret| {
+            // map Result<(), ssl::Error> to Result<(), io::Error>
+            connect_ret.map_err(|err| Error::other(format!("{}", err)))
+        })
+        .unwrap_or(Err(Error::from(ErrorKind::TimedOut)))
+    {
+        Err(err) => {
+            debug!(
+                ?local_id,
+                name,
+                hostname,
+                ?peer_id,
+                ?peer_type,
+                ?err,
+                "error performing TLS handshake"
+            );
+        }
+        Ok(_) => {
+            let tconn_protocol =
+                TconnProtocol::from_bytes(tls_stream.ssl().selected_alpn_protocol());
 
-                    let raw_fd = tls_stream.get_ref().get_ref().as_raw_fd();
+            debug!(
+                ?local_id,
+                name,
+                hostname,
+                ?peer_id,
+                ?peer_type,
+                ?tconn_protocol,
+                "TLS handshake complete"
+            );
 
-                    let tun = tun::new("dvpn%d", tconn_mtu(raw_fd, tconn_protocol), local_id)?;
+            let raw_fd = tls_stream.get_ref().get_ref().as_raw_fd();
 
-                    let ifindex = tun.index().unwrap();
+            let tun = tun::new("dvpn%d", tconn_mtu(raw_fd, tconn_protocol), local_id)?;
 
-                    debug!(
-                        ?local_id,
-                        name,
-                        hostname,
-                        ?peer_id,
-                        ?peer_type,
-                        itf = tun.name(),
-                        ifindex,
-                        "created tun interface"
-                    );
+            let ifindex = tun.index().unwrap();
 
-                    // Drop order: peer_handle before tconn_shutdown_rx (implicit as
-                    // tconn_shutdown_rx is declared earlier)
-                    let (ingress_filter_rx, tconn_shutdown_rx, mut peer_handle) = dgp_instance
-                        .new_direct_peer(name, peer_id, tun.name(), ifindex, true, peer_type)
-                        .await;
+            debug!(
+                ?local_id,
+                name,
+                hostname,
+                ?peer_id,
+                ?peer_type,
+                itf = tun.name(),
+                ifindex,
+                "created tun interface"
+            );
 
-                    tokio::select! {
-                        tconn_shutdown_feedback_tx = tconn_shutdown_rx => {
-                            // Drop order: peer_handle before tconn_shutdown_feedback_tx
-                            drop(peer_handle);
-                            drop(tconn_shutdown_feedback_tx);
-                        },
-                        ret = bridge_tun(tls_stream, &tun, tconn_protocol, ingress_filter_rx) => {
-                            if let Err(err) = ret {
-                                debug!(
-                                    ?local_id,
-                                    name,
-                                    hostname,
-                                    ?peer_id,
-                                    ?peer_type,
-                                    itf = tun.name(),
-                                    ?err,
-                                    "tun bridging error"
-                                );
-                            }
-                        },
-                        _ = rtt_monitor(
-                            raw_fd,
-                            &mut peer_handle,
-                            |previous_metric, metric, removed_sample, rtts| {
-                                info!(
-                                    ?local_id,
-                                    name,
-                                    hostname,
-                                    ?peer_id,
-                                    ?peer_type,
-                                    itf = tun.name(),
-                                    previous_metric,
-                                    metric,
-                                    removed_sample,
-                                    ?rtts,
-                                    "updating peer metric"
-                                );
-                            },
-                        ) => {},
+            // Drop order: peer_handle before tconn_shutdown_rx (implicit as
+            // tconn_shutdown_rx is declared earlier)
+            let (ingress_filter_rx, tconn_shutdown_rx, mut peer_handle) = dgp_instance
+                .new_direct_peer(name, peer_id, tun.name(), ifindex, true, peer_type)
+                .await;
+
+            tokio::select! {
+                tconn_shutdown_feedback_tx = tconn_shutdown_rx => {
+                    // Drop order: peer_handle before tconn_shutdown_feedback_tx
+                    drop(peer_handle);
+                    drop(tconn_shutdown_feedback_tx);
+                },
+                ret = bridge_tun(tls_stream, &tun, tconn_protocol, ingress_filter_rx) => {
+                    if let Err(err) = ret {
+                        debug!(
+                            ?local_id,
+                            name,
+                            hostname,
+                            ?peer_id,
+                            ?peer_type,
+                            itf = tun.name(),
+                            ?err,
+                            "tun bridging error"
+                        );
                     }
-                }
+                },
+                _ = rtt_monitor(
+                    raw_fd,
+                    &mut peer_handle,
+                    |previous_metric, metric, removed_sample, rtts| {
+                        info!(
+                            ?local_id,
+                            name,
+                            hostname,
+                            ?peer_id,
+                            ?peer_type,
+                            itf = tun.name(),
+                            previous_metric,
+                            metric,
+                            removed_sample,
+                            ?rtts,
+                            "updating peer metric"
+                        );
+                    },
+                ) => {},
             }
         }
     }
