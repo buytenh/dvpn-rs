@@ -78,15 +78,7 @@ pub async fn dgp_task(
 
     let mut monitor = pin!(monitor(&local_id, &dgp_instance_state_handle));
 
-    let mut rib_dump_handler = pin!(async {
-        let mut stream = signal(SignalKind::user_defined1()).unwrap();
-
-        loop {
-            stream.recv().await;
-
-            println!("{}", dgp_instance_state_handle.lock().unwrap().loc_rib);
-        }
-    });
+    let mut rib_dump_handler = pin!(rib_dump_handler(&dgp_instance_state_handle));
 
     let mut route_builder = pin!(route_builder(&local_id, &dgp_instance_state_handle));
 
@@ -101,7 +93,7 @@ pub async fn dgp_task(
             _ = &mut filter_builder => unreachable!(),
             _ = &mut local_lsa_updater => unreachable!(),
             _ = &mut monitor => unreachable!(),
-            _ = &mut rib_dump_handler => Err(()),
+            _ = &mut rib_dump_handler => unreachable!(),
             _ = &mut route_builder => Err(()),
             _ = connects.next() => Ok(None),
             _ = listens.next() => Ok(None),
@@ -259,6 +251,16 @@ pub async fn local_lsa_updater(
 
     loop {
         pending!();
+    }
+}
+
+pub async fn rib_dump_handler(dgp_instance_state_handle: &Arc<Mutex<DgpInstanceState>>) -> ! {
+    let mut stream = signal(SignalKind::user_defined1()).unwrap();
+
+    loop {
+        stream.recv().await;
+
+        println!("{}", dgp_instance_state_handle.lock().unwrap().loc_rib);
     }
 }
 
