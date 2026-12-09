@@ -30,7 +30,7 @@ use std::{
     time::SystemTime,
 };
 
-use futures::StreamExt;
+use futures::{StreamExt, pending};
 use tokio::{
     io::{AsyncReadExt, AsyncWriteExt},
     net::{TcpSocket, TcpStream, UdpSocket},
@@ -66,7 +66,7 @@ const MINIMUM: u32 = 180;
 pub async fn dns_server(
     node_name: &str,
     dgp_instance_state_handle: &Arc<Mutex<DgpInstanceState>>,
-) -> Result<(), Error> {
+) -> ! {
     let listening_addr = SocketAddrV4::from_str(LISTENING_ADDR).unwrap();
 
     let _ = Command::new("resolvectl")
@@ -85,11 +85,9 @@ pub async fn dns_server(
     let dns_info = RefCell::new(DnsInfo::new(node_name, *listening_addr.ip()));
 
     tokio::select! {
-        _ = dns_info_updater(dgp_instance_state_handle, &dns_info) => {},
-        _ = query_handler(listening_addr, &dns_info)  => {},
+        _ = dns_info_updater(dgp_instance_state_handle, &dns_info) => unreachable!(),
+        _ = query_handler(listening_addr, &dns_info) => unreachable!(),
     }
-
-    Ok(())
 }
 
 #[derive(Debug)]
@@ -211,9 +209,7 @@ async fn dns_info_updater(
         .loc_rib
         .subscribe_updates("dns server");
 
-    loop {
-        rx.changed().await.unwrap();
-
+    while rx.changed().await.is_ok() {
         let mut update_set = update_set.lock().unwrap();
 
         if !update_set.is_empty() {
@@ -250,6 +246,10 @@ async fn dns_info_updater(
                 dns_info.update_serial();
             }
         }
+    }
+
+    loop {
+        pending!();
     }
 }
 

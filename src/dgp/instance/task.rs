@@ -97,10 +97,10 @@ pub async fn dgp_task(
     loop {
         let ret = tokio::select! {
             ret = dgp_command_rx.recv() => ret.ok_or(()).map(Some),
-            _ = &mut dns_server => Err(()),
+            _ = &mut dns_server => unreachable!(),
             _ = &mut filter_builder => Err(()),
             _ = &mut local_lsa_updater => Err(()),
-            _ = &mut monitor => Err(()),
+            _ = &mut monitor => unreachable!(),
             _ = &mut rib_dump_handler => Err(()),
             _ = &mut route_builder => Err(()),
             _ = connects.next() => Ok(None),
