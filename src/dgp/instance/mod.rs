@@ -69,7 +69,7 @@ impl DgpInstance {
         local_id: &NodeId,
         pkey: &PKey<Private>,
         node_name: Option<&str>,
-    ) -> (Self, impl Future<Output = ()> + use<>) {
+    ) -> (Self, impl Future<Output = !> + use<>) {
         let local_id = *local_id;
 
         let (dgp_command_tx, dgp_command_rx) = mpsc::channel(1);

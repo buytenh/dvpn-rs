@@ -64,7 +64,7 @@ pub async fn dgp_task(
     mut dgp_command_rx: mpsc::Receiver<DgpCommand>,
     local_lsa_update_rx: watch::Receiver<()>,
     dgp_instance_state_handle: Arc<Mutex<DgpInstanceState>>,
-) {
+) -> ! {
     debug!(?local_id, "starting DGP task");
 
     let mut dns_server = pin!(dns_server(&node_name, &dgp_instance_state_handle));
@@ -135,6 +135,10 @@ pub async fn dgp_task(
             },
             Err(_) => break,
         }
+    }
+
+    loop {
+        pending!();
     }
 }
 
