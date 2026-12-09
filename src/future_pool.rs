@@ -62,7 +62,11 @@ where
     fn poll_next(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Option<Self::Item>> {
         match Pin::new(&mut self.futures).poll_next(cx) {
             Poll::Ready(None) => {
-                self.waker = Some(cx.waker().clone());
+                match &mut self.waker {
+                    Some(waker) => waker.clone_from(cx.waker()),
+                    None => self.waker = Some(cx.waker().clone()),
+                }
+
                 Poll::Pending
             }
             other => other,
