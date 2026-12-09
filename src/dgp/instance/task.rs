@@ -99,7 +99,7 @@ pub async fn dgp_task(
             ret = dgp_command_rx.recv() => ret.ok_or(()).map(Some),
             _ = &mut dns_server => unreachable!(),
             _ = &mut filter_builder => unreachable!(),
-            _ = &mut local_lsa_updater => Err(()),
+            _ = &mut local_lsa_updater => unreachable!(),
             _ = &mut monitor => unreachable!(),
             _ = &mut rib_dump_handler => Err(()),
             _ = &mut route_builder => Err(()),
@@ -227,7 +227,7 @@ impl DgpInstance {
 pub async fn local_lsa_updater(
     mut local_lsa_update_rx: watch::Receiver<()>,
     dgp_instance_state_handle: &Arc<Mutex<DgpInstanceState>>,
-) {
+) -> ! {
     // Permit a maximum of 5 local LSA updates per second, with a burst of 5.
     let mut tbf = Tbf::new(5, 5, Instant::now());
 
@@ -255,6 +255,10 @@ pub async fn local_lsa_updater(
 
             dgp_instance_state.loc_rib.update_local_lsa(local_lsa);
         }
+    }
+
+    loop {
+        pending!();
     }
 }
 
