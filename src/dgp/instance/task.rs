@@ -24,7 +24,7 @@ use std::{
     sync::{Arc, Mutex, oneshot as std_oneshot},
 };
 
-use futures::StreamExt;
+use futures::{StreamExt, pending};
 use tokio::{
     signal::unix::{SignalKind, signal},
     sync::{mpsc, oneshot as tokio_oneshot, watch},
@@ -98,7 +98,7 @@ pub async fn dgp_task(
         let ret = tokio::select! {
             ret = dgp_command_rx.recv() => ret.ok_or(()).map(Some),
             _ = &mut dns_server => unreachable!(),
-            _ = &mut filter_builder => Err(()),
+            _ = &mut filter_builder => unreachable!(),
             _ = &mut local_lsa_updater => Err(()),
             _ = &mut monitor => unreachable!(),
             _ = &mut rib_dump_handler => Err(()),
@@ -149,7 +149,7 @@ pub async fn dgp_task(
 pub async fn filter_builder(
     local_id: &NodeId,
     dgp_instance_state_handle: &Arc<Mutex<DgpInstanceState>>,
-) {
+) -> ! {
     let mut rx = dgp_instance_state_handle
         .lock()
         .unwrap()
@@ -209,6 +209,10 @@ pub async fn filter_builder(
 
             let _ = direct_peer.ingress_filter_tx.send(ingress_filter);
         }
+    }
+
+    loop {
+        pending!();
     }
 }
 
