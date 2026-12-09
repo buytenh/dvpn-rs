@@ -35,6 +35,7 @@ use tokio::{
     io::{AsyncReadExt, AsyncWriteExt},
     net::{TcpSocket, TcpStream, UdpSocket},
 };
+use tracing::warn;
 
 use crate::{
     FuturePool,
@@ -269,19 +270,31 @@ async fn query_handler(listening_addr: SocketAddrV4, dns_info: &RefCell<DnsInfo>
 
     loop {
         tokio::select! {
-            ret = tcp_listener.accept() => {
-                match ret {
-                    Ok((stream, _remote_addr)) => {
-                        tcp_connections.push(tcp_connection_handler(dns_info, stream));
-                    }
-                    Err(err) => {
-                        println!("error accepting TCP connection: {}", err);
-                    }
+            ret = tcp_listener.accept() => match ret {
+                Ok((stream, remote_addr)) => {
+                    tcp_connections.push(tcp_connection_handler_wrap(
+                        dns_info,
+                        stream,
+                        remote_addr,
+                    ));
+                }
+                Err(err) => {
+                    println!("error accepting TCP connection: {}", err);
                 }
             },
             _ = tcp_connections.next() => {},
             _ = &mut udp_handler => {},
         }
+    }
+}
+
+async fn tcp_connection_handler_wrap(
+    dns_info: &RefCell<DnsInfo>,
+    stream: TcpStream,
+    remote_addr: SocketAddr,
+) {
+    if let Err(err) = tcp_connection_handler(dns_info, stream).await {
+        warn!(?remote_addr, ?err, "DNS TCP connection terminated");
     }
 }
 
