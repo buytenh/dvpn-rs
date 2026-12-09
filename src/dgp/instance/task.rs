@@ -94,7 +94,7 @@ pub async fn dgp_task(
             _ = &mut local_lsa_updater => unreachable!(),
             _ = &mut monitor => unreachable!(),
             _ = &mut rib_dump_handler => unreachable!(),
-            _ = &mut route_builder => Err(()),
+            _ = &mut route_builder => unreachable!(),
             _ = connects.next() => Ok(None),
             _ = listens.next() => Ok(None),
         };
@@ -267,7 +267,7 @@ pub async fn rib_dump_handler(dgp_instance_state_handle: &Arc<Mutex<DgpInstanceS
 pub async fn route_builder(
     local_id: &NodeId,
     dgp_instance_state_handle: &Arc<Mutex<DgpInstanceState>>,
-) {
+) -> ! {
     let mut rx = dgp_instance_state_handle
         .lock()
         .unwrap()
@@ -339,6 +339,10 @@ pub async fn route_builder(
 
             dgp_instance_state.routes_installed.insert(addr, itf);
         }
+    }
+
+    loop {
+        pending!();
     }
 }
 
