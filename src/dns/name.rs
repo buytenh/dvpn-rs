@@ -250,5 +250,8 @@ fn test_name_length() {
 
     name.append_component_bytes(&[b'a'; 61]).unwrap();
 
-    assert_eq!(name.serialise(&mut NameOffsets::new()).len(), 255);
+    let mut pkt = Vec::new();
+    let pkt_header_len = pkt.len();
+    name.serialise(&mut pkt, pkt_header_len, &mut NameOffsets::new());
+    assert_eq!(pkt.len(), 255);
 }
