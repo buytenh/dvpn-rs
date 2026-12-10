@@ -53,7 +53,7 @@ use crate::{
 #[derive(Clone)]
 pub struct DgpInstance {
     local_id: NodeId,
-    dgp_command_tx: mpsc::Sender<DgpCommand>,
+    dgp_command_tx: mpsc::UnboundedSender<DgpCommand>,
     local_lsa_update_tx: watch::Sender<()>,
     dgp_instance_state_handle: Arc<Mutex<DgpInstanceState>>,
 }
@@ -81,7 +81,7 @@ pub struct Peer {
     interfaces: BTreeSet<u32>,
 }
 
-pub const METRIC_UNKNOWN: u16 = 10000;
+const METRIC_UNKNOWN: u16 = 10000;
 
 impl DgpInstance {
     pub fn new(
@@ -91,7 +91,7 @@ impl DgpInstance {
     ) -> (Self, impl Future<Output = !> + use<>) {
         let local_id = *local_id;
 
-        let (dgp_command_tx, dgp_command_rx) = mpsc::channel(1);
+        let (dgp_command_tx, dgp_command_rx) = mpsc::unbounded_channel();
 
         let (local_lsa_update_tx, local_lsa_update_rx) = watch::channel(());
 
@@ -126,6 +126,36 @@ impl DgpInstance {
         );
 
         (dgp_instance, task)
+    }
+
+    fn start_connect(&self, ifindex: u32, peer_id: &NodeId, name: impl Into<String>) {
+        let name = name.into();
+
+        self.dgp_command_tx
+            .send(DgpCommand::StartConnect {
+                ifindex,
+                peer_id: *peer_id,
+                name,
+            })
+            .unwrap();
+    }
+
+    fn start_listen(&self, ifindex: u32, peer_id: &NodeId, name: impl Into<String>) {
+        let name = name.into();
+
+        self.dgp_command_tx
+            .send(DgpCommand::StartListen {
+                ifindex,
+                peer_id: *peer_id,
+                name,
+            })
+            .unwrap();
+    }
+
+    fn stop(&self, ifindex: u32) {
+        self.dgp_command_tx
+            .send(DgpCommand::Stop { ifindex })
+            .unwrap();
     }
 
     fn check_update_peer_lsa_params(

@@ -20,13 +20,13 @@
 use std::{
     collections::BTreeMap,
     net::Ipv6Addr,
-    sync::{Arc, Mutex, oneshot as std_oneshot},
+    sync::{Arc, Mutex},
 };
 
 use futures::pending;
 use tokio::{
     signal::unix::{SignalKind, signal},
-    sync::{mpsc, oneshot as tokio_oneshot, watch},
+    sync::{mpsc, watch},
     time::{Instant, timeout_at},
 };
 use tracing::{debug, info, trace};
@@ -43,24 +43,25 @@ use crate::{
 
 #[derive(Debug)]
 pub enum DgpCommand {
-    Connect {
+    StartConnect {
         ifindex: u32,
         peer_id: NodeId,
         name: String,
-        dgp_shutdown_rx: tokio_oneshot::Receiver<std_oneshot::Sender<()>>,
     },
-    Listen {
+    StartListen {
         ifindex: u32,
         peer_id: NodeId,
         name: String,
-        dgp_shutdown_rx: tokio_oneshot::Receiver<std_oneshot::Sender<()>>,
+    },
+    Stop {
+        ifindex: u32,
     },
 }
 
 pub async fn dgp_task(
     local_id: NodeId,
     node_name: String,
-    dgp_command_rx: mpsc::Receiver<DgpCommand>,
+    dgp_command_rx: mpsc::UnboundedReceiver<DgpCommand>,
     local_lsa_update_rx: watch::Receiver<()>,
     dgp_instance_state_handle: Arc<Mutex<DgpInstanceState>>,
 ) -> ! {
@@ -101,47 +102,52 @@ pub async fn dgp_task(
 
 async fn dgp_command_listener(
     local_id: &NodeId,
-    mut dgp_command_rx: mpsc::Receiver<DgpCommand>,
+    mut dgp_command_rx: mpsc::UnboundedReceiver<DgpCommand>,
     dgp_instance_state_handle: &Arc<Mutex<DgpInstanceState>>,
-    dgp_sessions_spawn_handle: TaskSetHandle<()>,
+    dgp_sessions_spawn_handle: TaskSetHandle<!>,
 ) -> ! {
+    let mut abort_handles = BTreeMap::new();
+
     while let Some(cmd) = dgp_command_rx.recv().await {
         match cmd {
-            DgpCommand::Connect {
+            DgpCommand::StartConnect {
                 ifindex,
                 peer_id,
                 name,
-                dgp_shutdown_rx,
             } => {
                 // TODO: wrangle TaskSet so that we can pass references
-                dgp_sessions_spawn_handle
-                    .spawn(peer_connect(
+                let abort_handle = dgp_sessions_spawn_handle
+                    .spawn(connect_peer(
                         *local_id,
                         dgp_instance_state_handle.clone(),
                         ifindex,
                         peer_id,
                         name,
-                        dgp_shutdown_rx,
                     ))
                     .unwrap();
+
+                assert!(abort_handles.insert(ifindex, abort_handle).is_none());
             }
-            DgpCommand::Listen {
+            DgpCommand::StartListen {
                 ifindex,
                 peer_id,
                 name,
-                dgp_shutdown_rx,
             } => {
                 // TODO: wrangle TaskSet so that we can pass references
-                dgp_sessions_spawn_handle
-                    .spawn(peer_listen(
+                let abort_handle = dgp_sessions_spawn_handle
+                    .spawn(listen_peer(
                         *local_id,
                         dgp_instance_state_handle.clone(),
                         ifindex,
                         peer_id,
                         name,
-                        dgp_shutdown_rx,
                     ))
                     .unwrap();
+
+                assert!(abort_handles.insert(ifindex, abort_handle).is_none());
+            }
+            DgpCommand::Stop { ifindex } => {
+                abort_handles.remove(&ifindex).unwrap().abort();
             }
         }
     }
@@ -366,42 +372,4 @@ async fn route_builder(
     loop {
         pending!();
     }
-}
-
-async fn peer_connect(
-    local_id: NodeId,
-    dgp_instance_state_handle: Arc<Mutex<DgpInstanceState>>,
-    ifindex: u32,
-    peer_id: NodeId,
-    name: String,
-    dgp_shutdown_rx: tokio_oneshot::Receiver<std_oneshot::Sender<()>>,
-) {
-    let mut dgp_shutdown_feedback_tx = None;
-
-    tokio::select! {
-        _ = connect_peer(&local_id, &dgp_instance_state_handle, ifindex, &peer_id, &name) => {},
-        ret = dgp_shutdown_rx => dgp_shutdown_feedback_tx = Some(ret),
-    }
-
-    // Drop order: connect_peer() Future before dgp_shutdown_feedback_tx
-    drop(dgp_shutdown_feedback_tx);
-}
-
-async fn peer_listen(
-    local_id: NodeId,
-    dgp_instance_state_handle: Arc<Mutex<DgpInstanceState>>,
-    ifindex: u32,
-    peer_id: NodeId,
-    name: String,
-    dgp_shutdown_rx: tokio_oneshot::Receiver<std_oneshot::Sender<()>>,
-) {
-    let mut dgp_shutdown_feedback_tx = None;
-
-    tokio::select! {
-        _ = listen_peer(&local_id, &dgp_instance_state_handle, ifindex, &peer_id, &name) => {},
-        ret = dgp_shutdown_rx => dgp_shutdown_feedback_tx = Some(ret),
-    }
-
-    // Drop order: listen_peer() Future before dgp_shutdown_feedback_tx
-    drop(dgp_shutdown_feedback_tx);
 }

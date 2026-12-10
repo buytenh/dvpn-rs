@@ -17,25 +17,21 @@
  * Boston, MA 02110-1301, USA.
  */
 
-use std::{
-    collections::btree_map,
-    sync::{Arc, oneshot as std_oneshot},
-};
+use std::{collections::btree_map, sync::Arc};
 
 use smallvec::SmallVec;
-use tokio::sync::{oneshot as tokio_oneshot, watch};
+use tokio::sync::watch;
 use tracing::debug;
 
 use crate::{
     NodeId, PeerType,
-    dgp::instance::{DgpInstance, PeerInterface, task::DgpCommand},
+    dgp::instance::{DgpInstance, PeerInterface},
     itf,
     rib::IngressFilter,
 };
 
 pub struct PeerInterfaceHandle<'a> {
     dgp_instance: &'a DgpInstance,
-    dgp_shutdown_tx: Option<tokio_oneshot::Sender<std_oneshot::Sender<()>>>,
     ifindex: u32,
     itf: &'a str,
     peer_id: &'a NodeId,
@@ -109,33 +105,14 @@ impl DgpInstance {
             ingress_filter_rx
         };
 
-        let (dgp_shutdown_tx, dgp_shutdown_rx) = tokio_oneshot::channel();
-
         if connect {
-            self.dgp_command_tx
-                .send(DgpCommand::Connect {
-                    ifindex,
-                    peer_id: *peer_id,
-                    name: name.to_owned(),
-                    dgp_shutdown_rx,
-                })
-                .await
-                .unwrap();
+            self.start_connect(ifindex, peer_id, name);
         } else {
-            self.dgp_command_tx
-                .send(DgpCommand::Listen {
-                    ifindex,
-                    peer_id: *peer_id,
-                    name: name.to_owned(),
-                    dgp_shutdown_rx,
-                })
-                .await
-                .unwrap();
+            self.start_listen(ifindex, peer_id, name);
         }
 
         let peer_interface_handle = PeerInterfaceHandle {
             dgp_instance: self,
-            dgp_shutdown_tx: Some(dgp_shutdown_tx),
             ifindex,
             itf,
             peer_id,
@@ -247,16 +224,7 @@ impl<'a> Drop for PeerInterfaceHandle<'a> {
             "shutting down DGP for peer"
         );
 
-        let (dgp_shutdown_feedback_tx, dgp_shutdown_feedback_rx) = std_oneshot::channel();
-
-        let _ = self
-            .dgp_shutdown_tx
-            .take()
-            .unwrap()
-            .send(dgp_shutdown_feedback_tx);
-
-        // The other end always drops the tx side of this channel without calling .send() on it.
-        dgp_shutdown_feedback_rx.recv().unwrap_err();
+        self.dgp_instance.stop(self.ifindex);
 
         self.dgp_instance
             .drop_peer_interface(self.ifindex, self.itf, self.peer_id, self.name);

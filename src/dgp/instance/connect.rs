@@ -42,11 +42,11 @@ use crate::{
 };
 
 pub async fn connect_peer(
-    local_id: &NodeId,
-    dgp_instance_state_handle: &Arc<Mutex<DgpInstanceState>>,
+    local_id: NodeId,
+    dgp_instance_state_handle: Arc<Mutex<DgpInstanceState>>,
     ifindex: u32,
-    peer_id: &NodeId,
-    name: &str,
+    peer_id: NodeId,
+    name: String,
 ) -> ! {
     let local_addr = SocketAddr::V6(SocketAddrV6::new(
         local_id.to_link_local(),
@@ -57,7 +57,7 @@ pub async fn connect_peer(
 
     let remote_addr = SocketAddr::V6(SocketAddrV6::new(peer_id.to_link_local(), PORT, 0, ifindex));
 
-    let originator = Originator::new(ifindex, peer_id);
+    let originator = Originator::new(ifindex, &peer_id);
 
     loop {
         debug!(
@@ -88,7 +88,7 @@ pub async fn connect_peer(
                     "connected"
                 );
 
-                let err = session(dgp_instance_state_handle, stream, name, &originator).await;
+                let err = session(&dgp_instance_state_handle, stream, &name, &originator).await;
 
                 debug!(
                     ?local_id,

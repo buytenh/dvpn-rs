@@ -39,11 +39,11 @@ use crate::{
 };
 
 pub async fn listen_peer(
-    local_id: &NodeId,
-    dgp_instance_state_handle: &Arc<Mutex<DgpInstanceState>>,
+    local_id: NodeId,
+    dgp_instance_state_handle: Arc<Mutex<DgpInstanceState>>,
     ifindex: u32,
-    peer_id: &NodeId,
-    name: &str,
+    peer_id: NodeId,
+    name: String,
 ) -> ! {
     let listening_socket = TcpSocket::new_v6().unwrap();
 
@@ -60,10 +60,12 @@ pub async fn listen_peer(
 
     let listening_socket = listening_socket.listen(1024).unwrap();
 
+    let name = &name;
+
     let expected_remote_addr =
         SocketAddr::V6(SocketAddrV6::new(peer_id.to_link_local(), PORT, 0, ifindex));
 
-    let originator = Originator::new(ifindex, peer_id);
+    let originator = Originator::new(ifindex, &peer_id);
 
     debug!(
         ?local_id,
@@ -116,7 +118,7 @@ pub async fn listen_peer(
             "accepted connection from peer"
         );
 
-        let session = session(dgp_instance_state_handle, stream, name, &originator);
+        let session = session(&dgp_instance_state_handle, stream, name, &originator);
 
         let err = tokio::select! {
             ret = incoming_connections.next() => {
