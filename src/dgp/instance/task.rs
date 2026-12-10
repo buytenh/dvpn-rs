@@ -20,11 +20,10 @@
 use std::{
     collections::BTreeMap,
     net::Ipv6Addr,
-    pin::pin,
     sync::{Arc, Mutex, oneshot as std_oneshot},
 };
 
-use futures::{StreamExt, pending};
+use futures::pending;
 use tokio::{
     signal::unix::{SignalKind, signal},
     sync::{mpsc, oneshot as tokio_oneshot, watch},
@@ -33,7 +32,7 @@ use tokio::{
 use tracing::{debug, info, trace};
 
 use crate::{
-    FuturePool, NodeId, Tbf,
+    NodeId, TaskSet, TaskSetHandle, Tbf,
     dgp::instance::{
         DgpInstance, DgpInstanceState, connect_peer, dns_server, listen_peer, monitor,
     },
@@ -61,79 +60,89 @@ pub enum DgpCommand {
 pub async fn dgp_task(
     local_id: NodeId,
     node_name: String,
-    mut dgp_command_rx: mpsc::Receiver<DgpCommand>,
+    dgp_command_rx: mpsc::Receiver<DgpCommand>,
     local_lsa_update_rx: watch::Receiver<()>,
     dgp_instance_state_handle: Arc<Mutex<DgpInstanceState>>,
 ) -> ! {
     debug!(?local_id, "starting DGP task");
 
-    let mut dns_server = pin!(dns_server(&node_name, &dgp_instance_state_handle));
+    let dgp_sessions = TaskSet::new();
 
-    let mut filter_builder = pin!(filter_builder(&local_id, &dgp_instance_state_handle));
-
-    let mut local_lsa_updater = pin!(local_lsa_updater(
-        local_lsa_update_rx,
+    let dgp_command_listener = dgp_command_listener(
+        &local_id,
+        dgp_command_rx,
         &dgp_instance_state_handle,
-    ));
+        dgp_sessions.spawn_handle(),
+    );
 
-    let mut monitor = pin!(monitor(&local_id, &dgp_instance_state_handle));
+    let dns_server = dns_server(&node_name, &dgp_instance_state_handle);
 
-    let mut rib_dump_handler = pin!(rib_dump_handler(&dgp_instance_state_handle));
+    let filter_builder = filter_builder(&local_id, &dgp_instance_state_handle);
 
-    let mut route_builder = pin!(route_builder(&local_id, &dgp_instance_state_handle));
+    let local_lsa_updater = local_lsa_updater(local_lsa_update_rx, &dgp_instance_state_handle);
 
-    let mut connects = FuturePool::new();
+    let monitor = monitor(&local_id, &dgp_instance_state_handle);
 
-    let mut listens = FuturePool::new();
+    let rib_dump_handler = rib_dump_handler(&dgp_instance_state_handle);
 
-    loop {
-        let ret = tokio::select! {
-            ret = dgp_command_rx.recv() => ret.ok_or(()).map(Some),
-            _ = &mut dns_server => unreachable!(),
-            _ = &mut filter_builder => unreachable!(),
-            _ = &mut local_lsa_updater => unreachable!(),
-            _ = &mut monitor => unreachable!(),
-            _ = &mut rib_dump_handler => unreachable!(),
-            _ = &mut route_builder => unreachable!(),
-            _ = connects.next() => Ok(None),
-            _ = listens.next() => Ok(None),
-        };
+    let route_builder = route_builder(&local_id, &dgp_instance_state_handle);
 
-        match ret {
-            Ok(None) => {}
-            Ok(Some(cmd)) => match cmd {
-                DgpCommand::Connect {
-                    ifindex,
-                    peer_id,
-                    name,
-                    dgp_shutdown_rx,
-                } => {
-                    connects.push(peer_connect(
-                        &local_id,
-                        &dgp_instance_state_handle,
+    tokio::select! {
+        _ = dgp_command_listener => unreachable!(),
+        _ = dgp_sessions => unreachable!(),
+        _ = dns_server => unreachable!(),
+        _ = filter_builder => unreachable!(),
+        _ = local_lsa_updater => unreachable!(),
+        _ = monitor => unreachable!(),
+        _ = rib_dump_handler => unreachable!(),
+        _ = route_builder => unreachable!(),
+    };
+}
+
+async fn dgp_command_listener(
+    local_id: &NodeId,
+    mut dgp_command_rx: mpsc::Receiver<DgpCommand>,
+    dgp_instance_state_handle: &Arc<Mutex<DgpInstanceState>>,
+    dgp_sessions_spawn_handle: TaskSetHandle<()>,
+) -> ! {
+    while let Some(cmd) = dgp_command_rx.recv().await {
+        match cmd {
+            DgpCommand::Connect {
+                ifindex,
+                peer_id,
+                name,
+                dgp_shutdown_rx,
+            } => {
+                // TODO: wrangle TaskSet so that we can pass references
+                dgp_sessions_spawn_handle
+                    .spawn(peer_connect(
+                        *local_id,
+                        dgp_instance_state_handle.clone(),
                         ifindex,
                         peer_id,
                         name,
                         dgp_shutdown_rx,
-                    ));
-                }
-                DgpCommand::Listen {
-                    ifindex,
-                    peer_id,
-                    name,
-                    dgp_shutdown_rx,
-                } => {
-                    listens.push(peer_listen(
-                        &local_id,
-                        &dgp_instance_state_handle,
+                    ))
+                    .unwrap();
+            }
+            DgpCommand::Listen {
+                ifindex,
+                peer_id,
+                name,
+                dgp_shutdown_rx,
+            } => {
+                // TODO: wrangle TaskSet so that we can pass references
+                dgp_sessions_spawn_handle
+                    .spawn(peer_listen(
+                        *local_id,
+                        dgp_instance_state_handle.clone(),
                         ifindex,
                         peer_id,
                         name,
                         dgp_shutdown_rx,
-                    ));
-                }
-            },
-            Err(_) => break,
+                    ))
+                    .unwrap();
+            }
         }
     }
 
@@ -142,7 +151,7 @@ pub async fn dgp_task(
     }
 }
 
-pub async fn filter_builder(
+async fn filter_builder(
     local_id: &NodeId,
     dgp_instance_state_handle: &Arc<Mutex<DgpInstanceState>>,
 ) -> ! {
@@ -222,7 +231,7 @@ impl DgpInstance {
     }
 }
 
-pub async fn local_lsa_updater(
+async fn local_lsa_updater(
     mut local_lsa_update_rx: watch::Receiver<()>,
     dgp_instance_state_handle: &Arc<Mutex<DgpInstanceState>>,
 ) -> ! {
@@ -260,7 +269,7 @@ pub async fn local_lsa_updater(
     }
 }
 
-pub async fn rib_dump_handler(dgp_instance_state_handle: &Arc<Mutex<DgpInstanceState>>) -> ! {
+async fn rib_dump_handler(dgp_instance_state_handle: &Arc<Mutex<DgpInstanceState>>) -> ! {
     let mut stream = signal(SignalKind::user_defined1()).unwrap();
 
     loop {
@@ -270,7 +279,7 @@ pub async fn rib_dump_handler(dgp_instance_state_handle: &Arc<Mutex<DgpInstanceS
     }
 }
 
-pub async fn route_builder(
+async fn route_builder(
     local_id: &NodeId,
     dgp_instance_state_handle: &Arc<Mutex<DgpInstanceState>>,
 ) -> ! {
@@ -360,8 +369,8 @@ pub async fn route_builder(
 }
 
 async fn peer_connect(
-    local_id: &NodeId,
-    dgp_instance_state_handle: &Arc<Mutex<DgpInstanceState>>,
+    local_id: NodeId,
+    dgp_instance_state_handle: Arc<Mutex<DgpInstanceState>>,
     ifindex: u32,
     peer_id: NodeId,
     name: String,
@@ -370,7 +379,7 @@ async fn peer_connect(
     let mut dgp_shutdown_feedback_tx = None;
 
     tokio::select! {
-        _ = connect_peer(local_id, dgp_instance_state_handle, ifindex, &peer_id, &name) => {},
+        _ = connect_peer(&local_id, &dgp_instance_state_handle, ifindex, &peer_id, &name) => {},
         ret = dgp_shutdown_rx => dgp_shutdown_feedback_tx = Some(ret),
     }
 
@@ -379,8 +388,8 @@ async fn peer_connect(
 }
 
 async fn peer_listen(
-    local_id: &NodeId,
-    dgp_instance_state_handle: &Arc<Mutex<DgpInstanceState>>,
+    local_id: NodeId,
+    dgp_instance_state_handle: Arc<Mutex<DgpInstanceState>>,
     ifindex: u32,
     peer_id: NodeId,
     name: String,
@@ -389,7 +398,7 @@ async fn peer_listen(
     let mut dgp_shutdown_feedback_tx = None;
 
     tokio::select! {
-        _ = listen_peer(local_id, dgp_instance_state_handle, ifindex, &peer_id, &name) => {},
+        _ = listen_peer(&local_id, &dgp_instance_state_handle, ifindex, &peer_id, &name) => {},
         ret = dgp_shutdown_rx => dgp_shutdown_feedback_tx = Some(ret),
     }
 
