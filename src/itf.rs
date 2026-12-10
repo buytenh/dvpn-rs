@@ -17,7 +17,12 @@
  * Boston, MA 02110-1301, USA.
  */
 
-use std::{io::Error, net::Ipv6Addr, process::Command};
+use std::{
+    fs::File,
+    io::{Error, Write},
+    net::Ipv6Addr,
+    process::Command,
+};
 
 use tracing::trace;
 
@@ -41,6 +46,16 @@ impl CommandRun for Command {
             }
         })
     }
+}
+
+pub fn add_v6_addr(itf: &str, addr: &Ipv6Addr, prefix_len: u8) -> Result<(), Error> {
+    Command::new("ip")
+        .arg("addr")
+        .arg("add")
+        .arg(format!("{}/{}", addr, prefix_len))
+        .arg("dev")
+        .arg(itf)
+        .run()
 }
 
 pub fn add_v6_route_direct(addr: &Ipv6Addr, itf: &str) -> Result<(), Error> {
@@ -71,4 +86,39 @@ pub fn del_v6_route_direct(addr: &Ipv6Addr, itf: &str) -> Result<(), Error> {
         .arg("dev")
         .arg(itf)
         .run()
+}
+
+pub fn set_mtu(itf: &str, mtu: i32) -> Result<(), Error> {
+    Command::new("ip")
+        .arg("link")
+        .arg("set")
+        .arg(itf)
+        .arg("mtu")
+        .arg(format!("{}", mtu))
+        .run()
+}
+
+pub fn set_unmanaged(itf: &str) -> Result<(), Error> {
+    Command::new("nmcli")
+        .arg("dev")
+        .arg("set")
+        .arg(itf)
+        .arg("managed")
+        .arg("no")
+        .run()
+}
+
+pub fn set_up(itf: &str) -> Result<(), Error> {
+    Command::new("ip")
+        .arg("link")
+        .arg("set")
+        .arg(itf)
+        .arg("up")
+        .run()?;
+
+    File::create(format!("/proc/sys/net/ipv6/conf/{}/disable_ipv6", itf))?.write_all(b"0")?;
+
+    File::create(format!("/proc/sys/net/ipv6/conf/{}/forwarding", itf))?.write_all(b"1")?;
+
+    Ok(())
 }

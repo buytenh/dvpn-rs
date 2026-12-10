@@ -63,8 +63,8 @@ where
         match Pin::new(&mut self.futures).poll_next(cx) {
             Poll::Ready(None) => {
                 match &mut self.waker {
-                    Some(waker) => waker.clone_from(cx.waker()),
                     None => self.waker = Some(cx.waker().clone()),
+                    Some(waker) => waker.clone_from(cx.waker()),
                 }
 
                 Poll::Pending

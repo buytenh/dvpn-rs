@@ -17,44 +17,44 @@
  * Boston, MA 02110-1301, USA.
  */
 
-use std::{
-    fs::File,
-    io::{Error, Write},
-    net::IpAddr,
-};
+use std::io::Error;
 
 use tokio_tun::Tun;
 
-use crate::NodeId;
+use crate::{NodeId, itf};
 
 pub const ANCHOR_INTERFACE: &str = "dvpnaddr";
 
 pub fn new_addr_anchor(local_id: &NodeId) -> Result<Tun, Error> {
-    Tun::builder()
+    let tun = Tun::builder()
         .name(ANCHOR_INTERFACE)
-        .address(IpAddr::V6(local_id.to_orchid()), 128)
-        .up()
         .build_one()
         .map_err(|err| {
             Error::other(format!(
                 "Error building address anchor TUN interface: {}",
                 err
             ))
-        })
+        })?;
+
+    itf::set_unmanaged(tun.name())?;
+    itf::set_up(tun.name())?;
+    itf::add_v6_addr(tun.name(), &local_id.to_orchid(), 128)?;
+
+    Ok(tun)
 }
 
 pub fn new(template: &str, mtu: i32, local_id: &NodeId) -> Result<Tun, Error> {
     let tun = Tun::builder()
         .name(template)
-        .address(IpAddr::V6(local_id.to_link_local()), 10)
-        .address(IpAddr::V6(local_id.to_orchid()), 128)
-        .mtu(mtu)
         .packet_info()
-        .up()
         .build_one()
         .map_err(|err| Error::other(format!("Error building TUN interface: {}", err)))?;
 
-    File::create(format!("/proc/sys/net/ipv6/conf/{}/forwarding", tun.name()))?.write_all(b"1")?;
+    itf::set_unmanaged(tun.name())?;
+    itf::set_mtu(tun.name(), mtu)?;
+    itf::set_up(tun.name())?;
+    itf::add_v6_addr(tun.name(), &local_id.to_orchid(), 128)?;
+    itf::add_v6_addr(tun.name(), &local_id.to_link_local(), 10)?;
 
     Ok(tun)
 }
