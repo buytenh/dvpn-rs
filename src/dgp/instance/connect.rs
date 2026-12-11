@@ -44,9 +44,9 @@ use crate::{
 pub async fn connect_peer(
     local_id: &NodeId,
     dgp_instance_state_handle: &Arc<Mutex<DgpInstanceState>>,
-    name: &str,
-    peer_id: &NodeId,
     ifindex: u32,
+    peer_id: &NodeId,
+    name: &str,
 ) -> ! {
     let local_addr = SocketAddr::V6(SocketAddrV6::new(
         local_id.to_link_local(),

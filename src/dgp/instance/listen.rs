@@ -41,9 +41,9 @@ use crate::{
 pub async fn listen_peer(
     local_id: &NodeId,
     dgp_instance_state_handle: &Arc<Mutex<DgpInstanceState>>,
-    name: &str,
-    peer_id: &NodeId,
     ifindex: u32,
+    peer_id: &NodeId,
+    name: &str,
 ) -> ! {
     let listening_socket = TcpSocket::new_v6().unwrap();
 

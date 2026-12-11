@@ -45,15 +45,15 @@ use crate::{
 #[derive(Debug)]
 pub enum DgpCommand {
     Connect {
-        name: String,
-        peer_id: NodeId,
         ifindex: u32,
+        peer_id: NodeId,
+        name: String,
         dgp_shutdown_rx: tokio_oneshot::Receiver<std_oneshot::Sender<()>>,
     },
     Listen {
-        name: String,
-        peer_id: NodeId,
         ifindex: u32,
+        peer_id: NodeId,
+        name: String,
         dgp_shutdown_rx: tokio_oneshot::Receiver<std_oneshot::Sender<()>>,
     },
 }
@@ -103,32 +103,32 @@ pub async fn dgp_task(
             Ok(None) => {}
             Ok(Some(cmd)) => match cmd {
                 DgpCommand::Connect {
-                    name,
-                    peer_id,
                     ifindex,
+                    peer_id,
+                    name,
                     dgp_shutdown_rx,
                 } => {
                     connects.push(peer_connect(
                         &local_id,
                         &dgp_instance_state_handle,
-                        name,
-                        peer_id,
                         ifindex,
+                        peer_id,
+                        name,
                         dgp_shutdown_rx,
                     ));
                 }
                 DgpCommand::Listen {
-                    name,
-                    peer_id,
                     ifindex,
+                    peer_id,
+                    name,
                     dgp_shutdown_rx,
                 } => {
                     listens.push(peer_listen(
                         &local_id,
                         &dgp_instance_state_handle,
-                        name,
-                        peer_id,
                         ifindex,
+                        peer_id,
+                        name,
                         dgp_shutdown_rx,
                     ));
                 }
@@ -172,14 +172,16 @@ pub async fn filter_builder(
         let mut dgp_instance_state = dgp_instance_state_handle.lock().unwrap();
 
         let mut new_filters = dgp_instance_state
-            .peer_state
+            .peer_interfaces
             .iter()
-            .map(|(peer_id, direct_peer)| {
+            .map(|(ifindex, peer_interface)| {
+                let peer_id = &peer_interface.peer_id;
+
                 let ingress_filter = Arc::new(IngressFilter::new(
                     &dgp_instance_state.loc_rib,
                     local_id,
                     peer_id,
-                    direct_peer.peer_type,
+                    peer_interface.peer_type,
                 ));
 
                 if false {
@@ -190,20 +192,20 @@ pub async fn filter_builder(
                     println!("{}", ingress_filter.display(&dgp_instance_state.loc_rib));
                 }
 
-                (*peer_id, ingress_filter)
+                (*ifindex, ingress_filter)
             })
-            .collect::<BTreeMap<NodeId, Arc<IngressFilter>>>();
+            .collect::<BTreeMap<u32, Arc<IngressFilter>>>();
 
-        for (peer_id, direct_peer) in &mut dgp_instance_state.peer_state {
-            let ingress_filter = new_filters.remove(peer_id).unwrap();
+        for (ifindex, peer_interface) in &mut dgp_instance_state.peer_interfaces {
+            let ingress_filter = new_filters.remove(ifindex).unwrap();
 
-            direct_peer
+            peer_interface
                 .filter_versions
                 .retain(|filter| Arc::strong_count(filter) > 1);
 
-            direct_peer.filter_versions.push(ingress_filter.clone());
+            peer_interface.filter_versions.push(ingress_filter.clone());
 
-            let _ = direct_peer.ingress_filter_tx.send(ingress_filter);
+            let _ = peer_interface.ingress_filter_tx.send(ingress_filter);
         }
     }
 
@@ -307,10 +309,17 @@ pub async fn route_builder(
             .nexthop
             .into_iter()
             .filter_map(|(node_id, nexthop)| {
-                dgp_instance_state
-                    .peer_state
-                    .get(&nexthop)
-                    .map(|direct_peer| (node_id.to_orchid(), direct_peer.itf().to_owned()))
+                dgp_instance_state.peers.get(&nexthop).map(|peer| {
+                    (
+                        node_id.to_orchid(),
+                        dgp_instance_state
+                            .peer_interfaces
+                            .get(peer.interfaces.last().unwrap())
+                            .unwrap()
+                            .itf
+                            .clone(),
+                    )
+                })
             })
             .collect::<BTreeMap<Ipv6Addr, String>>();
 
@@ -353,15 +362,15 @@ pub async fn route_builder(
 async fn peer_connect(
     local_id: &NodeId,
     dgp_instance_state_handle: &Arc<Mutex<DgpInstanceState>>,
-    name: String,
-    peer_id: NodeId,
     ifindex: u32,
+    peer_id: NodeId,
+    name: String,
     dgp_shutdown_rx: tokio_oneshot::Receiver<std_oneshot::Sender<()>>,
 ) {
     let mut dgp_shutdown_feedback_tx = None;
 
     tokio::select! {
-        _ = connect_peer(local_id, dgp_instance_state_handle, &name, &peer_id, ifindex) => {},
+        _ = connect_peer(local_id, dgp_instance_state_handle, ifindex, &peer_id, &name) => {},
         ret = dgp_shutdown_rx => dgp_shutdown_feedback_tx = Some(ret),
     }
 
@@ -372,15 +381,15 @@ async fn peer_connect(
 async fn peer_listen(
     local_id: &NodeId,
     dgp_instance_state_handle: &Arc<Mutex<DgpInstanceState>>,
-    name: String,
-    peer_id: NodeId,
     ifindex: u32,
+    peer_id: NodeId,
+    name: String,
     dgp_shutdown_rx: tokio_oneshot::Receiver<std_oneshot::Sender<()>>,
 ) {
     let mut dgp_shutdown_feedback_tx = None;
 
     tokio::select! {
-        _ = listen_peer(local_id, dgp_instance_state_handle, &name, &peer_id, ifindex) => {},
+        _ = listen_peer(local_id, dgp_instance_state_handle, ifindex, &peer_id, &name) => {},
         ret = dgp_shutdown_rx => dgp_shutdown_feedback_tx = Some(ret),
     }
 

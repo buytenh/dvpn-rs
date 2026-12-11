@@ -202,7 +202,7 @@ impl<'a, T: LsaCollection> Graph for &'a T {
                         if let Some(to_lsa) = self.best_lsa(to_id)
                             && let Some(reverse) = to_lsa.peer_info(from.node)
                         {
-                            let agreed = forward.peer_type.agree(reverse.peer_type);
+                            let agreed = forward.peer_type.agree_reverse(reverse.peer_type);
 
                             // F_transit -> T_transit [-> T_nontransit] iff transit or ipeer
                             if !from.transit_forgone && agreed.is_transit() {

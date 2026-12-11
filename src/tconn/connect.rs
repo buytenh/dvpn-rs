@@ -191,18 +191,11 @@ pub async fn try_connect(
         "created tun interface"
     );
 
-    // Drop order: peer_handle before tconn_shutdown_rx (implicit as
-    // tconn_shutdown_rx is declared earlier)
-    let (ingress_filter_rx, tconn_shutdown_rx, mut peer_handle) = dgp_instance
-        .new_direct_peer(name, peer_id, tun.name(), ifindex, true, peer_type)
+    let (ingress_filter_rx, peer_interface_handle) = dgp_instance
+        .new_peer_interface(ifindex, tun.name(), peer_id, name, true, peer_type)
         .await;
 
     tokio::select! {
-        tconn_shutdown_feedback_tx = tconn_shutdown_rx => {
-            // Drop order: peer_handle before tconn_shutdown_feedback_tx
-            drop(peer_handle);
-            drop(tconn_shutdown_feedback_tx);
-        },
         ret = bridge_tun(tls_stream, &tun, tconn_protocol, ingress_filter_rx) => {
             if let Err(err) = ret {
                 debug!(
@@ -219,7 +212,7 @@ pub async fn try_connect(
         },
         _ = rtt_monitor(
             raw_fd,
-            &mut peer_handle,
+            &peer_interface_handle,
             |previous_metric, metric, removed_sample, rtts| {
                 info!(
                     ?local_id,

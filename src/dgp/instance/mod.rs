@@ -1,6 +1,6 @@
 /*
  * dvpn, a multipoint vpn implementation
- * Copyright (C) 2024 Lennert Buytenhek
+ * Copyright (C) 2024, 2026 Lennert Buytenhek
  *
  * This library is free software; you can redistribute it and/or modify
  * it under the terms of the GNU Lesser General Public License version
@@ -18,51 +18,70 @@
  */
 
 mod connect;
-mod direct_peer;
 mod dns_server;
 mod listen;
 mod monitor;
+mod peer_interface;
 mod session;
 mod task;
 mod writer;
 
 use std::{
-    collections::BTreeMap,
+    collections::{BTreeMap, BTreeSet},
     net::Ipv6Addr,
     sync::{Arc, Mutex},
 };
 
 pub use connect::connect_peer;
-pub use direct_peer::{DirectPeer, DirectPeerHandle};
 pub use dns_server::dns_server;
 pub use listen::listen_peer;
 pub use monitor::monitor;
 use openssl::pkey::{PKey, Private};
+pub use peer_interface::PeerInterfaceHandle;
 pub use session::session;
+use smallvec::SmallVec;
+use task::{DgpCommand, dgp_task};
 use tokio::sync::{mpsc, watch};
 pub use writer::writer;
 
 use crate::{
-    NodeId,
-    dgp::instance::task::{DgpCommand, dgp_task},
-    lsa::{Lsa, Valid, valid::Local},
-    rib::LocRib,
+    NodeId, PeerType,
+    lsa::{Lsa, PeerInfo, Valid, valid::Local},
+    rib::{IngressFilter, LocRib},
 };
 
 #[derive(Clone)]
 pub struct DgpInstance {
-    pub local_id: NodeId,
-    pub dgp_command_tx: mpsc::Sender<DgpCommand>,
-    pub local_lsa_update_tx: watch::Sender<()>,
-    pub dgp_instance_state_handle: Arc<Mutex<DgpInstanceState>>,
+    local_id: NodeId,
+    dgp_command_tx: mpsc::Sender<DgpCommand>,
+    local_lsa_update_tx: watch::Sender<()>,
+    dgp_instance_state_handle: Arc<Mutex<DgpInstanceState>>,
 }
 
 pub struct DgpInstanceState {
-    pub loc_rib: LocRib,
-    pub local_lsa: Lsa<Valid<Local>>,
-    pub peer_state: BTreeMap<NodeId, DirectPeer>,
-    pub routes_installed: BTreeMap<Ipv6Addr, String>,
+    loc_rib: LocRib,
+    local_lsa: Lsa<Valid<Local>>,
+    peer_interfaces: BTreeMap<u32, PeerInterface>,
+    peers: BTreeMap<NodeId, Peer>,
+    routes_installed: BTreeMap<Ipv6Addr, String>,
 }
+
+pub struct PeerInterface {
+    itf: String,
+    peer_id: NodeId,
+    metric: Option<u16>,
+    peer_type: PeerType,
+    filter_versions: SmallVec<[Arc<IngressFilter>; 3]>,
+    ingress_filter_tx: watch::Sender<Arc<IngressFilter>>,
+}
+
+#[derive(Default)]
+pub struct Peer {
+    installed_lsa_params: Option<(u16, PeerType)>,
+    interfaces: BTreeSet<u32>,
+}
+
+pub const METRIC_UNKNOWN: u16 = 10000;
 
 impl DgpInstance {
     pub fn new(
@@ -84,7 +103,8 @@ impl DgpInstance {
         let dgp_instance_state_handle = Arc::new(Mutex::new(DgpInstanceState {
             loc_rib,
             local_lsa,
-            peer_state: BTreeMap::new(),
+            peer_interfaces: BTreeMap::new(),
+            peers: BTreeMap::new(),
             routes_installed: BTreeMap::new(),
         }));
 
@@ -106,5 +126,39 @@ impl DgpInstance {
         );
 
         (dgp_instance, task)
+    }
+
+    fn check_update_peer_lsa_params(
+        &self,
+        peer_id: &NodeId,
+        local_lsa: &mut Lsa<Valid<Local>>,
+        peer_interfaces: &BTreeMap<u32, PeerInterface>,
+        peer: &mut Peer,
+    ) {
+        let new_params = peer
+            .interfaces
+            .iter()
+            .map(|ifindex| peer_interfaces.get(ifindex).unwrap())
+            .map(|peer_interface| {
+                (
+                    peer_interface.metric.unwrap_or(METRIC_UNKNOWN),
+                    peer_interface.peer_type,
+                )
+            })
+            .reduce(|(a_metric, a_peer_type), (b_metric, b_peer_type)| {
+                (a_metric.min(b_metric), a_peer_type.common(b_peer_type))
+            });
+
+        if peer.installed_lsa_params != new_params {
+            if let Some((metric, peer_type)) = new_params {
+                local_lsa.add_peer(peer_id, &PeerInfo { metric, peer_type });
+            } else if peer.installed_lsa_params.is_some() {
+                local_lsa.del_peer(peer_id);
+            }
+
+            peer.installed_lsa_params = new_params;
+
+            self.schedule_local_lsa_update();
+        }
     }
 }

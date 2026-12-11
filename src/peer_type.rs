@@ -53,25 +53,29 @@ impl PeerType {
         }
     }
 
-    pub fn agree(&self, reverse: Self) -> Self {
-        match (self, reverse) {
+    pub fn common(&self, other: Self) -> Self {
+        match (self, other) {
             (PeerType::Epeer, PeerType::Epeer) => PeerType::Epeer,
             (PeerType::Epeer, PeerType::Customer) => PeerType::Epeer,
             (PeerType::Epeer, PeerType::Transit) => PeerType::Epeer,
             (PeerType::Epeer, PeerType::Ipeer) => PeerType::Epeer,
             (PeerType::Customer, PeerType::Epeer) => PeerType::Epeer,
-            (PeerType::Customer, PeerType::Customer) => PeerType::Epeer,
-            (PeerType::Customer, PeerType::Transit) => PeerType::Customer,
+            (PeerType::Customer, PeerType::Customer) => PeerType::Customer,
+            (PeerType::Customer, PeerType::Transit) => PeerType::Epeer,
             (PeerType::Customer, PeerType::Ipeer) => PeerType::Customer,
             (PeerType::Transit, PeerType::Epeer) => PeerType::Epeer,
-            (PeerType::Transit, PeerType::Customer) => PeerType::Transit,
-            (PeerType::Transit, PeerType::Transit) => PeerType::Epeer,
+            (PeerType::Transit, PeerType::Customer) => PeerType::Epeer,
+            (PeerType::Transit, PeerType::Transit) => PeerType::Transit,
             (PeerType::Transit, PeerType::Ipeer) => PeerType::Transit,
             (PeerType::Ipeer, PeerType::Epeer) => PeerType::Epeer,
-            (PeerType::Ipeer, PeerType::Customer) => PeerType::Transit,
-            (PeerType::Ipeer, PeerType::Transit) => PeerType::Customer,
+            (PeerType::Ipeer, PeerType::Customer) => PeerType::Customer,
+            (PeerType::Ipeer, PeerType::Transit) => PeerType::Transit,
             (PeerType::Ipeer, PeerType::Ipeer) => PeerType::Ipeer,
         }
+    }
+
+    pub fn agree_reverse(&self, reverse: Self) -> Self {
+        self.common(reverse.reverse())
     }
 }
 
@@ -87,23 +91,16 @@ mod test {
     ];
 
     #[test]
-    fn test_agree() {
-        for forward in &ALL {
-            let forward_is_customer = forward.is_customer();
-            let forward_is_transit = forward.is_transit();
+    fn test_common() {
+        for a in &ALL {
+            let a_is_customer = a.is_customer();
+            let a_is_transit = a.is_transit();
 
-            for backward in &ALL {
-                let agreed = forward.agree(*backward);
+            for b in &ALL {
+                let common = a.common(*b);
 
-                assert_eq!(
-                    agreed.is_customer(),
-                    forward_is_customer && backward.is_transit()
-                );
-
-                assert_eq!(
-                    agreed.is_transit(),
-                    forward_is_transit && backward.is_customer()
-                );
+                assert_eq!(common.is_customer(), a_is_customer && b.is_customer());
+                assert_eq!(common.is_transit(), a_is_transit && b.is_transit());
             }
         }
     }
