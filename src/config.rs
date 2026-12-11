@@ -18,7 +18,7 @@
  */
 
 use std::{
-    collections::BTreeMap,
+    collections::{BTreeMap, btree_map::Entry},
     fmt::Debug,
     fs::read,
     io::Error,
@@ -68,43 +68,53 @@ impl Config {
             Some(key) => NodeId::from_pkey(key)?,
         };
 
-        state
-            .fingerprints
-            .entry(local_id)
-            .or_default()
-            .insert(0, Fingerprint::Local);
-
         let mut connect_entries = BTreeMap::new();
+
         let mut listen_entries: BTreeMap<SocketAddr, BTreeMap<NodeId, (String, PeerType)>> =
             BTreeMap::new();
 
-        for (fingerprint, mut entries) in state.fingerprints {
-            if entries.len() > 1 {
+        for (fingerprint, entries) in state.fingerprints {
+            if fingerprint == local_id {
                 error!(
-                    ?fingerprint,
                     ?entries,
-                    "using only first configured peer entry for fingerprint"
+                    "ignoring configured peer entries for local node ID"
                 );
-            }
+            } else {
+                for entry in entries {
+                    match entry {
+                        Fingerprint::Connect {
+                            name,
+                            hostname,
+                            peer_type,
+                        } => {
+                            connect_entries.insert(name, (hostname, fingerprint, peer_type));
+                        }
+                        Fingerprint::Listen {
+                            name,
+                            listen_addr,
+                            peer_type,
+                        } => {
+                            let entry = listen_entries
+                                .entry(listen_addr)
+                                .or_default()
+                                .entry(fingerprint);
 
-            match entries.remove(0) {
-                Fingerprint::Local => {}
-                Fingerprint::Connect {
-                    name,
-                    hostname,
-                    peer_type,
-                } => {
-                    connect_entries.insert(name, (hostname, fingerprint, peer_type));
-                }
-                Fingerprint::Listen {
-                    name,
-                    listen_addr,
-                    peer_type,
-                } => {
-                    listen_entries
-                        .entry(listen_addr)
-                        .or_default()
-                        .insert(fingerprint, (name, peer_type));
+                            match entry {
+                                Entry::Vacant(vacant) => {
+                                    vacant.insert((name, peer_type));
+                                }
+                                Entry::Occupied(occupied) => {
+                                    error!(
+                                        ?listen_addr,
+                                        ?fingerprint,
+                                        previous = ?occupied.get(),
+                                        next = ?(name, peer_type),
+                                        "duplicate listen peer entry"
+                                    );
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -152,7 +162,6 @@ struct ConfigParseState {
 #[allow(dead_code)]
 #[derive(Debug)]
 enum Fingerprint {
-    Local,
     Connect {
         name: String,
         hostname: String,
