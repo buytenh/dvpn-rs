@@ -25,6 +25,7 @@ mod update;
 use std::{
     borrow::Cow,
     collections::BTreeMap,
+    fmt::{Debug, Display, Formatter},
     sync::{Arc, Mutex},
     time::Instant,
 };
@@ -48,7 +49,13 @@ pub struct LocRib {
 #[derive(Debug, Default)]
 struct LocRibLsaSet {
     highest_version_seen: u64,
-    lsas: MinHeap<NodeId, LocRibLsa>,
+    lsas: MinHeap<Originator, LocRibLsa>,
+}
+
+#[derive(Clone, Copy, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub struct Originator {
+    discriminator: u32,
+    peer_id: NodeId,
 }
 
 #[derive(Clone, Debug)]
@@ -103,6 +110,31 @@ impl LocRibLsaSet {
         }
 
         None
+    }
+}
+
+impl Originator {
+    pub fn new(discriminator: u32, peer_id: &NodeId) -> Originator {
+        Originator {
+            discriminator,
+            peer_id: *peer_id,
+        }
+    }
+
+    pub fn peer_id(&self) -> &NodeId {
+        &self.peer_id
+    }
+}
+
+impl Debug for Originator {
+    fn fmt(&self, f: &mut Formatter<'_>) -> Result<(), std::fmt::Error> {
+        write!(f, "{}/{}", self.discriminator, self.peer_id)
+    }
+}
+
+impl Display for Originator {
+    fn fmt(&self, f: &mut Formatter<'_>) -> Result<(), std::fmt::Error> {
+        write!(f, "{}/{}", self.discriminator, self.peer_id)
     }
 }
 

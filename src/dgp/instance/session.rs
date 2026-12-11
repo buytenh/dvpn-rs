@@ -25,27 +25,33 @@ use std::{
 use tokio::net::TcpStream;
 
 use crate::{
-    NodeId, dgp,
+    dgp,
     dgp::instance::{DgpInstanceState, writer},
+    rib::Originator,
 };
 
 pub async fn session(
     dgp_instance_state_handle: &Arc<Mutex<DgpInstanceState>>,
     mut stream: TcpStream,
     name: &str,
-    peer_id: &NodeId,
+    originator: &Originator,
 ) -> Result<(), Error> {
     let (read_half, write_half) = stream.split();
 
-    let reader = dgp::reader(read_half, name, peer_id, |updates| {
+    let reader = dgp::reader(read_half, name, originator, |updates| {
         dgp_instance_state_handle
             .lock()
             .unwrap()
             .loc_rib
-            .update_remote(peer_id, updates);
+            .update_remote(originator, updates);
     });
 
-    let writer = writer(dgp_instance_state_handle, write_half, name, Some(peer_id));
+    let writer = writer(
+        dgp_instance_state_handle,
+        write_half,
+        name,
+        Some(originator.peer_id()),
+    );
 
     tokio::select! {
         ret = reader => { ret },

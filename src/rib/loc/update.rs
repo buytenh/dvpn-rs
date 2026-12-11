@@ -19,7 +19,7 @@
 
 use std::{borrow::Cow, sync::Arc, time::Instant};
 
-use tracing::{debug, warn};
+use tracing::{debug, info, warn};
 
 use crate::{
     NODE_ID_LEN, NodeId,
@@ -30,7 +30,7 @@ use crate::{
     },
     rib::{
         LocRib, LsaUpdate,
-        loc::{LocRibLsa, LocRibLsaSet, LocRibSubscriber},
+        loc::{LocRibLsa, LocRibLsaSet, LocRibSubscriber, Originator},
     },
 };
 
@@ -44,25 +44,25 @@ impl LocRib {
 
         self.lsa_insert(
             &mut updates_out,
-            &local_id,
+            &Originator::new(0, &local_id),
             LocRibLsa::Valid(Arc::new(lsa), Instant::now()),
         );
 
         self.broadcast(updates_out);
     }
 
-    pub fn update_remote(&mut self, peer_id: &NodeId, updates_in: Vec<LsaUpdate<Remote>>) {
+    pub fn update_remote(&mut self, originator: &Originator, updates_in: Vec<LsaUpdate<Remote>>) {
         let mut updates_out = Vec::new();
 
         for update in updates_in {
             let (old_lsa, new_lsa) = update.split();
 
             if let Some(lsa) = new_lsa {
-                match self.check_remote_valid(peer_id, &lsa) {
+                match self.check_remote_valid(originator, &lsa) {
                     Ok(()) => {
                         self.lsa_insert(
                             &mut updates_out,
-                            peer_id,
+                            originator,
                             LocRibLsa::Valid(
                                 Arc::new((*lsa).clone().rib(&self.local_id)),
                                 Instant::now(),
@@ -70,9 +70,9 @@ impl LocRib {
                         );
                     }
                     Err(reject_reason) => {
-                        tracing::info!(
+                        info!(
                             local_id = ?self.local_id,
-                            ?peer_id,
+                            ?originator,
                             node_id = ?lsa.id(),
                             reject_reason = &*reject_reason,
                             "received invalid LSA from peer"
@@ -80,13 +80,13 @@ impl LocRib {
 
                         self.lsa_insert(
                             &mut updates_out,
-                            peer_id,
+                            originator,
                             LocRibLsa::Invalid(lsa, reject_reason),
                         );
                     }
                 }
             } else if let Some(lsa) = old_lsa {
-                self.lsa_delete(&mut updates_out, peer_id, lsa.id());
+                self.lsa_delete(&mut updates_out, originator, lsa.id());
             }
         }
 
@@ -95,7 +95,7 @@ impl LocRib {
 
     fn check_remote_valid(
         &self,
-        peer_id: &NodeId,
+        originator: &Originator,
         lsa: &Lsa<Valid<Remote>>,
     ) -> Result<(), Cow<'static, str>> {
         if self.local_id == *lsa.id() {
@@ -112,10 +112,10 @@ impl LocRib {
             return Err(format!("LSA ADV_PATH contains local node ID {}", self.local_id).into());
         }
 
-        if !adv_path.starts_with(&[*peer_id]) {
+        if !adv_path.starts_with(&[*originator.peer_id()]) {
             return Err(format!(
                 "LSA received from {} but ADV_PATH ends with {}",
-                peer_id, adv_path[0]
+                originator, adv_path[0]
             )
             .into());
         }
@@ -132,7 +132,7 @@ impl LocRib {
     fn lsa_insert(
         &mut self,
         updates_out: &mut Vec<LsaUpdate<Rib>>,
-        peer_id: &NodeId,
+        originator: &Originator,
         lsa: LocRibLsa,
     ) {
         let node_id = *lsa.id();
@@ -157,21 +157,21 @@ impl LocRib {
                 lsa_set.highest_version_seen = lsa.version();
             }
 
-            lsa_set.lsas.insert(*peer_id, lsa);
+            lsa_set.lsas.insert(*originator, lsa);
         });
     }
 
     fn lsa_delete(
         &mut self,
         updates_out: &mut Vec<LsaUpdate<Rib>>,
-        peer_id: &NodeId,
+        originator: &Originator,
         node_id: &NodeId,
     ) {
         self.lsa_op(updates_out, node_id, |lsa_set| {
-            if lsa_set.lsas.remove(peer_id).is_none() {
+            if lsa_set.lsas.remove(originator).is_none() {
                 panic!(
                     "LOC-RIB: Received spurious deletion from {} for {}",
-                    peer_id, node_id
+                    originator, node_id
                 );
             }
         });

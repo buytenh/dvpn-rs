@@ -38,6 +38,7 @@ use crate::{
         CONNECT_TIMEOUT, PORT,
         instance::{DgpInstanceState, session},
     },
+    rib::Originator,
 };
 
 pub async fn connect_peer(
@@ -56,13 +57,15 @@ pub async fn connect_peer(
 
     let remote_addr = SocketAddr::V6(SocketAddrV6::new(peer_id.to_link_local(), PORT, 0, ifindex));
 
+    let originator = Originator::new(ifindex, peer_id);
+
     loop {
         debug!(
             ?local_id,
             ?local_addr,
             name,
             ?remote_addr,
-            ?peer_id,
+            ?originator,
             "connecting"
         );
 
@@ -81,18 +84,18 @@ pub async fn connect_peer(
                     ?local_addr,
                     name,
                     ?remote_addr,
-                    ?peer_id,
+                    ?originator,
                     "connected"
                 );
 
-                let err = session(dgp_instance_state_handle, stream, name, peer_id).await;
+                let err = session(dgp_instance_state_handle, stream, name, &originator).await;
 
                 debug!(
                     ?local_id,
                     ?local_addr,
                     name,
                     ?remote_addr,
-                    ?peer_id,
+                    ?originator,
                     ?err,
                     "connection terminating"
                 );
@@ -103,7 +106,7 @@ pub async fn connect_peer(
                     ?local_addr,
                     name,
                     ?remote_addr,
-                    ?peer_id,
+                    ?originator,
                     ?err,
                     "connection error"
                 );

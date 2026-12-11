@@ -35,6 +35,7 @@ use crate::{
         PORT,
         instance::{DgpInstanceState, session},
     },
+    rib::Originator,
 };
 
 pub async fn listen_peer(
@@ -62,12 +63,14 @@ pub async fn listen_peer(
     let expected_remote_addr =
         SocketAddr::V6(SocketAddrV6::new(peer_id.to_link_local(), PORT, 0, ifindex));
 
+    let originator = Originator::new(ifindex, peer_id);
+
     debug!(
         ?local_id,
         name,
         ?local_addr,
         ifindex,
-        ?peer_id,
+        ?originator,
         ?expected_remote_addr,
         "listening for connections"
     );
@@ -83,7 +86,7 @@ pub async fn listen_peer(
                     name,
                     ?local_addr,
                     ifindex,
-                    ?peer_id,
+                    ?originator,
                     ?expected_remote_addr,
                     ?remote_addr,
                     "rejecting connection from unexpected peer address"
@@ -108,12 +111,12 @@ pub async fn listen_peer(
             name,
             ?local_addr,
             ifindex,
-            ?peer_id,
+            ?originator,
             ?remote_addr,
             "accepted connection from peer"
         );
 
-        let session = session(dgp_instance_state_handle, stream, name, peer_id);
+        let session = session(dgp_instance_state_handle, stream, name, &originator);
 
         let err = tokio::select! {
             ret = incoming_connections.next() => {
@@ -129,7 +132,7 @@ pub async fn listen_peer(
             name,
             ?local_addr,
             ifindex,
-            ?peer_id,
+            ?originator,
             ?remote_addr,
             ?err,
             "connection terminating"

@@ -36,11 +36,13 @@ use crate::{
     NodeId, dgp,
     dgp::{CONNECT_TIMEOUT, KEEPALIVE_INTERVAL, PORT},
     lsa::valid::Remote,
-    rib::LsaUpdate,
+    rib::{LsaUpdate, Originator},
 };
 
 pub async fn connect_monitor(peer_id: &NodeId, mut update: impl FnMut(Vec<LsaUpdate<Remote>>)) {
     let remote_addr = SocketAddr::new(IpAddr::V6(peer_id.to_orchid()), PORT);
+
+    let originator = Originator::new(0, peer_id);
 
     loop {
         debug!(?remote_addr, ?peer_id, "connecting");
@@ -54,7 +56,7 @@ pub async fn connect_monitor(peer_id: &NodeId, mut update: impl FnMut(Vec<LsaUpd
 
                 let (mut read_half, mut write_half) = stream.split();
 
-                let reader = dgp::reader(&mut read_half, "monitor", peer_id, &mut update);
+                let reader = dgp::reader(&mut read_half, "monitor", &originator, &mut update);
 
                 let writer = writer_dummy(&mut write_half);
 

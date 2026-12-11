@@ -28,7 +28,7 @@ mod lsa_update_set;
 pub use adj::AdjRibIn;
 pub use cspf::{CspfCollection, LsaCspfTree, NodePlane};
 pub use ingress_filter::IngressFilter;
-pub use loc::LocRib;
+pub use loc::{LocRib, Originator};
 pub use lsa_set::LsaSet;
 pub use lsa_update::LsaUpdate;
 pub use lsa_update_set::LsaUpdateSet;

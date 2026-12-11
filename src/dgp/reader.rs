@@ -30,10 +30,9 @@ use tokio::{
 use tracing::{debug, info, trace};
 
 use crate::{
-    NodeId,
     dgp::{KEEPALIVE_TIMEOUT, LsaReader},
     lsa::valid::Remote,
-    rib::{AdjRibIn, LsaUpdate},
+    rib::{AdjRibIn, LsaUpdate, Originator},
 };
 
 const BATCH_TIME: Duration = Duration::from_millis(100);
@@ -42,7 +41,7 @@ const BATCH_SIZE_CUTOFF: usize = 1048576;
 pub async fn reader(
     stream: impl AsyncRead + Unpin,
     name: &str,
-    peer_id: &NodeId,
+    originator: &Originator,
     update: impl FnMut(Vec<LsaUpdate<Remote>>),
 ) -> Result<(), Error> {
     let mut lsa_reader = LsaReader::new(stream);
@@ -58,7 +57,7 @@ pub async fn reader(
 
         match timeout(KEEPALIVE_TIMEOUT, lsa_reader.read()).await {
             Ok(Ok(None)) => {
-                trace!(name, ?peer_id, "received keepalive");
+                trace!(name, ?originator, "received keepalive");
 
                 continue;
             }
@@ -69,7 +68,7 @@ pub async fn reader(
 
                 debug!(
                     name,
-                    ?peer_id,
+                    ?originator,
                     id = ?lsa.id(),
                     version = format_args!("{:010x?}", lsa.version()),
                     lsa_serialised_length,
@@ -80,12 +79,12 @@ pub async fn reader(
                 updates.push(lsa);
             }
             Ok(Err(err)) => {
-                info!(name, ?peer_id, ?err, "receive error");
+                info!(name, ?originator, ?err, "receive error");
 
                 return Err(err);
             }
             Err(_) => {
-                debug!(name, ?peer_id, "keepalive timeout");
+                debug!(name, ?originator, "keepalive timeout");
 
                 return Err(Error::from(ErrorKind::TimedOut));
             }
@@ -98,7 +97,7 @@ pub async fn reader(
                 Ok(Ok(None)) => {
                     debug!(
                         name,
-                        ?peer_id,
+                        ?originator,
                         total_batch_size,
                         "received end of batch marker"
                     );
@@ -112,7 +111,7 @@ pub async fn reader(
 
                     debug!(
                         name,
-                        ?peer_id,
+                        ?originator,
                         id = ?lsa.id(),
                         version = format_args!("{:010x?}", lsa.version()),
                         lsa_serialised_length,
@@ -126,7 +125,7 @@ pub async fn reader(
                 }
                 Ok(Err(err)) => return Err(err),
                 Err(_) => {
-                    info!(name, ?peer_id, total_batch_size, "batch read timeout");
+                    info!(name, ?originator, total_batch_size, "batch read timeout");
 
                     break;
                 }
@@ -136,7 +135,7 @@ pub async fn reader(
         if total_batch_size >= BATCH_SIZE_CUTOFF {
             debug!(
                 name,
-                ?peer_id,
+                ?originator,
                 total_batch_size,
                 "splitting up oversized batch"
             );
