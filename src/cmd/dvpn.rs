@@ -50,25 +50,29 @@ pub async fn dvpn(config: Option<&str>) -> Result<(), Error> {
 
     let x509_certificate = Arc::new(cert::generate_self_signed(&pkey).unwrap());
 
-    let (dgp_instance, dgp_task) =
-        DgpInstance::new(&config.local_id, &pkey, config.node_name().as_deref());
+    let (dgp_instance, dgp_task) = DgpInstance::new(&config.local_id, &pkey, config.node_name());
     // TODO: move this to local select loop
     tokio::task::spawn_local(dgp_task);
 
     let mut connect_tasks = BTreeMap::new();
 
     for (name, (hostname, peer_id, peer_type)) in &config.connect_entries {
-        debug!(name, hostname, ?peer_id, "starting peer connect task");
+        debug!(
+            %name,
+            %hostname,
+            ?peer_id,
+            "starting peer connect task"
+        );
 
         let pkey = pkey.clone();
         let x509_certificate = x509_certificate.clone();
         let dgp_instance = dgp_instance.clone();
-        let name_ = name.to_string();
-        let hostname = hostname.to_string();
+        let name_ = name.clone();
+        let hostname = hostname.clone();
         let peer_id = *peer_id;
         let peer_type = *peer_type;
 
-        let join_handle = threaded_spawn(name, move || {
+        let join_handle = threaded_spawn(&**name, move || {
             tconn::connect(
                 config.local_id,
                 pkey,
@@ -116,7 +120,7 @@ pub async fn dvpn(config: Option<&str>) -> Result<(), Error> {
     eprintln!("SIGINT received, shutting down");
 
     for (name, join_handle) in connect_tasks {
-        debug!(name, "shutting down peer connect task");
+        debug!(%name, "shutting down peer connect task");
 
         join_handle.abort();
 

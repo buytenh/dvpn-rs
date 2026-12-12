@@ -33,12 +33,12 @@ use crate::{
 pub async fn session(
     dgp_instance_state_handle: &Arc<Mutex<DgpInstanceState>>,
     mut stream: TcpStream,
-    name: &str,
+    name: &Arc<str>,
     originator: &Originator,
 ) -> Result<(), Error> {
     let (read_half, write_half) = stream.split();
 
-    let reader = dgp::reader(read_half, name, originator, |updates| {
+    let reader = dgp::reader(read_half, name.clone(), originator, |updates| {
         dgp_instance_state_handle
             .lock()
             .unwrap()

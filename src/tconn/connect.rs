@@ -55,8 +55,8 @@ pub async fn connect(
     pkey: Arc<PKey<Private>>,
     x509_certificate: Arc<X509>,
     dgp_instance: DgpInstance,
-    name: String,
-    hostname: String,
+    name: Arc<str>,
+    hostname: Arc<str>,
     peer_id: NodeId,
     peer_type: PeerType,
 ) -> ! {
@@ -75,8 +75,8 @@ pub async fn connect(
         {
             warn!(
                 ?local_id,
-                name,
-                hostname,
+                %name,
+                %hostname,
                 ?peer_id,
                 ?peer_type,
                 ?err,
@@ -96,21 +96,21 @@ pub async fn try_connect(
     pkey: &Arc<PKey<Private>>,
     x509_certificate: &Arc<X509>,
     dgp_instance: &DgpInstance,
-    name: &str,
-    hostname: &str,
+    name: &Arc<str>,
+    hostname: &Arc<str>,
     peer_id: &NodeId,
     peer_type: PeerType,
 ) -> Result<(), Error> {
     debug!(
         ?local_id,
-        name,
-        hostname,
+        %name,
+        %hostname,
         ?peer_id,
         ?peer_type,
         "connecting"
     );
 
-    let stream = match timeout(CONNECT_TIMEOUT, TcpStream::connect(&hostname))
+    let stream = match timeout(CONNECT_TIMEOUT, TcpStream::connect(&**hostname))
         .await
         .unwrap_or(Err(Error::from(ErrorKind::TimedOut)))
     {
@@ -118,8 +118,8 @@ pub async fn try_connect(
         Err(err) => {
             debug!(
                 ?local_id,
-                name,
-                hostname,
+                %name,
+                %hostname,
                 ?peer_id,
                 ?peer_type,
                 ?err,
@@ -130,7 +130,14 @@ pub async fn try_connect(
         }
     };
 
-    debug!(?local_id, name, hostname, ?peer_id, ?peer_type, "connected");
+    debug!(
+        ?local_id,
+        %name,
+        %hostname,
+        ?peer_id,
+        ?peer_type,
+        "connected"
+    );
 
     stream.set_nodelay(true)?;
 
@@ -151,8 +158,8 @@ pub async fn try_connect(
     {
         debug!(
             ?local_id,
-            name,
-            hostname,
+            %name,
+            %hostname,
             ?peer_id,
             ?peer_type,
             ?err,
@@ -166,8 +173,8 @@ pub async fn try_connect(
 
     debug!(
         ?local_id,
-        name,
-        hostname,
+        %name,
+        %hostname,
         ?peer_id,
         ?peer_type,
         ?tconn_protocol,
@@ -182,8 +189,8 @@ pub async fn try_connect(
 
     debug!(
         ?local_id,
-        name,
-        hostname,
+        %name,
+        %hostname,
         ?peer_id,
         ?peer_type,
         itf = tun.name(),
@@ -200,8 +207,8 @@ pub async fn try_connect(
             if let Err(err) = ret {
                 debug!(
                     ?local_id,
-                    name,
-                    hostname,
+                    %name,
+                    %hostname,
                     ?peer_id,
                     ?peer_type,
                     itf = tun.name(),
@@ -216,8 +223,8 @@ pub async fn try_connect(
             |previous_metric, metric, removed_sample, rtts| {
                 info!(
                     ?local_id,
-                    name,
-                    hostname,
+                    %name,
+                    %hostname,
                     ?peer_id,
                     ?peer_type,
                     itf = tun.name(),

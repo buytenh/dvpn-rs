@@ -24,6 +24,7 @@ use std::{
     io::Error,
     net::{IpAddr, SocketAddr, hostname},
     str::FromStr,
+    sync::Arc,
 };
 
 use light_ini::{IniHandler, IniParser};
@@ -36,12 +37,14 @@ const DEFAULT_PORT: u16 = 19275;
 
 #[derive(Debug)]
 pub struct Config {
-    pub node_name: Option<String>,
+    pub node_name: Option<Box<str>>,
     pub local_id: NodeId,
     pub private_key: Option<PKey<Private>>,
-    pub connect_entries: BTreeMap<String, (String, NodeId, PeerType)>,
-    pub listen_entries: BTreeMap<SocketAddr, BTreeMap<NodeId, (String, PeerType)>>,
+    pub connect_entries: BTreeMap<Arc<str>, (Arc<str>, NodeId, PeerType)>,
+    pub listen_entries: BTreeMap<SocketAddr, ConfigListenEntries>,
 }
+
+pub type ConfigListenEntries = BTreeMap<NodeId, (Arc<str>, PeerType)>;
 
 impl Config {
     pub fn parse(file: Option<&str>) -> Result<Config, Error> {
@@ -59,19 +62,20 @@ impl Config {
 
         let node_name = state.node_name;
 
-        let private_key = read(state.private_key_file)
+        let private_key = read(&*state.private_key_file)
             .ok()
             .and_then(|key| PKey::private_key_from_pem(&key).ok());
 
         let local_id = match &private_key {
-            None => NodeId::from_pkey(&PKey::public_key_from_pem(&read(state.public_key_file)?)?)?,
+            None => {
+                NodeId::from_pkey(&PKey::public_key_from_pem(&read(&*state.public_key_file)?)?)?
+            }
             Some(key) => NodeId::from_pkey(key)?,
         };
 
         let mut connect_entries = BTreeMap::new();
 
-        let mut listen_entries: BTreeMap<SocketAddr, BTreeMap<NodeId, (String, PeerType)>> =
-            BTreeMap::new();
+        let mut listen_entries: BTreeMap<SocketAddr, ConfigListenEntries> = BTreeMap::new();
 
         for (fingerprint, entries) in state.fingerprints {
             if fingerprint == local_id {
@@ -128,7 +132,7 @@ impl Config {
         })
     }
 
-    pub fn node_name(&self) -> Option<String> {
+    pub fn node_name(&self) -> Option<Box<str>> {
         self.node_name
             .clone()
             .or_else(|| {
@@ -137,8 +141,8 @@ impl Config {
                     .ok()
                     .and_then(|os_str| os_str.try_into().ok())
                     .map(|hostname: &str| match hostname.split_once(".") {
-                        None => hostname.to_owned(),
-                        Some((first, _rest)) => first.to_owned(),
+                        None => hostname.into(),
+                        Some((first, _rest)) => first.into(),
                     })
             })
             .filter(|hostname| !hostname.is_empty())
@@ -147,13 +151,13 @@ impl Config {
 
 #[derive(Debug)]
 struct ConfigParseState {
-    node_name: Option<String>,
-    private_key_file: String,
-    public_key_file: String,
+    node_name: Option<Box<str>>,
+    private_key_file: Box<str>,
+    public_key_file: Box<str>,
     fingerprints: BTreeMap<NodeId, Vec<Fingerprint>>,
 
-    peer_section: Option<String>,
-    peer_connect: Option<String>,
+    peer_section: Option<Arc<str>>,
+    peer_connect: Option<Arc<str>>,
     peer_listen: Option<SocketAddr>,
     peer_fingerprint: Option<NodeId>,
     peer_type: Option<PeerType>,
@@ -163,12 +167,12 @@ struct ConfigParseState {
 #[derive(Debug)]
 enum Fingerprint {
     Connect {
-        name: String,
-        hostname: String,
+        name: Arc<str>,
+        hostname: Arc<str>,
         peer_type: PeerType,
     },
     Listen {
-        name: String,
+        name: Arc<str>,
         listen_addr: SocketAddr,
         peer_type: PeerType,
     },
@@ -178,8 +182,8 @@ impl ConfigParseState {
     fn new() -> Self {
         ConfigParseState {
             node_name: None,
-            private_key_file: "/etc/pki/tls/dvpn/dvpn.key".to_owned(),
-            public_key_file: "/etc/pki/tls/dvpn/dvpn.pub".to_owned(),
+            private_key_file: "/etc/pki/tls/dvpn/dvpn.key".into(),
+            public_key_file: "/etc/pki/tls/dvpn/dvpn.pub".into(),
             fingerprints: BTreeMap::new(),
 
             peer_section: None,
@@ -266,7 +270,7 @@ impl IniHandler for ConfigParseState {
     fn section(&mut self, name: &str) -> Result<(), Error> {
         self.check_flush_section()?;
 
-        self.peer_section = Some(name.to_owned());
+        self.peer_section = Some(name.into());
 
         Ok(())
     }
@@ -280,18 +284,18 @@ impl IniHandler for ConfigParseState {
         match &self.peer_section {
             None => {
                 if key.eq_ignore_ascii_case("NodeName") {
-                    self.node_name = Some(value.to_owned());
+                    self.node_name = Some(value.into());
                 } else if key.eq_ignore_ascii_case("PrivateKey") {
-                    self.private_key_file = value.to_owned();
+                    self.private_key_file = value.into();
                 } else if key.eq_ignore_ascii_case("PublicKey") {
-                    self.public_key_file = value.to_owned();
+                    self.public_key_file = value.into();
                 } else {
                     return Err(Error::other(format!("Unknown option {}={}", key, value)));
                 }
             }
             Some(peer_section) => {
                 if key.eq_ignore_ascii_case("Connect") {
-                    self.peer_connect = Some(value.to_owned());
+                    self.peer_connect = Some(value.into());
                 } else if key.eq_ignore_ascii_case("Listen") {
                     if let Ok(listen_addr) = SocketAddr::from_str(value) {
                         self.peer_listen = Some(listen_addr);

@@ -43,7 +43,7 @@ pub async fn listen_peer(
     dgp_instance_state_handle: Arc<Mutex<DgpInstanceState>>,
     ifindex: u32,
     peer_id: NodeId,
-    name: String,
+    name: Arc<str>,
 ) -> ! {
     let listening_socket = TcpSocket::new_v6().unwrap();
 
@@ -69,7 +69,7 @@ pub async fn listen_peer(
 
     debug!(
         ?local_id,
-        name,
+        %name,
         ?local_addr,
         ifindex,
         ?originator,
@@ -85,7 +85,7 @@ pub async fn listen_peer(
             if remote_addr != expected_remote_addr {
                 info!(
                     ?local_id,
-                    name,
+                    %name,
                     ?local_addr,
                     ifindex,
                     ?originator,
@@ -110,7 +110,7 @@ pub async fn listen_peer(
 
         debug!(
             ?local_id,
-            name,
+            %name,
             ?local_addr,
             ifindex,
             ?originator,
@@ -131,7 +131,7 @@ pub async fn listen_peer(
 
         debug!(
             ?local_id,
-            name,
+            %name,
             ?local_addr,
             ifindex,
             ?originator,

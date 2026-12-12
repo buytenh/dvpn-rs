@@ -44,7 +44,7 @@ pub mod tconn;
 mod threaded_spawn;
 pub mod tun;
 
-pub use config::Config;
+pub use config::{Config, ConfigListenEntries};
 pub use future_pool::FuturePool;
 pub use graph::{dijkstra, find_reachable_nodes};
 pub use minheap::MinHeap;

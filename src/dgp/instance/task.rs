@@ -46,12 +46,12 @@ pub enum DgpCommand {
     StartConnect {
         ifindex: u32,
         peer_id: NodeId,
-        name: String,
+        name: Arc<str>,
     },
     StartListen {
         ifindex: u32,
         peer_id: NodeId,
-        name: String,
+        name: Arc<str>,
     },
     Stop {
         ifindex: u32,
@@ -60,7 +60,7 @@ pub enum DgpCommand {
 
 pub async fn dgp_task(
     local_id: NodeId,
-    node_name: String,
+    node_name: Box<str>,
     dgp_command_rx: mpsc::UnboundedReceiver<DgpCommand>,
     local_lsa_update_rx: watch::Receiver<()>,
     dgp_instance_state_handle: Arc<Mutex<DgpInstanceState>>,
@@ -336,7 +336,7 @@ async fn route_builder(
                     )
                 })
             })
-            .collect::<BTreeMap<Ipv6Addr, String>>();
+            .collect::<BTreeMap<Ipv6Addr, Arc<str>>>();
 
         dgp_instance_state.routes_installed.retain(|addr, itf| {
             match routes_computed.remove(addr) {
@@ -348,7 +348,12 @@ async fn route_builder(
                 }
                 Some(itfnew) => {
                     if *itf != itfnew {
-                        debug!(?addr, itfold = itf, itfnew, "changing route nexthop");
+                        debug!(
+                            ?addr,
+                            itfold = %itf,
+                            %itfnew,
+                            "changing route nexthop"
+                        );
 
                         if itf::chg_v6_route_direct(addr, &itfnew).is_err() {
                             let _ = itf::add_v6_route_direct(addr, &itfnew);
@@ -361,7 +366,11 @@ async fn route_builder(
         });
 
         for (addr, itf) in routes_computed {
-            debug!(?addr, itf, "adding route to newly reachable destination");
+            debug!(
+                ?addr,
+                %itf,
+                "adding route to newly reachable destination"
+            );
 
             let _ = itf::add_v6_route_direct(&addr, &itf);
 

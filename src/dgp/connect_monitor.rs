@@ -56,7 +56,8 @@ pub async fn connect_monitor(peer_id: &NodeId, mut update: impl FnMut(Vec<LsaUpd
 
                 let (mut read_half, mut write_half) = stream.split();
 
-                let reader = dgp::reader(&mut read_half, "monitor", &originator, &mut update);
+                let reader =
+                    dgp::reader(&mut read_half, "monitor".into(), &originator, &mut update);
 
                 let writer = writer_dummy(&mut write_half);
 

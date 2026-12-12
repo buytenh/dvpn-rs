@@ -18,7 +18,6 @@
  */
 
 use std::{
-    collections::BTreeMap,
     io::{Error, ErrorKind},
     net::SocketAddr,
     os::fd::AsRawFd,
@@ -44,7 +43,7 @@ use tokio_openssl::SslStream;
 use tracing::{debug, info, warn};
 
 use crate::{
-    NodeId, PeerType,
+    ConfigListenEntries, NodeId,
     dgp::instance::DgpInstance,
     set_thread_name,
     tconn::{
@@ -59,7 +58,7 @@ pub async fn listen(
     x509_certificate: Arc<X509>,
     dgp_instance: DgpInstance,
     listen_addr: SocketAddr,
-    configured_peers: Arc<Mutex<BTreeMap<NodeId, (String, PeerType)>>>,
+    configured_peers: Arc<Mutex<ConfigListenEntries>>,
 ) -> ! {
     let listener = loop {
         match TcpListener::bind(&listen_addr).await {
@@ -123,7 +122,7 @@ async fn handle_incoming_connection_wrap(
     listen_addr: SocketAddr,
     stream: TcpStream,
     remote_addr: SocketAddr,
-    configured_peers: Arc<Mutex<BTreeMap<NodeId, (String, PeerType)>>>,
+    configured_peers: Arc<Mutex<ConfigListenEntries>>,
 ) {
     if let Err(err) = handle_incoming_connection(
         local_id,
@@ -156,7 +155,7 @@ async fn handle_incoming_connection(
     listen_addr: SocketAddr,
     stream: TcpStream,
     remote_addr: SocketAddr,
-    configured_peers: Arc<Mutex<BTreeMap<NodeId, (String, PeerType)>>>,
+    configured_peers: Arc<Mutex<ConfigListenEntries>>,
 ) -> Result<(), Error> {
     debug!(
         ?local_id,
@@ -222,14 +221,14 @@ async fn handle_incoming_connection(
         ?local_id,
         ?listen_addr,
         ?remote_addr,
-        name,
+        %name,
         ?peer_id,
         ?peer_type,
         ?tconn_protocol,
         "TLS handshake complete",
     );
 
-    set_thread_name(&name);
+    set_thread_name(&*name);
 
     let raw_fd = tls_stream.get_ref().get_ref().as_raw_fd();
 
@@ -241,7 +240,7 @@ async fn handle_incoming_connection(
         ?local_id,
         ?listen_addr,
         ?remote_addr,
-        name,
+        %name,
         ?peer_id,
         ?peer_type,
         itf = tun.name(),
@@ -260,7 +259,7 @@ async fn handle_incoming_connection(
                     ?local_id,
                     ?listen_addr,
                     ?remote_addr,
-                    name,
+                    %name,
                     ?peer_id,
                     ?peer_type,
                     itf = tun.name(),
@@ -277,7 +276,7 @@ async fn handle_incoming_connection(
                     ?local_id,
                     ?listen_addr,
                     ?remote_addr,
-                    name,
+                    %name,
                     ?peer_id,
                     ?peer_type,
                     itf = tun.name(),
@@ -297,7 +296,7 @@ async fn handle_incoming_connection(
 fn server_ssl_context(
     key: &PKey<Private>,
     x509_certificate: &X509,
-    configured_peers: Arc<Mutex<BTreeMap<NodeId, (String, PeerType)>>>,
+    configured_peers: Arc<Mutex<ConfigListenEntries>>,
 ) -> Result<SslContext, Error> {
     let mut builder = SslContextBuilder::new(SslMethod::tls_server())?;
 

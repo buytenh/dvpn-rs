@@ -46,7 +46,7 @@ pub async fn connect_peer(
     dgp_instance_state_handle: Arc<Mutex<DgpInstanceState>>,
     ifindex: u32,
     peer_id: NodeId,
-    name: String,
+    name: Arc<str>,
 ) -> ! {
     let local_addr = SocketAddr::V6(SocketAddrV6::new(
         local_id.to_link_local(),
@@ -63,7 +63,7 @@ pub async fn connect_peer(
         debug!(
             ?local_id,
             ?local_addr,
-            name,
+            %name,
             ?remote_addr,
             ?originator,
             "connecting"
@@ -82,7 +82,7 @@ pub async fn connect_peer(
                 debug!(
                     ?local_id,
                     ?local_addr,
-                    name,
+                    %name,
                     ?remote_addr,
                     ?originator,
                     "connected"
@@ -93,7 +93,7 @@ pub async fn connect_peer(
                 debug!(
                     ?local_id,
                     ?local_addr,
-                    name,
+                    %name,
                     ?remote_addr,
                     ?originator,
                     ?err,
@@ -104,7 +104,7 @@ pub async fn connect_peer(
                 debug!(
                     ?local_id,
                     ?local_addr,
-                    name,
+                    %name,
                     ?remote_addr,
                     ?originator,
                     ?err,

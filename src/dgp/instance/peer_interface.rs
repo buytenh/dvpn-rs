@@ -35,7 +35,7 @@ pub struct PeerInterfaceHandle<'a> {
     ifindex: u32,
     itf: &'a str,
     peer_id: &'a NodeId,
-    name: &'a str,
+    name: &'a Arc<str>,
 }
 
 impl DgpInstance {
@@ -44,7 +44,7 @@ impl DgpInstance {
         ifindex: u32,
         itf: &'a str,
         peer_id: &'a NodeId,
-        name: &'a str,
+        name: &'a Arc<str>,
         connect: bool,
         peer_type: PeerType,
     ) -> (watch::Receiver<Arc<IngressFilter>>, PeerInterfaceHandle<'a>) {
@@ -53,7 +53,7 @@ impl DgpInstance {
             ifindex,
             itf,
             ?peer_id,
-            name,
+            %name,
             connect,
             ?peer_type,
             "registering new peer interface",
@@ -76,7 +76,7 @@ impl DgpInstance {
             let (ingress_filter_tx, ingress_filter_rx) = watch::channel(ingress_filter);
 
             let peer_interface = PeerInterface {
-                itf: itf.to_owned(),
+                itf: itf.into(),
                 peer_id: *peer_id,
                 metric: None,
                 peer_type,
@@ -157,7 +157,7 @@ impl DgpInstance {
         dgp_instance_state
             .routes_installed
             .retain(|addr, itf_installed| {
-                if itf == itf_installed {
+                if *itf == **itf_installed {
                     debug!(
                         local_id = ?self.local_id,
                         ?addr,
@@ -185,7 +185,7 @@ impl PeerInterface {
 }
 
 impl<'a> PeerInterfaceHandle<'a> {
-    pub fn name(&self) -> &str {
+    pub fn name(&self) -> &Arc<str> {
         self.name
     }
 

@@ -63,11 +63,11 @@ pub struct DgpInstanceState {
     local_lsa: Lsa<Valid<Local>>,
     peer_interfaces: BTreeMap<u32, PeerInterface>,
     peers: BTreeMap<NodeId, Peer>,
-    routes_installed: BTreeMap<Ipv6Addr, String>,
+    routes_installed: BTreeMap<Ipv6Addr, Arc<str>>,
 }
 
 pub struct PeerInterface {
-    itf: String,
+    itf: Arc<str>,
     peer_id: NodeId,
     metric: Option<u16>,
     peer_type: PeerType,
@@ -87,7 +87,7 @@ impl DgpInstance {
     pub fn new(
         local_id: &NodeId,
         pkey: &PKey<Private>,
-        node_name: Option<&str>,
+        node_name: Option<Box<str>>,
     ) -> (Self, impl Future<Output = !> + use<>) {
         let local_id = *local_id;
 
@@ -97,7 +97,7 @@ impl DgpInstance {
 
         let mut loc_rib = LocRib::new(local_id);
 
-        let mut local_lsa = Lsa::<Valid<Local>>::new(pkey.clone(), node_name);
+        let mut local_lsa = Lsa::<Valid<Local>>::new(pkey.clone(), node_name.as_deref());
         loc_rib.update_local_lsa(local_lsa.sign());
 
         let dgp_instance_state_handle = Arc::new(Mutex::new(DgpInstanceState {
@@ -117,9 +117,7 @@ impl DgpInstance {
 
         let task = dgp_task(
             local_id,
-            node_name
-                .map(str::to_owned)
-                .unwrap_or_else(|| format!("z2bq{}", local_id)),
+            node_name.unwrap_or_else(|| format!("z2bq{}", local_id).into()),
             dgp_command_rx,
             local_lsa_update_rx,
             dgp_instance_state_handle,
@@ -128,26 +126,22 @@ impl DgpInstance {
         (dgp_instance, task)
     }
 
-    fn start_connect(&self, ifindex: u32, peer_id: &NodeId, name: impl Into<String>) {
-        let name = name.into();
-
+    fn start_connect(&self, ifindex: u32, peer_id: &NodeId, name: &Arc<str>) {
         self.dgp_command_tx
             .send(DgpCommand::StartConnect {
                 ifindex,
                 peer_id: *peer_id,
-                name,
+                name: name.clone(),
             })
             .unwrap();
     }
 
-    fn start_listen(&self, ifindex: u32, peer_id: &NodeId, name: impl Into<String>) {
-        let name = name.into();
-
+    fn start_listen(&self, ifindex: u32, peer_id: &NodeId, name: &Arc<str>) {
         self.dgp_command_tx
             .send(DgpCommand::StartListen {
                 ifindex,
                 peer_id: *peer_id,
-                name,
+                name: name.clone(),
             })
             .unwrap();
     }

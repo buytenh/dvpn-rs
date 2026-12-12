@@ -47,7 +47,7 @@ pub async fn rtt_monitor<'a>(
         let metric = rtts.iter().min().copied();
 
         trace!(
-            name = peer_interface_handle.name(),
+            name = %peer_interface_handle.name(),
             metric,
             removed_sample,
             ?rtts,

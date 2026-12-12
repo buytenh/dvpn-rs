@@ -19,8 +19,8 @@
 
 use std::ffi::CString;
 
-pub fn set_thread_name(name: impl Into<String>) {
-    if let Ok(name) = CString::new(name.into()) {
+pub fn set_thread_name(name: impl Into<Vec<u8>>) {
+    if let Ok(name) = CString::new(name) {
         unsafe {
             libc::pthread_setname_np(libc::pthread_self(), name.as_ptr());
         }
