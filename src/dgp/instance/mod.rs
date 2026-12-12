@@ -19,9 +19,12 @@
 
 mod connect;
 mod dns_server;
+mod filter_builder;
 mod listen;
+mod local_lsa_updater;
 mod monitor;
 mod peer_interface;
+mod route_builder;
 mod session;
 mod task;
 mod writer;
@@ -34,10 +37,13 @@ use std::{
 
 pub use connect::connect_peer;
 pub use dns_server::dns_server;
+use filter_builder::filter_builder;
 pub use listen::listen_peer;
+use local_lsa_updater::local_lsa_updater;
 pub use monitor::monitor;
 use openssl::pkey::{PKey, Private};
 pub use peer_interface::PeerInterfaceHandle;
+use route_builder::route_builder;
 pub use session::session;
 use smallvec::SmallVec;
 use task::{DgpCommand, dgp_task};
