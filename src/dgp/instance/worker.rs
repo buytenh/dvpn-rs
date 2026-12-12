@@ -19,6 +19,7 @@
 
 use std::{
     collections::BTreeMap,
+    io::Error,
     sync::{Arc, Mutex},
 };
 
@@ -38,17 +39,18 @@ use crate::{
     rtnetlink_monitor,
 };
 
-#[derive(Debug)]
 pub enum DgpCommand {
     StartConnect {
         ifindex: u32,
         peer_id: NodeId,
         name: Arc<str>,
+        metric_oracle: Box<dyn Fn() -> Result<u16, Error> + Send>,
     },
     StartListen {
         ifindex: u32,
         peer_id: NodeId,
         name: Arc<str>,
+        metric_oracle: Box<dyn Fn() -> Result<u16, Error> + Send>,
     },
     Stop {
         ifindex: u32,
@@ -135,6 +137,7 @@ async fn dgp_command_listener(
                 ifindex,
                 peer_id,
                 name,
+                metric_oracle,
             } => {
                 // TODO: wrangle TaskSet so that we can pass references
                 let abort_handle = dgp_sessions_spawn_handle
@@ -144,6 +147,7 @@ async fn dgp_command_listener(
                         ifindex,
                         peer_id,
                         name,
+                        metric_oracle,
                     ))
                     .unwrap();
 
@@ -153,6 +157,7 @@ async fn dgp_command_listener(
                 ifindex,
                 peer_id,
                 name,
+                metric_oracle,
             } => {
                 // TODO: wrangle TaskSet so that we can pass references
                 let abort_handle = dgp_sessions_spawn_handle
@@ -162,6 +167,7 @@ async fn dgp_command_listener(
                         ifindex,
                         peer_id,
                         name,
+                        metric_oracle,
                     ))
                     .unwrap();
 

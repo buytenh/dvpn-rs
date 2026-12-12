@@ -17,7 +17,7 @@
  * Boston, MA 02110-1301, USA.
  */
 
-use std::{collections::btree_map, sync::Arc};
+use std::{collections::btree_map, io::Error, sync::Arc};
 
 use tokio::sync::watch;
 use tracing::debug;
@@ -37,6 +37,7 @@ pub struct PeerInterfaceHandle<'a> {
 }
 
 impl DgpInstance {
+    #[allow(clippy::too_many_arguments)]
     pub async fn new_peer_interface<'a>(
         &'a self,
         ifindex: u32,
@@ -45,6 +46,7 @@ impl DgpInstance {
         name: &'a Arc<str>,
         connect: bool,
         config_peer_type: ConfigPeerType,
+        metric_oracle: impl Fn() -> Result<u16, Error> + Send + 'static,
     ) -> (watch::Receiver<Arc<IngressFilter>>, PeerInterfaceHandle<'a>) {
         debug!("registering new peer interface");
 
@@ -95,9 +97,9 @@ impl DgpInstance {
         };
 
         if connect {
-            self.start_connect(ifindex, peer_id, name);
+            self.start_connect(ifindex, peer_id, name, metric_oracle);
         } else {
-            self.start_listen(ifindex, peer_id, name);
+            self.start_listen(ifindex, peer_id, name, metric_oracle);
         }
 
         let peer_interface_handle = PeerInterfaceHandle {

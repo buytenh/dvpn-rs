@@ -38,6 +38,6 @@ pub use cert_verify::{key_ids, verify_callback};
 pub use connect::connect;
 pub use listen::listen;
 pub use mtu::tconn_mtu;
-pub use rtt::rtt_monitor;
+pub use rtt::tcp_rtt;
 
 const HANDSHAKE_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(15);

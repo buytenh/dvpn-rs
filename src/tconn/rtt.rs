@@ -17,53 +17,9 @@
  * Boston, MA 02110-1301, USA.
  */
 
-use std::{
-    collections::VecDeque,
-    io::Error,
-    mem,
-    mem::offset_of,
-    os::fd::{AsRawFd, RawFd},
-    time::Duration,
-};
+use std::{io::Error, mem, mem::offset_of, os::fd::AsRawFd};
 
-use tokio::time::sleep;
-use tracing::trace;
-
-use crate::dgp::instance::PeerInterfaceHandle;
-
-const SAMPLE_INTERVAL: Duration = Duration::from_secs(10);
-const NUM_SAMPLES: usize = 45;
-
-pub async fn rtt_monitor<'a>(
-    stream: impl AsRawFd,
-    peer_interface_handle: &PeerInterfaceHandle<'a>,
-    log_metric_change: impl Fn(Option<u16>, Option<u16>, Option<u16>, &VecDeque<u16>),
-) {
-    let mut rtts = VecDeque::new();
-
-    loop {
-        sleep(SAMPLE_INTERVAL).await;
-
-        let removed_sample = if rtts.len() >= NUM_SAMPLES {
-            rtts.pop_front()
-        } else {
-            None
-        };
-        rtts.push_back(tcp_rtt(stream.as_raw_fd()).unwrap());
-
-        let metric = rtts.iter().min().copied();
-
-        trace!(metric, removed_sample, ?rtts, "RTT sampled");
-
-        let previous_metric = peer_interface_handle.update_metric(metric);
-
-        if previous_metric != metric {
-            log_metric_change(previous_metric, metric, removed_sample, &rtts);
-        }
-    }
-}
-
-fn tcp_rtt(raw_fd: RawFd) -> Result<u16, Error> {
+pub fn tcp_rtt(stream: &impl AsRawFd) -> Result<u16, Error> {
     // SAFETY: libc::tcp_info contains only u{8,16,32,64} members
     let mut info: libc::tcp_info = unsafe { mem::zeroed() };
 
@@ -71,7 +27,7 @@ fn tcp_rtt(raw_fd: RawFd) -> Result<u16, Error> {
 
     let res = unsafe {
         libc::getsockopt(
-            raw_fd,
+            stream.as_raw_fd(),
             libc::SOL_TCP,
             libc::TCP_INFO,
             &mut info as *mut libc::tcp_info as *mut libc::c_void,

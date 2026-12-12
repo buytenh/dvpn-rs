@@ -37,13 +37,17 @@ use crate::{
     },
 };
 
-#[instrument(level = "info", skip(local_id, dgp_instance_state_handle))]
+#[instrument(
+    level = "info",
+    skip(local_id, dgp_instance_state_handle, metric_oracle)
+)]
 pub async fn listen(
     local_id: NodeId,
     dgp_instance_state_handle: Arc<Mutex<DgpInstanceState>>,
     ifindex: u32,
     peer_id: NodeId,
     name: Arc<str>,
+    metric_oracle: Box<dyn Fn() -> Result<u16, Error> + Send>,
 ) -> ! {
     // We don't log {local,expected_remote}_addr since that makes the trace output unwieldy
 
@@ -103,7 +107,14 @@ pub async fn listen(
 
         debug!(?local_addr, ?remote_addr, "accepted connection from peer");
 
-        let session = session(&dgp_instance_state_handle, stream, ifindex, &peer_id, name);
+        let session = session(
+            &dgp_instance_state_handle,
+            stream,
+            ifindex,
+            &peer_id,
+            name,
+            &metric_oracle,
+        );
 
         let err = tokio::select! {
             ret = incoming_connections.next() => {

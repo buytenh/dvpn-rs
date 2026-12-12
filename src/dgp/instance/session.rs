@@ -18,19 +18,24 @@
  */
 
 use std::{
+    collections::VecDeque,
     io::Error,
     mem::DropGuard,
     sync::{Arc, Mutex},
+    time::Duration,
 };
 
-use tokio::net::TcpStream;
-use tracing::instrument;
+use tokio::{net::TcpStream, time::sleep};
+use tracing::{debug, instrument, trace};
 
 use crate::{
     NodeId, dgp,
     dgp::instance::{DgpInstanceState, writer},
     rib::Originator,
 };
+
+const SAMPLE_INTERVAL: Duration = Duration::from_secs(10);
+const NUM_SAMPLES: usize = 45;
 
 #[instrument(level = "info", skip_all)]
 pub async fn session(
@@ -39,6 +44,7 @@ pub async fn session(
     ifindex: u32,
     peer_id: &NodeId,
     name: &Arc<str>,
+    metric_oracle: &(dyn Fn() -> Result<u16, Error> + Send),
 ) -> Result<(), Error> {
     dgp_instance_state_handle
         .lock()
@@ -51,6 +57,40 @@ pub async fn session(
             .unwrap()
             .set_dgp_session_state(ifindex, peer_id, false);
     });
+
+    let metric_updater = async {
+        let mut metrics = VecDeque::with_capacity(NUM_SAMPLES);
+
+        loop {
+            sleep(SAMPLE_INTERVAL).await;
+
+            let removed_sample = if metrics.len() >= NUM_SAMPLES {
+                metrics.pop_front()
+            } else {
+                None
+            };
+            metrics.push_back(metric_oracle()?);
+
+            let metric = metrics.iter().min().copied();
+
+            trace!(metric, removed_sample, ?metrics, "metric sampled");
+
+            let previous_metric = dgp_instance_state_handle
+                .lock()
+                .unwrap()
+                .update_metric(ifindex, peer_id, metric);
+
+            if previous_metric != metric {
+                debug!(
+                    previous_metric,
+                    metric,
+                    removed_sample,
+                    ?metrics,
+                    "updating peer metric"
+                );
+            }
+        }
+    };
 
     let (read_half, write_half) = stream.split();
 
@@ -67,6 +107,7 @@ pub async fn session(
     let writer = writer(dgp_instance_state_handle, write_half, name, Some(peer_id));
 
     tokio::select! {
+        ret = metric_updater => { ret },
         ret = reader => { ret },
         ret = writer => { ret },
     }

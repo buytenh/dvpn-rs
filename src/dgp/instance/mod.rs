@@ -32,6 +32,7 @@ mod writer;
 
 use std::{
     collections::{BTreeMap, BTreeSet},
+    io::Error,
     net::Ipv6Addr,
     sync::{Arc, Mutex},
 };
@@ -141,22 +142,36 @@ impl DgpInstance {
         (dgp_instance, dgp_worker)
     }
 
-    fn start_connect(&self, ifindex: u32, peer_id: &NodeId, name: &Arc<str>) {
+    fn start_connect(
+        &self,
+        ifindex: u32,
+        peer_id: &NodeId,
+        name: &Arc<str>,
+        metric_oracle: impl Fn() -> Result<u16, Error> + Send + 'static,
+    ) {
         self.dgp_command_tx
             .send(DgpCommand::StartConnect {
                 ifindex,
                 peer_id: *peer_id,
                 name: name.clone(),
+                metric_oracle: Box::from(metric_oracle),
             })
             .unwrap();
     }
 
-    fn start_listen(&self, ifindex: u32, peer_id: &NodeId, name: &Arc<str>) {
+    fn start_listen(
+        &self,
+        ifindex: u32,
+        peer_id: &NodeId,
+        name: &Arc<str>,
+        metric_oracle: impl Fn() -> Result<u16, Error> + Send + 'static,
+    ) {
         self.dgp_command_tx
             .send(DgpCommand::StartListen {
                 ifindex,
                 peer_id: *peer_id,
                 name: name.clone(),
+                metric_oracle: Box::from(metric_oracle),
             })
             .unwrap();
     }
@@ -176,6 +191,25 @@ impl DgpInstanceState {
             self.check_update_peer_lsa_params(peer_id);
 
             let _ = self.route_rebuild_tx.send(());
+        }
+    }
+
+    fn update_metric(
+        &mut self,
+        ifindex: u32,
+        peer_id: &NodeId,
+        metric: Option<u16>,
+    ) -> Option<u16> {
+        if let Some(peer_interface) = self.peer_interfaces.get_mut(&ifindex) {
+            let previous_metric = peer_interface.metric;
+
+            peer_interface.metric = metric;
+
+            self.check_update_peer_lsa_params(peer_id);
+
+            previous_metric
+        } else {
+            None
         }
     }
 

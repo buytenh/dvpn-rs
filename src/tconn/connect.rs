@@ -42,7 +42,7 @@ use crate::{
     dgp::instance::DgpInstance,
     tconn::{
         ALPN_PROTOCOLS, ArcTcpStream, HANDSHAKE_TIMEOUT, alpn::TconnProtocol, bridge_tun, key_ids,
-        rtt_monitor, tconn_mtu, verify_callback,
+        tconn_mtu, tcp_rtt, verify_callback,
     },
     tun,
 };
@@ -175,6 +175,8 @@ pub async fn inner(
 
     debug!("created tun interface");
 
+    let arc_tcp_stream = arc_tcp_stream.clone();
+
     let (ingress_filter_rx, peer_interface_handle) = dgp_instance
         .new_peer_interface(
             ifindex,
@@ -183,29 +185,15 @@ pub async fn inner(
             name,
             true,
             config_peer_type,
+            move || tcp_rtt(&arc_tcp_stream),
         )
         .await;
 
-    tokio::select! {
-        ret = bridge_tun(tls_stream, &tun, tconn_protocol, ingress_filter_rx) => {
-            if let Err(err) = ret {
-                debug!(?err, "tun bridging error");
-            }
-        },
-        _ = rtt_monitor(
-            arc_tcp_stream.clone(),
-            &peer_interface_handle,
-            |previous_metric, metric, removed_sample, rtts| {
-                info!(
-                    previous_metric,
-                    metric,
-                    removed_sample,
-                    ?rtts,
-                    "updating peer metric"
-                );
-            },
-        ) => {},
+    if let Err(err) = bridge_tun(tls_stream, &tun, tconn_protocol, ingress_filter_rx).await {
+        debug!(?err, "tun bridging error");
     }
+
+    drop(peer_interface_handle);
 
     Ok(())
 }

@@ -40,13 +40,17 @@ use crate::{
     },
 };
 
-#[instrument(level = "info", skip(local_id, dgp_instance_state_handle))]
+#[instrument(
+    level = "info",
+    skip(local_id, dgp_instance_state_handle, metric_oracle)
+)]
 pub async fn connect(
     local_id: NodeId,
     dgp_instance_state_handle: Arc<Mutex<DgpInstanceState>>,
     ifindex: u32,
     peer_id: NodeId,
     name: Arc<str>,
+    metric_oracle: Box<dyn Fn() -> Result<u16, Error> + Send>,
 ) -> ! {
     // We don't log {local,remote}_addr since that makes the trace output unwieldy
 
@@ -75,8 +79,15 @@ pub async fn connect(
             Ok(stream) => {
                 debug!("connected");
 
-                let err =
-                    session(&dgp_instance_state_handle, stream, ifindex, &peer_id, &name).await;
+                let err = session(
+                    &dgp_instance_state_handle,
+                    stream,
+                    ifindex,
+                    &peer_id,
+                    &name,
+                    &metric_oracle,
+                )
+                .await;
 
                 debug!(?err, "connection terminating");
             }
