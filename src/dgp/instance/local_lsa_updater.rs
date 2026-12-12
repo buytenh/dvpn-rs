@@ -26,12 +26,9 @@ use tokio::{
 };
 use tracing::{debug, info, trace};
 
-use crate::{
-    Tbf,
-    dgp::instance::{DgpInstance, DgpInstanceState},
-};
+use crate::{Tbf, dgp::instance::DgpInstanceState};
 
-impl DgpInstance {
+impl DgpInstanceState {
     pub fn schedule_local_lsa_update(&self) {
         trace!(local_id = ?self.local_id, "scheduling local LSA update");
 

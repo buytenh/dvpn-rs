@@ -19,13 +19,14 @@
 
 use std::{
     io::Error,
+    mem::DropGuard,
     sync::{Arc, Mutex},
 };
 
 use tokio::net::TcpStream;
 
 use crate::{
-    dgp,
+    NodeId, dgp,
     dgp::instance::{DgpInstanceState, writer},
     rib::Originator,
 };
@@ -33,25 +34,35 @@ use crate::{
 pub async fn session(
     dgp_instance_state_handle: &Arc<Mutex<DgpInstanceState>>,
     mut stream: TcpStream,
+    ifindex: u32,
+    peer_id: &NodeId,
     name: &Arc<str>,
-    originator: &Originator,
 ) -> Result<(), Error> {
+    dgp_instance_state_handle
+        .lock()
+        .unwrap()
+        .set_dgp_session_state(ifindex, peer_id, true);
+
+    let _set_dgp_session_down = DropGuard::new((), |_| {
+        dgp_instance_state_handle
+            .lock()
+            .unwrap()
+            .set_dgp_session_state(ifindex, peer_id, false);
+    });
+
     let (read_half, write_half) = stream.split();
 
-    let reader = dgp::reader(read_half, name.clone(), originator, |updates| {
+    let originator = Originator::new(ifindex, peer_id);
+
+    let reader = dgp::reader(read_half, name.clone(), &originator, |updates| {
         dgp_instance_state_handle
             .lock()
             .unwrap()
             .loc_rib
-            .update_remote(originator, updates);
+            .update_remote(&originator, updates);
     });
 
-    let writer = writer(
-        dgp_instance_state_handle,
-        write_half,
-        name,
-        Some(originator.peer_id()),
-    );
+    let writer = writer(dgp_instance_state_handle, write_half, name, Some(peer_id));
 
     tokio::select! {
         ret = reader => { ret },

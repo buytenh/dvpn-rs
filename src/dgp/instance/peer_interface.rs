@@ -75,31 +75,31 @@ impl DgpInstance {
 
             let (ingress_filter_tx, ingress_filter_rx) = watch::channel(ingress_filter);
 
-            let peer_interface = PeerInterface {
-                itf: itf.into(),
-                peer_id: *peer_id,
-                metric: None,
-                peer_type,
-                filter_versions,
-                ingress_filter_tx,
-            };
-
             assert!(
                 dgp_instance_state
                     .peer_interfaces
-                    .insert(ifindex, peer_interface)
+                    .insert(
+                        ifindex,
+                        PeerInterface {
+                            itf: itf.into(),
+                            peer_id: *peer_id,
+                            metric: None,
+                            peer_type,
+                            dgp_session_up: false,
+                            filter_versions,
+                            ingress_filter_tx,
+                        }
+                    )
                     .is_none()
             );
 
-            let peer = dgp_instance_state.peers.entry(*peer_id).or_default();
-
-            peer.interfaces.insert(ifindex);
-
-            self.check_update_peer_lsa_params(
-                peer_id,
-                &mut dgp_instance_state.local_lsa,
-                &dgp_instance_state.peer_interfaces,
-                peer,
+            assert!(
+                dgp_instance_state
+                    .peers
+                    .entry(*peer_id)
+                    .or_default()
+                    .interfaces
+                    .insert(ifindex)
             );
 
             ingress_filter_rx
@@ -134,24 +134,23 @@ impl DgpInstance {
                 .is_some()
         );
 
-        let btree_map::Entry::Occupied(mut occupied) = dgp_instance_state.peers.entry(*peer_id)
-        else {
-            panic!()
-        };
-
-        let peer = occupied.get_mut();
-
-        assert!(peer.interfaces.remove(&ifindex));
-
-        self.check_update_peer_lsa_params(
-            peer_id,
-            &mut dgp_instance_state.local_lsa,
-            &dgp_instance_state.peer_interfaces,
-            peer,
+        assert!(
+            dgp_instance_state
+                .peers
+                .get_mut(peer_id)
+                .unwrap()
+                .interfaces
+                .remove(&ifindex)
         );
 
-        if peer.interfaces.is_empty() {
-            occupied.remove();
+        dgp_instance_state.check_update_peer_lsa_params(peer_id);
+
+        if let btree_map::Entry::Occupied(occupied) = dgp_instance_state.peers.entry(*peer_id) {
+            if occupied.get().interfaces.is_empty() {
+                occupied.remove();
+            }
+        } else {
+            panic!()
         }
 
         dgp_instance_state
@@ -190,7 +189,7 @@ impl<'a> PeerInterfaceHandle<'a> {
     }
 
     pub fn update_metric(&self, metric: Option<u16>) -> Option<u16> {
-        let dgp_instance_state = &mut *self.dgp_instance.dgp_instance_state_handle.lock().unwrap();
+        let mut dgp_instance_state = self.dgp_instance.dgp_instance_state_handle.lock().unwrap();
 
         let peer_interface = dgp_instance_state
             .peer_interfaces
@@ -202,14 +201,7 @@ impl<'a> PeerInterfaceHandle<'a> {
         if prev_metric != metric {
             peer_interface.metric = metric;
 
-            let peer_id = peer_interface.peer_id;
-
-            self.dgp_instance.check_update_peer_lsa_params(
-                &peer_id,
-                &mut dgp_instance_state.local_lsa,
-                &dgp_instance_state.peer_interfaces,
-                dgp_instance_state.peers.get_mut(&peer_id).unwrap(),
-            );
+            dgp_instance_state.check_update_peer_lsa_params(self.peer_id);
         }
 
         prev_metric

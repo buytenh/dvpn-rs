@@ -48,6 +48,7 @@ pub use session::session;
 use smallvec::SmallVec;
 use task::{DgpCommand, dgp_task};
 use tokio::sync::{mpsc, watch};
+use tracing::debug;
 pub use writer::writer;
 
 use crate::{
@@ -60,13 +61,14 @@ use crate::{
 pub struct DgpInstance {
     local_id: NodeId,
     dgp_command_tx: mpsc::UnboundedSender<DgpCommand>,
-    local_lsa_update_tx: watch::Sender<()>,
     dgp_instance_state_handle: Arc<Mutex<DgpInstanceState>>,
 }
 
 pub struct DgpInstanceState {
+    local_id: NodeId,
     loc_rib: LocRib,
     local_lsa: Lsa<Valid<Local>>,
+    local_lsa_update_tx: watch::Sender<()>,
     peer_interfaces: BTreeMap<u32, PeerInterface>,
     peers: BTreeMap<NodeId, Peer>,
     routes_installed: BTreeMap<Ipv6Addr, Arc<str>>,
@@ -77,6 +79,7 @@ pub struct PeerInterface {
     peer_id: NodeId,
     metric: Option<u16>,
     peer_type: PeerType,
+    dgp_session_up: bool,
     filter_versions: SmallVec<[Arc<IngressFilter>; 3]>,
     ingress_filter_tx: watch::Sender<Arc<IngressFilter>>,
 }
@@ -107,8 +110,10 @@ impl DgpInstance {
         loc_rib.update_local_lsa(local_lsa.sign());
 
         let dgp_instance_state_handle = Arc::new(Mutex::new(DgpInstanceState {
+            local_id,
             loc_rib,
             local_lsa,
+            local_lsa_update_tx,
             peer_interfaces: BTreeMap::new(),
             peers: BTreeMap::new(),
             routes_installed: BTreeMap::new(),
@@ -117,7 +122,6 @@ impl DgpInstance {
         let dgp_instance = DgpInstance {
             local_id,
             dgp_command_tx,
-            local_lsa_update_tx,
             dgp_instance_state_handle: dgp_instance_state_handle.clone(),
         };
 
@@ -157,33 +161,51 @@ impl DgpInstance {
             .send(DgpCommand::Stop { ifindex })
             .unwrap();
     }
+}
 
-    fn check_update_peer_lsa_params(
-        &self,
-        peer_id: &NodeId,
-        local_lsa: &mut Lsa<Valid<Local>>,
-        peer_interfaces: &BTreeMap<u32, PeerInterface>,
-        peer: &mut Peer,
-    ) {
+impl DgpInstanceState {
+    fn set_dgp_session_state(&mut self, ifindex: u32, peer_id: &NodeId, state: bool) {
+        if let Some(peer_interface) = self.peer_interfaces.get_mut(&ifindex) {
+            peer_interface.dgp_session_up = state;
+
+            self.check_update_peer_lsa_params(peer_id);
+        }
+    }
+
+    fn check_update_peer_lsa_params(&mut self, peer_id: &NodeId) {
+        let peer = self.peers.get_mut(peer_id).unwrap();
+
         let new_params = peer
             .interfaces
             .iter()
-            .map(|ifindex| peer_interfaces.get(ifindex).unwrap())
-            .map(|peer_interface| {
-                (
-                    peer_interface.metric.unwrap_or(METRIC_UNKNOWN),
-                    peer_interface.peer_type,
-                )
+            .map(|ifindex| self.peer_interfaces.get(ifindex).unwrap())
+            .filter_map(|peer_interface| {
+                if peer_interface.dgp_session_up {
+                    Some((
+                        peer_interface.metric.unwrap_or(METRIC_UNKNOWN),
+                        peer_interface.peer_type,
+                    ))
+                } else {
+                    None
+                }
             })
             .reduce(|(a_metric, a_peer_type), (b_metric, b_peer_type)| {
                 (a_metric.min(b_metric), a_peer_type.common(b_peer_type))
             });
 
         if peer.installed_lsa_params != new_params {
+            debug!(
+                ?peer_id,
+                old = ?peer.installed_lsa_params,
+                new = ?new_params,
+                "updating LSA peer entry"
+            );
+
             if let Some((metric, peer_type)) = new_params {
-                local_lsa.add_peer(peer_id, &PeerInfo { metric, peer_type });
+                self.local_lsa
+                    .add_peer(peer_id, &PeerInfo { metric, peer_type });
             } else if peer.installed_lsa_params.is_some() {
-                local_lsa.del_peer(peer_id);
+                self.local_lsa.del_peer(peer_id);
             }
 
             peer.installed_lsa_params = new_params;
