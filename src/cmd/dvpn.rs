@@ -79,7 +79,8 @@ pub async fn dvpn(config: Option<&str>) -> Result<(), Error> {
                 peer_id,
                 peer_type,
             )
-        });
+        })
+        .await;
 
         connect_tasks.insert(name, join_handle);
     }
@@ -104,7 +105,8 @@ pub async fn dvpn(config: Option<&str>) -> Result<(), Error> {
                 listen_addr,
                 configured_peers,
             )
-        });
+        })
+        .await;
 
         listen_tasks.insert(listen_addr, join_handle);
     }

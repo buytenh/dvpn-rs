@@ -99,7 +99,8 @@ pub async fn listen(
                         remote_addr,
                         configured_peers,
                     )
-                });
+                })
+                .await;
             }
             Err(err) => {
                 info!(
