@@ -56,6 +56,7 @@ pub async fn listen_peer(
 
     listening_socket.set_reuseaddr(true).unwrap();
     listening_socket.set_reuseport(true).unwrap();
+    listening_socket.set_zero_linger().unwrap();
     listening_socket.bind(local_addr).unwrap();
 
     let listening_socket = listening_socket.listen(1024).unwrap();

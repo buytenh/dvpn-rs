@@ -72,6 +72,7 @@ pub async fn connect_peer(
         let socket = TcpSocket::new_v6().unwrap();
         socket.set_reuseaddr(true).unwrap();
         socket.set_reuseport(true).unwrap();
+        socket.set_zero_linger().unwrap();
         socket.bind(local_addr).unwrap();
 
         match timeout(CONNECT_TIMEOUT, socket.connect(remote_addr))
