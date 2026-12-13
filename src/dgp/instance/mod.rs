@@ -26,7 +26,7 @@ mod monitor;
 mod peer_interface;
 mod route_builder;
 mod session;
-mod task;
+mod worker;
 mod writer;
 
 use std::{
@@ -46,9 +46,9 @@ pub use peer_interface::PeerInterfaceHandle;
 use route_builder::route_builder;
 pub use session::session;
 use smallvec::SmallVec;
-use task::{DgpCommand, dgp_task};
 use tokio::sync::{mpsc, watch};
 use tracing::debug;
+use worker::{DgpCommand, dgp_worker};
 pub use writer::writer;
 
 use crate::{
@@ -125,7 +125,7 @@ impl DgpInstance {
             dgp_instance_state_handle: dgp_instance_state_handle.clone(),
         };
 
-        let task = dgp_task(
+        let dgp_worker = dgp_worker(
             local_id,
             node_name.unwrap_or_else(|| format!("z2bq{}", local_id).into()),
             dgp_command_rx,
@@ -133,7 +133,7 @@ impl DgpInstance {
             dgp_instance_state_handle,
         );
 
-        (dgp_instance, task)
+        (dgp_instance, dgp_worker)
     }
 
     fn start_connect(&self, ifindex: u32, peer_id: &NodeId, name: &Arc<str>) {

@@ -20,6 +20,7 @@
 use std::{
     collections::BTreeMap,
     io::Error,
+    pin::pin,
     sync::{Arc, Mutex},
     time::Duration,
 };
@@ -50,9 +51,7 @@ pub async fn dvpn(config: Option<&str>) -> Result<(), Error> {
 
     let x509_certificate = Arc::new(cert::generate_self_signed(&pkey).unwrap());
 
-    let (dgp_instance, dgp_task) = DgpInstance::new(&config.local_id, &pkey, config.node_name());
-    // TODO: move this to local select loop
-    tokio::task::spawn_local(dgp_task);
+    let (dgp_instance, dgp_worker) = DgpInstance::new(&config.local_id, &pkey, config.node_name());
 
     let mut connect_tasks = BTreeMap::new();
 
@@ -115,9 +114,14 @@ pub async fn dvpn(config: Option<&str>) -> Result<(), Error> {
         listen_tasks.insert(listen_addr, join_handle);
     }
 
-    signal::ctrl_c().await.unwrap();
+    let mut dgp_worker = pin!(dgp_worker);
 
-    eprintln!("SIGINT received, shutting down");
+    tokio::select! {
+        _ = &mut dgp_worker => {},
+        _ = signal::ctrl_c() => {
+            eprintln!("SIGINT received, shutting down");
+        },
+    }
 
     for (name, join_handle) in connect_tasks {
         debug!(%name, "shutting down peer connect task");
@@ -135,8 +139,11 @@ pub async fn dvpn(config: Option<&str>) -> Result<(), Error> {
         assert!(join_handle.await.unwrap_err().is_cancelled());
     }
 
-    // TODO; shut down DGP task properly
-    sleep(Duration::from_millis(200)).await;
+    // TODO: bit of a hack
+    tokio::select! {
+        _ = dgp_worker => {},
+        _ = sleep(Duration::from_millis(250)) => {},
+    }
 
     Ok(())
 }

@@ -54,14 +54,14 @@ pub enum DgpCommand {
     },
 }
 
-pub async fn dgp_task(
+pub async fn dgp_worker(
     local_id: NodeId,
     node_name: Box<str>,
     dgp_command_rx: mpsc::UnboundedReceiver<DgpCommand>,
     local_lsa_update_rx: watch::Receiver<()>,
     dgp_instance_state_handle: Arc<Mutex<DgpInstanceState>>,
 ) -> ! {
-    debug!(?local_id, "starting DGP task");
+    debug!(?local_id, "starting DGP worker");
 
     let dgp_sessions = TaskSet::new();
 
