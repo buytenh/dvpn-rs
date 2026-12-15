@@ -27,11 +27,11 @@ use tokio_tun::Tun;
 
 use crate::{
     rib::IngressFilter,
-    tconn::{alpn::TconnProtocol, bridge_tun_v1, bridge_tun_v2},
+    tconn::{alpn::TconnProtocol, bridge_tun_v1, bridge_tun_v2, key_update::KeyUpdate},
 };
 
 pub async fn bridge_tun(
-    stream: impl AsyncRead + AsyncWrite + Unpin,
+    stream: impl AsyncRead + AsyncWrite + KeyUpdate + Unpin,
     tun: &Tun,
     tconn_protocol: TconnProtocol,
     ingress_filter_rx: watch::Receiver<Arc<IngressFilter>>,

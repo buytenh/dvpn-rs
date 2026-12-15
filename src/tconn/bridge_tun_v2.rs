@@ -20,6 +20,7 @@
 use std::{
     io::{Error, ErrorKind},
     net::Ipv6Addr,
+    pin::Pin,
     sync::Arc,
     time::Duration,
 };
@@ -31,9 +32,14 @@ use tokio::{
     time::{Instant, timeout_at},
 };
 use tokio_tun::Tun;
-use tracing::{trace, warn};
+use tracing::{debug, trace, warn};
 
-use crate::{Tbf, rib::IngressFilter, split_local};
+use crate::{
+    Tbf,
+    rib::IngressFilter,
+    split_local,
+    tconn::key_update::{KeyUpdate, TLS13_TX_RECORD_HARD_LIMIT, TLS13_TX_RECORD_SOFT_LIMIT},
+};
 
 const IPV6_ETHERTYPE: u16 = 0x86DD;
 const KEEPALIVE_INTERVAL: u64 = 15;
@@ -42,7 +48,7 @@ const KEEPALIVE_TIMEOUT: Duration = Duration::from_secs(20);
 const MAX_PACKET_SIZE: usize = 1500;
 
 pub async fn bridge_tun_v2(
-    stream: impl AsyncRead + AsyncWrite + Unpin,
+    stream: impl AsyncRead + AsyncWrite + KeyUpdate + Unpin,
     tun: &Tun,
     ingress_filter_rx: watch::Receiver<Arc<IngressFilter>>,
 ) -> Result<(), Error> {
@@ -137,7 +143,10 @@ async fn tconn_to_tun(
 
 const MAX_TLS_RECORD_SIZE: usize = 16384;
 
-async fn tun_to_tconn(mut stream: impl AsyncWrite + Unpin, tun: &Tun) -> Result<(), Error> {
+async fn tun_to_tconn(
+    mut stream: impl AsyncWrite + KeyUpdate + Unpin,
+    tun: &Tun,
+) -> Result<(), Error> {
     let mut records_sent: u32 = 0;
 
     let mut buf = [0; 2 + MAX_TLS_RECORD_SIZE];
@@ -145,11 +154,24 @@ async fn tun_to_tconn(mut stream: impl AsyncWrite + Unpin, tun: &Tun) -> Result<
     let mut deadline = Instant::now();
 
     loop {
-        // Send a maximum of ~2^(24.5) records before re-keying, as per RFC 8446
-        // section 5.5.  Unfortunately, rust-openssl does not expose SSL_key_update(),
-        // so we terminate the connection instead.
-        if records_sent >= 23_726_500 {
-            return Err(Error::other("maximum transmit record count exceeded"));
+        // Required re-keying after sending a certain number of records,
+        // as per RFC 8446 section 5.5.
+        if records_sent >= TLS13_TX_RECORD_HARD_LIMIT {
+            return Err(Error::other(format!(
+                "Maximum transmit record count ({}) reached",
+                TLS13_TX_RECORD_HARD_LIMIT
+            )));
+        } else if records_sent == TLS13_TX_RECORD_SOFT_LIMIT {
+            debug!(
+                itf = tun.name(),
+                records_sent, TLS13_TX_RECORD_SOFT_LIMIT, "scheduling key update"
+            );
+
+            Pin::new(&mut stream).schedule_key_update()?;
+
+            if !stream.key_update_pending() {
+                return Err(Error::other("Failed to schedule key update"));
+            }
         }
 
         let mut offset: usize = 0;
@@ -238,6 +260,12 @@ async fn tun_to_tconn(mut stream: impl AsyncWrite + Unpin, tun: &Tun) -> Result<
         }
 
         stream.write_all(&buf[2..offset]).await?;
+
+        if records_sent >= TLS13_TX_RECORD_SOFT_LIMIT && !stream.key_update_pending() {
+            debug!(itf = tun.name(), records_sent, "key update completed");
+
+            records_sent = 0;
+        }
 
         records_sent += 1;
 

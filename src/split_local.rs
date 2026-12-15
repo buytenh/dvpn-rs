@@ -108,6 +108,10 @@ impl<T> WriteHalf<T> {
     pub fn is_pair_of(&self, other: &ReadHalf<T>) -> bool {
         Rc::ptr_eq(&self.inner, &other.inner)
     }
+
+    pub fn with_borrow_mut<R>(&self, f: impl FnOnce(Pin<&mut T>) -> R) -> R {
+        self.inner.with_borrow_mut(f)
+    }
 }
 
 impl<T: AsyncRead> AsyncRead for ReadHalf<T> {

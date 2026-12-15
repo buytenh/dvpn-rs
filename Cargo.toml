@@ -8,10 +8,12 @@ build = "build.rs"
 async-stream = "=0.3.6"
 bytemuck = { version = "=1.25.2", features = ["derive"] }
 clap = { version = "=4.6.7", features = ["derive"] }
+foreign-types-shared = "=0.1.1"
 futures = "=0.3.34"
 libc = "=0.2.191"
 light-ini = "=0.2.1"
 openssl = "=0.10.81"
+openssl-sys = "=0.9.117"
 rand = "=0.8.8"
 smallvec = { version = "=1.11.0", features = ["const_generics"] }
 time = { version = "=0.3.55", features = ["formatting", "local-offset"] }

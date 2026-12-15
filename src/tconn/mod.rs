@@ -22,6 +22,7 @@ mod bridge_tun;
 mod bridge_tun_v1;
 mod bridge_tun_v2;
 mod connect;
+mod key_update;
 mod listen;
 mod mtu;
 mod rtt;
