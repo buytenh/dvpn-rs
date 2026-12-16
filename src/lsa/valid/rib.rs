@@ -17,6 +17,8 @@
  * Boston, MA 02110-1301, USA.
  */
 
+use openssl::hash::{MessageDigest, hash};
+
 use crate::{
     NodeId,
     lsa::{AttrSet, Lsa, valid::Valid},
@@ -25,6 +27,7 @@ use crate::{
 #[derive(Clone, Debug)]
 pub struct Rib {
     serialised: Box<[u8]>,
+    hash: [u8; 32],
 }
 
 impl Lsa<Valid<Rib>> {
@@ -37,11 +40,15 @@ impl Lsa<Valid<Rib>> {
 
         let serialised = lsa.serialise_internal(false);
 
+        let hash = (*hash(MessageDigest::sha256(), &serialised).unwrap())
+            .try_into()
+            .unwrap();
+
         Lsa {
             id: lsa.id,
             root: lsa.root,
             state: Valid {
-                kind: Rib { serialised },
+                kind: Rib { serialised, hash },
             },
         }
     }
@@ -56,5 +63,9 @@ impl Lsa<Valid<Rib>> {
 
     pub fn serialise_into(&self, out: &mut Vec<u8>) {
         out.extend_from_slice(&self.state.kind.serialised);
+    }
+
+    pub fn is_same(&self, other: &Self) -> bool {
+        self.state.kind.hash == other.state.kind.hash
     }
 }

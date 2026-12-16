@@ -76,9 +76,17 @@ pub async fn writer(
                 let mut update_set = update_set.lock().unwrap();
 
                 while let Some(update) = update_set.pop_first() {
+                    let old_lsa = map_lsa(update.old_lsa(), peer_id);
+
                     if let Some(lsa) = map_lsa(update.new_lsa(), peer_id) {
-                        lsa.serialise_into(&mut update_packet);
-                    } else if let Some(lsa) = map_lsa(update.old_lsa(), peer_id) {
+                        if let Some(old_lsa) = old_lsa
+                            && lsa.is_same(old_lsa)
+                        {
+                            // Same contents as old LSA, don't send update
+                        } else {
+                            lsa.serialise_into(&mut update_packet);
+                        }
+                    } else if let Some(lsa) = old_lsa {
                         serialise_withdrawal_into(&mut update_packet, lsa.id());
                     }
                 }
