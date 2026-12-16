@@ -127,7 +127,6 @@ impl DgpInstance {
 
         let dgp_worker = dgp_worker(
             local_id,
-            node_name.unwrap_or_else(|| format!("z2bq{}", local_id).into()),
             dgp_command_rx,
             local_lsa_update_rx,
             dgp_instance_state_handle,

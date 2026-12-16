@@ -56,7 +56,6 @@ pub enum DgpCommand {
 
 pub async fn dgp_worker(
     local_id: NodeId,
-    node_name: Box<str>,
     dgp_command_rx: mpsc::UnboundedReceiver<DgpCommand>,
     local_lsa_update_rx: watch::Receiver<()>,
     dgp_instance_state_handle: Arc<Mutex<DgpInstanceState>>,
@@ -72,7 +71,7 @@ pub async fn dgp_worker(
         dgp_sessions.spawn_handle(),
     );
 
-    let dns_server = dns_server(&node_name, &dgp_instance_state_handle);
+    let dns_server = dns_server(&local_id, &dgp_instance_state_handle);
 
     let filter_builder = filter_builder(&local_id, &dgp_instance_state_handle);
 

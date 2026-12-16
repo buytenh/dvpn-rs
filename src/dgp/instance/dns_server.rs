@@ -35,10 +35,10 @@ use tokio::{
     io::{AsyncReadExt, AsyncWriteExt},
     net::{TcpSocket, TcpStream, UdpSocket},
 };
-use tracing::warn;
+use tracing::{debug, warn};
 
 use crate::{
-    FuturePool,
+    FuturePool, NodeId,
     dgp::instance::DgpInstanceState,
     dns::{
         consts::{
@@ -64,7 +64,7 @@ const EXPIRE: u32 = 604800;
 const MINIMUM: u32 = 180;
 
 pub async fn dns_server(
-    node_name: &str,
+    local_id: &NodeId,
     dgp_instance_state_handle: &Arc<Mutex<DgpInstanceState>>,
 ) -> ! {
     let listening_addr = SocketAddrV4::from_str(LISTENING_ADDR).unwrap();
@@ -82,7 +82,7 @@ pub async fn dns_server(
         .arg("~f.2.0.0.1.0.0.2.ip6.arpa")
         .status();
 
-    let dns_info = RefCell::new(DnsInfo::new(node_name, *listening_addr.ip()));
+    let dns_info = RefCell::new(DnsInfo::new(local_id, *listening_addr.ip()));
 
     tokio::select! {
         _ = dns_info_updater(dgp_instance_state_handle, &dns_info) => unreachable!(),
@@ -92,39 +92,41 @@ pub async fn dns_server(
 
 #[derive(Debug)]
 struct DnsInfo {
-    local_name: Name<'static>,
+    ns: Name<'static>,
+    ns_addr: Ipv4Addr,
     responsible_person: Name<'static>,
-    local_addr: Ipv4Addr,
     forward: BTreeMap<String, BTreeSet<Ipv6Addr>>,
     reverse: BTreeMap<Ipv6Addr, BTreeSet<Name<'static>>>,
     serial: u64,
 }
 
 impl DnsInfo {
-    fn new(local_node: &str, local_addr: Ipv4Addr) -> Self {
-        let mut local_name = Name::new();
-        local_name
-            .append_component_cow(local_node.to_string().into())
-            .unwrap();
-        local_name
-            .append_component_cow(TOP_LEVEL_DOMAIN.into())
-            .unwrap();
+    fn new(local_id: &NodeId, ns_addr: Ipv4Addr) -> Self {
+        let ns_name = format!("ns-{}", local_id);
 
-        let mut responsible_person = Name::new();
-        responsible_person
-            .append_component_cow("hostmaster".into())
-            .unwrap();
-        responsible_person
-            .append_component_cow(local_node.to_string().into())
-            .unwrap();
-        responsible_person
-            .append_component_cow(TOP_LEVEL_DOMAIN.into())
-            .unwrap();
+        let ns = {
+            let mut name = Name::new();
+
+            name.append_component_cow(ns_name.clone().into()).unwrap();
+            name.append_component_cow(TOP_LEVEL_DOMAIN.into()).unwrap();
+
+            name
+        };
+
+        let responsible_person = {
+            let mut name = Name::new();
+
+            name.append_component_cow("hostmaster".into()).unwrap();
+            name.append_component_cow(ns_name.into()).unwrap();
+            name.append_component_cow(TOP_LEVEL_DOMAIN.into()).unwrap();
+
+            name
+        };
 
         let mut dns_info = DnsInfo {
-            local_name,
+            ns,
+            ns_addr,
             responsible_person,
-            local_addr,
             forward: BTreeMap::new(),
             reverse: BTreeMap::new(),
             serial: 0,
@@ -136,8 +138,6 @@ impl DnsInfo {
     }
 
     fn add_host(&mut self, host: &str, addr: Ipv6Addr) -> Result<(), Error> {
-        // TODO: encode `host` using IDNA
-
         Name::is_valid_component(host.as_bytes())?;
 
         self.forward
@@ -158,17 +158,17 @@ impl DnsInfo {
     }
 
     fn del_host(&mut self, host: &str, addr: Ipv6Addr) -> Result<(), Error> {
-        // TODO: encode `host` using IDNA
-
         Name::is_valid_component(host.as_bytes())?;
 
         {
-            let addr_set = self.forward.get_mut(&host.to_ascii_lowercase()).unwrap();
+            let host = host.to_ascii_lowercase();
+
+            let addr_set = self.forward.get_mut(&host).unwrap();
 
             assert!(addr_set.remove(&addr));
 
             if addr_set.is_empty() {
-                assert!(self.forward.remove(&host.to_ascii_lowercase()).is_some());
+                assert!(self.forward.remove(&host).is_some());
             }
         }
 
@@ -219,6 +219,7 @@ async fn dns_info_updater(
 
             while let Some(update) = update_set.pop_first() {
                 let addr = update.id().to_orchid();
+
                 let old_name = update.old_lsa().and_then(|lsa| lsa.node_name());
                 let new_name = update.new_lsa().and_then(|lsa| lsa.node_name());
 
@@ -262,7 +263,7 @@ async fn query_handler(listening_addr: SocketAddrV4, dns_info: &RefCell<DnsInfo>
 
     let udp_socket = UdpSocket::bind(&listening_addr).await.unwrap();
 
-    println!("listening on {}", listening_addr);
+    debug!(?listening_addr, "listening");
 
     let mut tcp_connections = FuturePool::new();
 
@@ -279,7 +280,7 @@ async fn query_handler(listening_addr: SocketAddrV4, dns_info: &RefCell<DnsInfo>
                     ));
                 }
                 Err(err) => {
-                    println!("error accepting TCP connection: {}", err);
+                    warn!(?err, "error accepting TCP connection");
                 }
             },
             _ = tcp_connections.next() => {},
@@ -362,7 +363,7 @@ async fn udp_handler(dns_info: &RefCell<DnsInfo>, udp_socket: UdpSocket) -> ! {
                 }
             }
             Err(err) => {
-                println!("error receiving UDP packet: {:?}", err);
+                warn!(?err, "error receiving UDP packet");
             }
         }
     }
@@ -405,7 +406,7 @@ fn make_reply<'a>(dns_info: &'a RefCell<DnsInfo>, query: &Message<'a>) -> Option
         Rr::soa(
             q.qname().clone(),
             TTL,
-            dns_info.local_name.clone(),
+            dns_info.ns.clone(),
             dns_info.responsible_person.clone(),
             dns_info.serial as u32,
             REFRESH,
@@ -422,33 +423,29 @@ fn make_reply<'a>(dns_info: &'a RefCell<DnsInfo>, query: &Message<'a>) -> Option
     if q.qname().ends_with(&[TOP_LEVEL_DOMAIN]) {
         if q.qname().components().len() == 1 {
             if q.qtype() == TYPE_NS || q.qtype() == QTYPE_ANY {
-                answers.push(Rr::ns(q.qname().clone(), TTL, dns_info.local_name.clone()));
+                answers.push(Rr::ns(q.qname().clone(), TTL, dns_info.ns.clone()));
 
-                additionals.push(Rr::a(dns_info.local_name.clone(), TTL, dns_info.local_addr));
+                additionals.push(Rr::a(dns_info.ns.clone(), TTL, dns_info.ns_addr));
             }
 
             if q.qtype() == TYPE_SOA || q.qtype() == QTYPE_ANY {
                 answers.push(soa());
             }
         } else if q.qname().components().len() == 2 {
-            let Some(addrs) = dns_info
-                .forward
-                .get(&*to_ascii_lowercase(&q.qname().components()[0]))
-            else {
-                return Some(query.reply_nxdomain(soa()));
-            };
+            let host = to_ascii_lowercase(&q.qname().components()[0]);
 
-            if (q.qtype() == TYPE_A || q.qtype() == QTYPE_ANY)
-                && q.qname().components()[0]
-                    .eq_ignore_ascii_case(&dns_info.local_name.components()[0])
-            {
-                answers.push(Rr::a(q.qname().clone(), TTL, dns_info.local_addr));
-            }
-
-            if q.qtype() == TYPE_AAAA || q.qtype() == QTYPE_ANY {
-                for addr in addrs {
-                    answers.push(Rr::aaaa(q.qname().clone(), TTL, *addr));
+            if host == dns_info.ns.components()[0] {
+                if q.qtype() == TYPE_A || q.qtype() == QTYPE_ANY {
+                    answers.push(Rr::a(q.qname().clone(), TTL, dns_info.ns_addr));
                 }
+            } else if let Some(addrs) = dns_info.forward.get(&*host) {
+                if q.qtype() == TYPE_AAAA || q.qtype() == QTYPE_ANY {
+                    for addr in addrs {
+                        answers.push(Rr::aaaa(q.qname().clone(), TTL, *addr));
+                    }
+                }
+            } else {
+                return Some(query.reply_nxdomain(soa()));
             }
         }
 
@@ -463,9 +460,9 @@ fn make_reply<'a>(dns_info: &'a RefCell<DnsInfo>, query: &Message<'a>) -> Option
     {
         if q.qname().components().len() == 10 {
             if q.qtype() == TYPE_NS || q.qtype() == QTYPE_ANY {
-                answers.push(Rr::ns(q.qname().clone(), TTL, dns_info.local_name.clone()));
+                answers.push(Rr::ns(q.qname().clone(), TTL, dns_info.ns.clone()));
 
-                additionals.push(Rr::a(dns_info.local_name.clone(), TTL, dns_info.local_addr));
+                additionals.push(Rr::a(dns_info.ns.clone(), TTL, dns_info.ns_addr));
             }
 
             if q.qtype() == TYPE_SOA || q.qtype() == QTYPE_ANY {
