@@ -19,19 +19,19 @@
 
 use std::{fs::read, io::Error};
 
-use dvpn::cert;
-use openssl::pkey::PKey;
+use dvpn::cert::generate_self_signed;
+use openssl::pkey::{PKey, Private};
 
-pub fn gencert(file: &str) -> Result<(), Error> {
-    let key = read(file)?;
+pub fn gencerts(key_files: &[&str]) -> Result<(), Error> {
+    let pkeys = key_files
+        .iter()
+        .map(|file| Ok(PKey::private_key_from_pem(&read(file)?)?))
+        .collect::<Result<Vec<PKey<Private>>, Error>>()
+        .unwrap();
 
-    let pkey = PKey::private_key_from_pem(&key)?;
-
-    let cert = cert::generate_self_signed(&pkey)?;
-
-    let pem = cert.to_pem()?;
-
-    print!("{}", str::from_utf8(&pem).unwrap());
+    for cert in generate_self_signed(&pkeys.iter().collect::<Vec<&PKey<Private>>>())? {
+        print!("{}", str::from_utf8(&cert.to_pem()?).unwrap());
+    }
 
     Ok(())
 }

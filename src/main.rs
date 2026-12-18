@@ -51,11 +51,11 @@ enum Tool {
         config: Option<String>,
     },
 
-    #[command(long_flag = "gencert")]
-    Gencert {
-        /// Key to show the fingerprint of
-        #[arg(name = "key.pem")]
-        key: String,
+    #[command(long_flag = "gencerts")]
+    Gencerts {
+        /// Keys to generate a certificate chain from
+        #[arg(name = "key.pem", required = true)]
+        key: Vec<String>,
     },
 
     #[command(long_flag = "hostmon")]
@@ -171,7 +171,9 @@ async fn async_main() -> Result<(), Error> {
         None => cmd::dvpn(args.config.as_deref()).await,
         Some(Tool::CheckConfig { config }) => cmd::check_config(config.as_deref()),
         Some(Tool::Dbmon { config }) => cmd::dbmon(config.as_deref()).await,
-        Some(Tool::Gencert { key }) => cmd::gencert(key),
+        Some(Tool::Gencerts { key }) => {
+            cmd::gencerts(&key.iter().map(|s| s.as_str()).collect::<Vec<&str>>())
+        }
         Some(Tool::Hostmon { config }) => cmd::hostmon(config.as_deref()).await,
         Some(Tool::Mkfilters {
             config,

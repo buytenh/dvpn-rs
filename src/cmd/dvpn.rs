@@ -50,7 +50,7 @@ pub async fn dvpn(config: Option<&str>) -> Result<(), Error> {
 
     let _tun_anchor = tun::new_addr_anchor(&config.local_id).unwrap();
 
-    let x509_certificates: Arc<[X509]> = Arc::from([cert::generate_self_signed(&pkey).unwrap()]);
+    let x509_certificates: Arc<[X509]> = Arc::from(cert::generate_self_signed(&[&pkey]).unwrap());
 
     let (dgp_instance, dgp_worker) = DgpInstance::new(&config.local_id, &pkey, config.node_name());
 

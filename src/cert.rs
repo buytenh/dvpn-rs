@@ -1,6 +1,6 @@
 /*
  * dvpn, a multipoint vpn implementation
- * Copyright (C) 2025 Lennert Buytenhek
+ * Copyright (C) 2025, 2026 Lennert Buytenhek
  *
  * This library is free software; you can redistribute it and/or modify
  * it under the terms of the GNU Lesser General Public License version
@@ -23,31 +23,77 @@ use openssl::{
     asn1::{Asn1Integer, Asn1Time},
     bn::BigNum,
     hash::MessageDigest,
+    nid::Nid,
     pkey::{PKey, Private},
-    x509::{X509, X509Builder},
+    x509::{X509, X509Builder, X509NameBuilder, extension::BasicConstraints},
 };
 
-pub fn generate_self_signed(key: &PKey<Private>) -> Result<X509, Error> {
-    let mut x509builder = X509Builder::new()?;
+use crate::NodeId;
 
-    x509builder.set_version(0)?;
+pub fn generate_self_signed(keys: &[&PKey<Private>]) -> Result<Box<[X509]>, Error> {
+    let ids = keys
+        .iter()
+        .map(|pkey| NodeId::from_pkey(pkey).unwrap())
+        .collect::<Vec<NodeId>>();
 
-    let serial_number_bn = BigNum::from_u32(1)?;
-    let serial_number_asn1 = Asn1Integer::from_bn(&serial_number_bn)?;
-    x509builder.set_serial_number(&serial_number_asn1)?;
+    let names = ids
+        .iter()
+        .map(|id| {
+            let mut name = X509NameBuilder::new().unwrap();
 
-    let not_before = Asn1Time::from_str_x509("700101000000Z")?;
-    x509builder.set_not_before(&not_before)?;
+            name.append_entry_by_nid(Nid::COMMONNAME, &format!("{}", id))
+                .unwrap();
 
-    // This is GNUTLS_X509_NO_WELL_DEFINED_EXPIRATION == ((time_t)4294197631).
-    let not_after = Asn1Time::from_str_x509("21060129084031Z")?;
-    x509builder.set_not_after(&not_after)?;
+            name.build()
+        })
+        .collect::<Vec<_>>();
 
-    x509builder.set_pubkey(key)?;
+    let mut certs = Vec::with_capacity(keys.len());
 
-    x509builder.sign(key, MessageDigest::sha256())?;
+    for i in 0..keys.len() {
+        let mut x509builder = X509Builder::new()?;
 
-    Ok(x509builder.build())
+        x509builder.set_version(0)?;
+
+        let serial_number_bn = BigNum::from_u32(1)?;
+        let serial_number_asn1 = Asn1Integer::from_bn(&serial_number_bn)?;
+        x509builder.set_serial_number(&serial_number_asn1)?;
+
+        if keys.len() > 1 {
+            if i + 1 < keys.len() {
+                x509builder.set_issuer_name(&names[i + 1])?;
+            } else {
+                x509builder.set_issuer_name(&names[i])?;
+            }
+        }
+
+        let not_before = Asn1Time::from_str_x509("700101000000Z")?;
+        x509builder.set_not_before(&not_before)?;
+
+        // This is GNUTLS_X509_NO_WELL_DEFINED_EXPIRATION == ((time_t)4294197631).
+        let not_after = Asn1Time::from_str_x509("21060129084031Z")?;
+        x509builder.set_not_after(&not_after)?;
+
+        if keys.len() > 1 {
+            x509builder.set_subject_name(&names[i])?;
+        }
+
+        x509builder.set_pubkey(keys[i])?;
+
+        if i > 0 {
+            x509builder.append_extension(BasicConstraints::new().ca().critical().build()?)?;
+        }
+
+        if i + 1 < keys.len() {
+            x509builder.sign(keys[i + 1], MessageDigest::sha256())?;
+        } else {
+            x509builder.sign(keys[i], MessageDigest::sha256())?;
+        }
+
+        certs.push(x509builder.build());
+    }
+
+    Ok(certs.into())
 }
 
 #[cfg(test)]
@@ -63,17 +109,34 @@ mod test {
 
     #[test]
     fn test_generate_ec() {
-        generate_self_signed(
+        generate_self_signed(&[&PKey::from_ec_key(
+            EcKey::generate(&EcGroup::from_curve_name(Nid::SECP112R1).unwrap()).unwrap(),
+        )
+        .unwrap()])
+        .unwrap();
+    }
+
+    #[test]
+    fn test_generate_ec_multiple() {
+        generate_self_signed(&[
             &PKey::from_ec_key(
                 EcKey::generate(&EcGroup::from_curve_name(Nid::SECP112R1).unwrap()).unwrap(),
             )
             .unwrap(),
-        )
+            &PKey::from_ec_key(
+                EcKey::generate(&EcGroup::from_curve_name(Nid::SECP112R1).unwrap()).unwrap(),
+            )
+            .unwrap(),
+            &PKey::from_ec_key(
+                EcKey::generate(&EcGroup::from_curve_name(Nid::SECP112R1).unwrap()).unwrap(),
+            )
+            .unwrap(),
+        ])
         .unwrap();
     }
 
     #[test]
     fn test_generate_rsa() {
-        generate_self_signed(&PKey::from_rsa(Rsa::generate(512).unwrap()).unwrap()).unwrap();
+        generate_self_signed(&[&PKey::from_rsa(Rsa::generate(512).unwrap()).unwrap()]).unwrap();
     }
 }
