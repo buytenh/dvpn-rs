@@ -54,7 +54,7 @@ const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
 pub async fn connect(
     local_id: NodeId,
     pkey: Arc<PKey<Private>>,
-    x509_certificate: Arc<X509>,
+    x509_certificates: Arc<[X509]>,
     dgp_instance: DgpInstance,
     name: Arc<str>,
     hostname: Arc<str>,
@@ -65,7 +65,7 @@ pub async fn connect(
         if let Err(err) = try_connect(
             &local_id,
             &pkey,
-            &x509_certificate,
+            &x509_certificates,
             &dgp_instance,
             &name,
             &hostname,
@@ -95,7 +95,7 @@ pub async fn connect(
 pub async fn try_connect(
     local_id: &NodeId,
     pkey: &Arc<PKey<Private>>,
-    x509_certificate: &Arc<X509>,
+    x509_certificates: &Arc<[X509]>,
     dgp_instance: &DgpInstance,
     name: &Arc<str>,
     hostname: &Arc<str>,
@@ -142,7 +142,7 @@ pub async fn try_connect(
 
     stream.set_nodelay(true)?;
 
-    let ssl_ctx = client_ssl_context(pkey, x509_certificate, *key_id)?;
+    let ssl_ctx = client_ssl_context(pkey, x509_certificates, *key_id)?;
     let ssl = Ssl::new(&ssl_ctx)?;
 
     let stream = BufReader::with_capacity(65536, stream);
@@ -258,7 +258,7 @@ pub async fn try_connect(
 
 fn client_ssl_context(
     key: &PKey<Private>,
-    x509_certificate: &X509,
+    x509_certificates: &[X509],
     expected_key_id: NodeId,
 ) -> Result<SslContext, Error> {
     let mut builder = SslContextBuilder::new(SslMethod::tls_client())?;
@@ -343,7 +343,11 @@ fn client_ssl_context(
 
     builder.set_private_key(key)?;
 
-    builder.set_certificate(x509_certificate)?;
+    builder.set_certificate(x509_certificates[0].as_ref())?;
+
+    for x509_certificate in x509_certificates.iter().skip(1) {
+        builder.add_extra_chain_cert(x509_certificate.clone())?;
+    }
 
     builder.set_ciphersuites("TLS_AES_256_GCM_SHA384")?;
 

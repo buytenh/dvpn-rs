@@ -56,7 +56,7 @@ use crate::{
 pub async fn listen(
     local_id: NodeId,
     pkey: Arc<PKey<Private>>,
-    x509_certificate: Arc<X509>,
+    x509_certificates: Arc<[X509]>,
     dgp_instance: DgpInstance,
     listen_addr: SocketAddr,
     configured_peers: Arc<Mutex<ConfigListenEntries>>,
@@ -83,7 +83,7 @@ pub async fn listen(
         match listener.accept().await {
             Ok((stream, remote_addr)) => {
                 let pkey = pkey.clone();
-                let x509_certificate = x509_certificate.clone();
+                let x509_certificates = x509_certificates.clone();
                 let dgp_instance = dgp_instance.clone();
                 let configured_peers = configured_peers.clone();
 
@@ -92,7 +92,7 @@ pub async fn listen(
                     handle_incoming_connection_wrap(
                         local_id,
                         pkey,
-                        x509_certificate,
+                        x509_certificates,
                         dgp_instance,
                         listen_addr,
                         stream,
@@ -118,7 +118,7 @@ pub async fn listen(
 async fn handle_incoming_connection_wrap(
     local_id: NodeId,
     pkey: Arc<PKey<Private>>,
-    x509_certificate: Arc<X509>,
+    x509_certificates: Arc<[X509]>,
     dgp_instance: DgpInstance,
     listen_addr: SocketAddr,
     stream: TcpStream,
@@ -128,7 +128,7 @@ async fn handle_incoming_connection_wrap(
     if let Err(err) = handle_incoming_connection(
         local_id,
         pkey,
-        x509_certificate,
+        x509_certificates,
         dgp_instance,
         listen_addr,
         stream,
@@ -151,7 +151,7 @@ async fn handle_incoming_connection_wrap(
 async fn handle_incoming_connection(
     local_id: NodeId,
     pkey: Arc<PKey<Private>>,
-    x509_certificate: Arc<X509>,
+    x509_certificates: Arc<[X509]>,
     dgp_instance: DgpInstance,
     listen_addr: SocketAddr,
     stream: TcpStream,
@@ -168,7 +168,7 @@ async fn handle_incoming_connection(
 
     stream.set_nodelay(true)?;
 
-    let ssl_ctx = server_ssl_context(&pkey, &x509_certificate, configured_peers.clone())?;
+    let ssl_ctx = server_ssl_context(&pkey, &x509_certificates, configured_peers.clone())?;
     let ssl = Ssl::new(&ssl_ctx)?;
 
     let stream = BufReader::with_capacity(65536, stream);
@@ -302,7 +302,7 @@ async fn handle_incoming_connection(
 
 fn server_ssl_context(
     key: &PKey<Private>,
-    x509_certificate: &X509,
+    x509_certificates: &[X509],
     configured_peers: Arc<Mutex<ConfigListenEntries>>,
 ) -> Result<SslContext, Error> {
     let mut builder = SslContextBuilder::new(SslMethod::tls_server())?;
@@ -392,7 +392,11 @@ fn server_ssl_context(
 
     builder.set_private_key(key)?;
 
-    builder.set_certificate(x509_certificate)?;
+    builder.set_certificate(x509_certificates[0].as_ref())?;
+
+    for x509_certificate in x509_certificates.iter().skip(1) {
+        builder.add_extra_chain_cert(x509_certificate.clone())?;
+    }
 
     builder.set_ciphersuites("TLS_AES_256_GCM_SHA384")?;
 

@@ -26,6 +26,7 @@ use std::{
 };
 
 use dvpn::{Config, cert, dgp::instance::DgpInstance, tconn, threaded_spawn, tun};
+use openssl::x509::X509;
 use tokio::{signal, time::sleep};
 use tracing::debug;
 
@@ -49,7 +50,7 @@ pub async fn dvpn(config: Option<&str>) -> Result<(), Error> {
 
     let _tun_anchor = tun::new_addr_anchor(&config.local_id).unwrap();
 
-    let x509_certificate = Arc::new(cert::generate_self_signed(&pkey).unwrap());
+    let x509_certificates: Arc<[X509]> = Arc::from([cert::generate_self_signed(&pkey).unwrap()]);
 
     let (dgp_instance, dgp_worker) = DgpInstance::new(&config.local_id, &pkey, config.node_name());
 
@@ -64,7 +65,7 @@ pub async fn dvpn(config: Option<&str>) -> Result<(), Error> {
         );
 
         let pkey = pkey.clone();
-        let x509_certificate = x509_certificate.clone();
+        let x509_certificates = x509_certificates.clone();
         let dgp_instance = dgp_instance.clone();
         let name_ = name.clone();
         let hostname = hostname.clone();
@@ -75,7 +76,7 @@ pub async fn dvpn(config: Option<&str>) -> Result<(), Error> {
             tconn::connect(
                 config.local_id,
                 pkey,
-                x509_certificate,
+                x509_certificates,
                 dgp_instance,
                 name_,
                 hostname,
@@ -94,7 +95,7 @@ pub async fn dvpn(config: Option<&str>) -> Result<(), Error> {
         debug!(?listen_addr, "starting listen task");
 
         let pkey = pkey.clone();
-        let x509_certificate = x509_certificate.clone();
+        let x509_certificates = x509_certificates.clone();
         let dgp_instance = dgp_instance.clone();
         let listen_addr = *listen_addr;
         let configured_peers = Arc::new(Mutex::new(configured_peers.clone()));
@@ -103,7 +104,7 @@ pub async fn dvpn(config: Option<&str>) -> Result<(), Error> {
             tconn::listen(
                 config.local_id,
                 pkey,
-                x509_certificate,
+                x509_certificates,
                 dgp_instance,
                 listen_addr,
                 configured_peers,
