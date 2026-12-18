@@ -40,11 +40,14 @@ pub struct Config {
     pub node_name: Option<Box<str>>,
     pub local_id: NodeId,
     pub private_key: Option<PKey<Private>>,
+    pub ca_keys: Box<[PKey<Private>]>,
     pub connect_entries: BTreeMap<Arc<str>, (Arc<str>, NodeId, PeerType)>,
     pub listen_entries: BTreeMap<SocketAddr, ConfigListenEntries>,
 }
 
 pub type ConfigListenEntries = BTreeMap<NodeId, (Arc<str>, PeerType)>;
+
+const DEFAULT_CA_KEY_FILE: &str = "/etc/pki/tls/dvpn/ca.key";
 
 impl Config {
     pub fn parse(file: Option<&str>) -> Result<Config, Error> {
@@ -71,6 +74,23 @@ impl Config {
                 NodeId::from_pkey(&PKey::public_key_from_pem(&read(&*state.public_key_file)?)?)?
             }
             Some(key) => NodeId::from_pkey(key)?,
+        };
+
+        let ca_keys = if state.ca_key_files.is_empty() {
+            Box::from(
+                read(DEFAULT_CA_KEY_FILE)
+                    .ok()
+                    .map(|key| PKey::private_key_from_pem(&key).unwrap())
+                    .as_slice(),
+            )
+        } else {
+            state
+                .ca_key_files
+                .iter()
+                .map(|ca_key_file| {
+                    PKey::private_key_from_pem(&read(&**ca_key_file).unwrap()).unwrap()
+                })
+                .collect()
         };
 
         let mut connect_entries = BTreeMap::new();
@@ -127,6 +147,7 @@ impl Config {
             node_name,
             local_id,
             private_key,
+            ca_keys,
             connect_entries,
             listen_entries,
         })
@@ -154,6 +175,7 @@ struct ConfigParseState {
     node_name: Option<Box<str>>,
     private_key_file: Box<str>,
     public_key_file: Box<str>,
+    ca_key_files: Vec<Box<str>>,
     fingerprints: BTreeMap<NodeId, Vec<Fingerprint>>,
 
     peer_section: Option<Arc<str>>,
@@ -184,6 +206,7 @@ impl ConfigParseState {
             node_name: None,
             private_key_file: "/etc/pki/tls/dvpn/dvpn.key".into(),
             public_key_file: "/etc/pki/tls/dvpn/dvpn.pub".into(),
+            ca_key_files: Vec::new(),
             fingerprints: BTreeMap::new(),
 
             peer_section: None,
@@ -289,6 +312,11 @@ impl IniHandler for ConfigParseState {
                     self.private_key_file = value.into();
                 } else if key.eq_ignore_ascii_case("PublicKey") {
                     self.public_key_file = value.into();
+                } else if key.eq_ignore_ascii_case("CAKey") {
+                    self.ca_key_files.push(value.into());
+                } else if key.eq_ignore_ascii_case("RoleKey") {
+                    // For compatibility with dvpn-c
+                    self.ca_key_files.push(value.into());
                 } else {
                     return Err(Error::other(format!("Unknown option {}={}", key, value)));
                 }

@@ -40,17 +40,25 @@ pub async fn dvpn(config: Option<&str>) -> Result<(), Error> {
 
     let config = Config::parse(config).unwrap();
 
-    let pkey = Arc::new(
-        config
-            .private_key
-            .as_ref()
-            .expect("no private key available")
-            .clone(),
-    );
+    let pkey = config
+        .private_key
+        .as_ref()
+        .expect("no private key available")
+        .clone();
 
     let _tun_anchor = tun::new_addr_anchor(&config.local_id).unwrap();
 
-    let x509_certificates: Arc<[X509]> = Arc::from(cert::generate_self_signed(&[&pkey]).unwrap());
+    let mut keys = Vec::with_capacity(1 + config.ca_keys.len());
+
+    keys.push(&pkey);
+
+    for ca_key in &config.ca_keys {
+        keys.push(ca_key);
+    }
+
+    let x509_certificates: Arc<[X509]> = Arc::from(cert::generate_self_signed(&keys).unwrap());
+
+    let pkey = Arc::new(pkey);
 
     let (dgp_instance, dgp_worker) = DgpInstance::new(&config.local_id, &pkey, config.node_name());
 
