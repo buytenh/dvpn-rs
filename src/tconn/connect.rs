@@ -31,7 +31,7 @@ use openssl::{
         Ssl, SslContext, SslContextBuilder, SslMethod, SslMode, SslOptions, SslVerifyMode,
         SslVersion,
     },
-    x509::X509,
+    x509::{X509, X509Ref},
 };
 use rand::Rng;
 use tokio::{io::BufReader, net::TcpStream, time, time::timeout};
@@ -42,7 +42,8 @@ use crate::{
     NodeId, PeerType,
     dgp::instance::DgpInstance,
     tconn::{
-        ALPN_PROTOCOLS, HANDSHAKE_TIMEOUT, alpn::TconnProtocol, bridge_tun, rtt_monitor, tconn_mtu,
+        ALPN_PROTOCOLS, HANDSHAKE_TIMEOUT, alpn::TconnProtocol, bridge_tun, key_ids, rtt_monitor,
+        tconn_mtu, verify_callback,
     },
     tun,
 };
@@ -57,7 +58,7 @@ pub async fn connect(
     dgp_instance: DgpInstance,
     name: Arc<str>,
     hostname: Arc<str>,
-    peer_id: NodeId,
+    key_id: NodeId,
     peer_type: PeerType,
 ) -> ! {
     loop {
@@ -68,7 +69,7 @@ pub async fn connect(
             &dgp_instance,
             &name,
             &hostname,
-            &peer_id,
+            &key_id,
             peer_type,
         )
         .await
@@ -77,7 +78,7 @@ pub async fn connect(
                 ?local_id,
                 %name,
                 %hostname,
-                ?peer_id,
+                ?key_id,
                 ?peer_type,
                 ?err,
                 "error connecting"
@@ -98,14 +99,14 @@ pub async fn try_connect(
     dgp_instance: &DgpInstance,
     name: &Arc<str>,
     hostname: &Arc<str>,
-    peer_id: &NodeId,
+    key_id: &NodeId,
     peer_type: PeerType,
 ) -> Result<(), Error> {
     debug!(
         ?local_id,
         %name,
         %hostname,
-        ?peer_id,
+        ?key_id,
         ?peer_type,
         "connecting"
     );
@@ -120,7 +121,7 @@ pub async fn try_connect(
                 ?local_id,
                 %name,
                 %hostname,
-                ?peer_id,
+                ?key_id,
                 ?peer_type,
                 ?err,
                 "connection error"
@@ -134,14 +135,14 @@ pub async fn try_connect(
         ?local_id,
         %name,
         %hostname,
-        ?peer_id,
+        ?key_id,
         ?peer_type,
         "connected"
     );
 
     stream.set_nodelay(true)?;
 
-    let ssl_ctx = client_ssl_context(pkey, x509_certificate, *peer_id)?;
+    let ssl_ctx = client_ssl_context(pkey, x509_certificate, *key_id)?;
     let ssl = Ssl::new(&ssl_ctx)?;
 
     let stream = BufReader::with_capacity(65536, stream);
@@ -160,7 +161,7 @@ pub async fn try_connect(
             ?local_id,
             %name,
             %hostname,
-            ?peer_id,
+            ?key_id,
             ?peer_type,
             ?err,
             "error performing TLS handshake"
@@ -171,11 +172,22 @@ pub async fn try_connect(
 
     let tconn_protocol = TconnProtocol::from_bytes(tls_stream.ssl().selected_alpn_protocol());
 
+    let leaf_key_id = NodeId::from_pkey(
+        &tls_stream
+            .ssl()
+            .peer_certificate()
+            .unwrap()
+            .public_key()
+            .unwrap(),
+    )
+    .unwrap();
+
     debug!(
         ?local_id,
         %name,
         %hostname,
-        ?peer_id,
+        ?leaf_key_id,
+        ?key_id,
         ?peer_type,
         ?tconn_protocol,
         "TLS handshake complete"
@@ -191,7 +203,8 @@ pub async fn try_connect(
         ?local_id,
         %name,
         %hostname,
-        ?peer_id,
+        ?leaf_key_id,
+        ?key_id,
         ?peer_type,
         itf = tun.name(),
         ifindex,
@@ -199,7 +212,7 @@ pub async fn try_connect(
     );
 
     let (ingress_filter_rx, peer_interface_handle) = dgp_instance
-        .new_peer_interface(ifindex, tun.name(), peer_id, name, true, peer_type)
+        .new_peer_interface(ifindex, tun.name(), &leaf_key_id, name, true, peer_type)
         .await;
 
     tokio::select! {
@@ -209,7 +222,8 @@ pub async fn try_connect(
                     ?local_id,
                     %name,
                     %hostname,
-                    ?peer_id,
+                    ?leaf_key_id,
+                    ?key_id,
                     ?peer_type,
                     itf = tun.name(),
                     ?err,
@@ -225,7 +239,8 @@ pub async fn try_connect(
                     ?local_id,
                     %name,
                     %hostname,
-                    ?peer_id,
+                    ?leaf_key_id,
+                    ?key_id,
                     ?peer_type,
                     itf = tun.name(),
                     previous_metric,
@@ -244,53 +259,64 @@ pub async fn try_connect(
 fn client_ssl_context(
     key: &PKey<Private>,
     x509_certificate: &X509,
-    expected_peer_id: NodeId,
+    expected_key_id: NodeId,
 ) -> Result<SslContext, Error> {
     let mut builder = SslContextBuilder::new(SslMethod::tls_client())?;
 
     builder.set_verify_callback(
         SslVerifyMode::PEER,
-        move |_verify_ok, x509_store_context| {
-            let Some(chain) = x509_store_context.chain() else {
+        move |preverify_ok, x509_store_context| {
+            if !verify_callback(preverify_ok, x509_store_context) {
                 info!(
-                    ?expected_peer_id,
-                    "verification callback called with no certificate chain"
+                    %expected_key_id,
+                    preverify_ok,
+                    current_cert =
+                        x509_store_context
+                            .chain()
+                            .unwrap()
+                            .iter()
+                            .position(|cert| std::ptr::eq(
+                                cert,
+                                x509_store_context.current_cert().unwrap()
+                            )),
+                    error = ?x509_store_context.error(),
+                    error_depth = x509_store_context.error_depth(),
+                    "error verifying certificate chain"
                 );
-                return false;
-            };
 
-            if chain.len() != 1 {
-                info!(
-                    ?expected_peer_id,
-                    len = chain.len(),
-                    "verification callback called with unexpected certificate count",
-                );
                 return false;
             }
 
-            let Ok(public_key) = chain[0].public_key() else {
-                info!(
-                    ?expected_peer_id,
-                    "peer presented certificate with no public key"
-                );
-                return false;
-            };
+            let chain = x509_store_context.chain().unwrap();
 
-            let Ok(peer_id) = NodeId::from_pkey(&public_key) else {
-                info!(
-                    ?expected_peer_id,
-                    "peer presented public key that does not map to a NodeId"
-                );
-                return false;
-            };
+            if preverify_ok
+                && std::ptr::eq(
+                    x509_store_context.current_cert().unwrap(),
+                    chain.get(0).unwrap(),
+                )
+            {
+                match key_ids(&chain.into_iter().collect::<Vec<&X509Ref>>()) {
+                    Err(err) => {
+                        info!(
+                            %expected_key_id,
+                            ?err,
+                            "error mapping certificate chain to NodeIds"
+                        );
 
-            if peer_id != expected_peer_id {
-                warn!(
-                    ?peer_id,
-                    ?expected_peer_id,
-                    "peer presented unexpected public key"
-                );
-                return false;
+                        return false;
+                    }
+                    Ok(key_ids) => {
+                        if !key_ids.contains(&expected_key_id) {
+                            warn!(
+                                ?expected_key_id,
+                                ?key_ids,
+                                "peer presented unexpected public key"
+                            );
+
+                            return false;
+                        }
+                    }
+                }
             }
 
             true

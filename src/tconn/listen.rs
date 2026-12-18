@@ -32,7 +32,7 @@ use openssl::{
         AlpnError, Ssl, SslContext, SslContextBuilder, SslMethod, SslMode, SslOptions,
         SslVerifyMode, SslVersion, select_next_proto,
     },
-    x509::X509,
+    x509::{X509, X509Ref},
 };
 use tokio::{
     io::BufReader,
@@ -47,7 +47,8 @@ use crate::{
     dgp::instance::DgpInstance,
     set_thread_name,
     tconn::{
-        ALPN_PROTOCOLS, HANDSHAKE_TIMEOUT, alpn::TconnProtocol, bridge_tun, rtt_monitor, tconn_mtu,
+        ALPN_PROTOCOLS, HANDSHAKE_TIMEOUT, alpn::TconnProtocol, bridge_tun, key_ids, rtt_monitor,
+        tconn_mtu, verify_callback,
     },
     threaded_spawn, tun,
 };
@@ -195,22 +196,28 @@ async fn handle_incoming_connection(
 
     let tconn_protocol = TconnProtocol::from_bytes(tls_stream.ssl().selected_alpn_protocol());
 
-    let peer_id = NodeId::from_pkey(
-        &tls_stream
-            .ssl()
-            .peer_certificate()
-            .unwrap()
-            .public_key()
-            .unwrap(),
-    )
-    .unwrap();
+    let key_ids = tls_stream
+        .ssl()
+        .verified_chain()
+        .unwrap()
+        .into_iter()
+        .map(|cert| NodeId::from_pkey(&cert.public_key().unwrap()).unwrap())
+        .collect::<Vec<NodeId>>();
 
-    let Some((name, peer_type)) = configured_peers.lock().unwrap().get(&peer_id).cloned() else {
+    let name_peer_type = {
+        let configured_peers = configured_peers.lock().unwrap();
+
+        key_ids
+            .iter()
+            .find_map(|key_id| configured_peers.get(key_id).cloned())
+    };
+
+    let Some((name, peer_type)) = name_peer_type else {
         info!(
             ?local_id,
             ?listen_addr,
             ?remote_addr,
-            ?peer_id,
+            ?key_ids,
             "can't find peer entry after TLS handshake complete"
         );
 
@@ -222,7 +229,7 @@ async fn handle_incoming_connection(
         ?listen_addr,
         ?remote_addr,
         %name,
-        ?peer_id,
+        ?key_ids,
         ?peer_type,
         ?tconn_protocol,
         "TLS handshake complete",
@@ -241,7 +248,7 @@ async fn handle_incoming_connection(
         ?listen_addr,
         ?remote_addr,
         %name,
-        ?peer_id,
+        ?key_ids,
         ?peer_type,
         itf = tun.name(),
         ifindex,
@@ -249,7 +256,7 @@ async fn handle_incoming_connection(
     );
 
     let (ingress_filter_rx, peer_interface_handle) = dgp_instance
-        .new_peer_interface(ifindex, tun.name(), &peer_id, &name, false, peer_type)
+        .new_peer_interface(ifindex, tun.name(), &key_ids[0], &name, false, peer_type)
         .await;
 
     tokio::select! {
@@ -260,7 +267,7 @@ async fn handle_incoming_connection(
                     ?listen_addr,
                     ?remote_addr,
                     %name,
-                    ?peer_id,
+                    ?key_ids,
                     ?peer_type,
                     itf = tun.name(),
                     ?err,
@@ -277,7 +284,7 @@ async fn handle_incoming_connection(
                     ?listen_addr,
                     ?remote_addr,
                     %name,
-                    ?peer_id,
+                    ?key_ids,
                     ?peer_type,
                     itf = tun.name(),
                     previous_metric,
@@ -302,49 +309,63 @@ fn server_ssl_context(
 
     builder.set_verify_callback(
         SslVerifyMode::PEER | SslVerifyMode::FAIL_IF_NO_PEER_CERT,
-        move |_verify_ok, x509_store_context| {
-            let configured_peers = configured_peers.lock().unwrap();
-
-            let Some(chain) = x509_store_context.chain() else {
+        move |preverify_ok, x509_store_context| {
+            if !verify_callback(preverify_ok, x509_store_context) {
                 info!(
-                    ?configured_peers,
-                    "verification callback called with no certificate chain"
+                    configured_peers = ?configured_peers.lock().unwrap(),
+                    preverify_ok,
+                    current_cert =
+                        x509_store_context
+                            .chain()
+                            .unwrap()
+                            .iter()
+                            .position(|cert| std::ptr::eq(
+                                cert,
+                                x509_store_context.current_cert().unwrap()
+                            )),
+                    error = ?x509_store_context.error(),
+                    error_depth = x509_store_context.error_depth(),
+                    "error verifying certificate chain"
                 );
-                return false;
-            };
 
-            if chain.len() != 1 {
-                info!(
-                    ?configured_peers,
-                    len = chain.len(),
-                    "verification callback called with unexpected certificate count",
-                );
                 return false;
             }
 
-            let Ok(public_key) = chain[0].public_key() else {
-                info!(
-                    ?configured_peers,
-                    "peer presented certificate with no public key"
-                );
-                return false;
-            };
+            let chain = x509_store_context.chain().unwrap();
 
-            let Ok(peer_id) = NodeId::from_pkey(&public_key) else {
-                info!(
-                    ?configured_peers,
-                    "peer presented public key that does not map to a NodeId"
-                );
-                return false;
-            };
+            if preverify_ok
+                && std::ptr::eq(
+                    x509_store_context.current_cert().unwrap(),
+                    chain.get(0).unwrap(),
+                )
+            {
+                match key_ids(&chain.into_iter().collect::<Vec<&X509Ref>>()) {
+                    Err(err) => {
+                        info!(
+                            configured_peers = ?configured_peers.lock().unwrap(),
+                            ?err,
+                            "error mapping certificate chain to NodeIds"
+                        );
 
-            if !configured_peers.contains_key(&peer_id) {
-                warn!(
-                    ?peer_id,
-                    ?configured_peers,
-                    "peer presented unexpected public key"
-                );
-                return false;
+                        return false;
+                    }
+                    Ok(key_ids) => {
+                        let configured_peers = configured_peers.lock().unwrap();
+
+                        if !key_ids
+                            .iter()
+                            .any(|key_id| configured_peers.contains_key(key_id))
+                        {
+                            warn!(
+                                ?configured_peers,
+                                ?key_ids,
+                                "peer presented unexpected public key"
+                            );
+
+                            return false;
+                        }
+                    }
+                }
             }
 
             true
