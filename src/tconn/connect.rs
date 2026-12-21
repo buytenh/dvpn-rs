@@ -39,7 +39,7 @@ use tokio_openssl::SslStream;
 use tracing::{debug, info, warn};
 
 use crate::{
-    NodeId, PeerType,
+    ConfigPeerType, NodeId,
     dgp::instance::DgpInstance,
     tconn::{
         ALPN_PROTOCOLS, HANDSHAKE_TIMEOUT, alpn::TconnProtocol, bridge_tun, key_ids, rtt_monitor,
@@ -59,7 +59,7 @@ pub async fn connect(
     name: Arc<str>,
     hostname: Arc<str>,
     key_id: NodeId,
-    peer_type: PeerType,
+    config_peer_type: ConfigPeerType,
 ) -> ! {
     loop {
         if let Err(err) = try_connect(
@@ -70,7 +70,7 @@ pub async fn connect(
             &name,
             &hostname,
             &key_id,
-            peer_type,
+            config_peer_type,
         )
         .await
         {
@@ -79,7 +79,7 @@ pub async fn connect(
                 %name,
                 %hostname,
                 ?key_id,
-                ?peer_type,
+                ?config_peer_type,
                 ?err,
                 "error connecting"
             );
@@ -100,14 +100,14 @@ pub async fn try_connect(
     name: &Arc<str>,
     hostname: &Arc<str>,
     key_id: &NodeId,
-    peer_type: PeerType,
+    config_peer_type: ConfigPeerType,
 ) -> Result<(), Error> {
     debug!(
         ?local_id,
         %name,
         %hostname,
         ?key_id,
-        ?peer_type,
+        ?config_peer_type,
         "connecting"
     );
 
@@ -122,7 +122,7 @@ pub async fn try_connect(
                 %name,
                 %hostname,
                 ?key_id,
-                ?peer_type,
+                ?config_peer_type,
                 ?err,
                 "connection error"
             );
@@ -136,7 +136,7 @@ pub async fn try_connect(
         %name,
         %hostname,
         ?key_id,
-        ?peer_type,
+        ?config_peer_type,
         "connected"
     );
 
@@ -162,7 +162,7 @@ pub async fn try_connect(
             %name,
             %hostname,
             ?key_id,
-            ?peer_type,
+            ?config_peer_type,
             ?err,
             "error performing TLS handshake"
         );
@@ -188,7 +188,7 @@ pub async fn try_connect(
         %hostname,
         ?leaf_key_id,
         ?key_id,
-        ?peer_type,
+        ?config_peer_type,
         ?tconn_protocol,
         "TLS handshake complete"
     );
@@ -205,14 +205,21 @@ pub async fn try_connect(
         %hostname,
         ?leaf_key_id,
         ?key_id,
-        ?peer_type,
+        ?config_peer_type,
         itf = tun.name(),
         ifindex,
         "created tun interface"
     );
 
     let (ingress_filter_rx, peer_interface_handle) = dgp_instance
-        .new_peer_interface(ifindex, tun.name(), &leaf_key_id, name, true, peer_type)
+        .new_peer_interface(
+            ifindex,
+            tun.name(),
+            &leaf_key_id,
+            name,
+            true,
+            config_peer_type,
+        )
         .await;
 
     tokio::select! {
@@ -224,7 +231,7 @@ pub async fn try_connect(
                     %hostname,
                     ?leaf_key_id,
                     ?key_id,
-                    ?peer_type,
+                    ?config_peer_type,
                     itf = tun.name(),
                     ?err,
                     "tun bridging error"
@@ -241,7 +248,7 @@ pub async fn try_connect(
                     %hostname,
                     ?leaf_key_id,
                     ?key_id,
-                    ?peer_type,
+                    ?config_peer_type,
                     itf = tun.name(),
                     previous_metric,
                     metric,

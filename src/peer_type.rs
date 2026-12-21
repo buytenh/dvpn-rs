@@ -17,6 +17,8 @@
  * Boston, MA 02110-1301, USA.
  */
 
+use crate::ConfigPeerType;
+
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
 pub enum PeerType {
     Epeer,
@@ -50,6 +52,15 @@ impl PeerType {
             PeerType::Customer => PeerType::Transit,
             PeerType::Transit => PeerType::Customer,
             PeerType::Ipeer => PeerType::Ipeer,
+        }
+    }
+
+    pub fn to_config_peer_type(&self) -> ConfigPeerType {
+        match self {
+            PeerType::Epeer => ConfigPeerType::Epeer,
+            PeerType::Customer => ConfigPeerType::Customer,
+            PeerType::Transit => ConfigPeerType::Transit,
+            PeerType::Ipeer => ConfigPeerType::Ipeer,
         }
     }
 

@@ -204,7 +204,7 @@ async fn handle_incoming_connection(
         .map(|cert| NodeId::from_pkey(&cert.public_key().unwrap()).unwrap())
         .collect::<Vec<NodeId>>();
 
-    let name_peer_type = {
+    let name_config_peer_type = {
         let configured_peers = configured_peers.lock().unwrap();
 
         key_ids
@@ -212,7 +212,7 @@ async fn handle_incoming_connection(
             .find_map(|key_id| configured_peers.get(key_id).cloned())
     };
 
-    let Some((name, peer_type)) = name_peer_type else {
+    let Some((name, config_peer_type)) = name_config_peer_type else {
         info!(
             ?local_id,
             ?listen_addr,
@@ -230,7 +230,7 @@ async fn handle_incoming_connection(
         ?remote_addr,
         %name,
         ?key_ids,
-        ?peer_type,
+        ?config_peer_type,
         ?tconn_protocol,
         "TLS handshake complete",
     );
@@ -249,14 +249,21 @@ async fn handle_incoming_connection(
         ?remote_addr,
         %name,
         ?key_ids,
-        ?peer_type,
+        ?config_peer_type,
         itf = tun.name(),
         ifindex,
         "created tun interface"
     );
 
     let (ingress_filter_rx, peer_interface_handle) = dgp_instance
-        .new_peer_interface(ifindex, tun.name(), &key_ids[0], &name, false, peer_type)
+        .new_peer_interface(
+            ifindex,
+            tun.name(),
+            &key_ids[0],
+            &name,
+            false,
+            config_peer_type,
+        )
         .await;
 
     tokio::select! {
@@ -268,7 +275,7 @@ async fn handle_incoming_connection(
                     ?remote_addr,
                     %name,
                     ?key_ids,
-                    ?peer_type,
+                    ?config_peer_type,
                     itf = tun.name(),
                     ?err,
                     "tun bridging error"
@@ -285,7 +292,7 @@ async fn handle_incoming_connection(
                     ?remote_addr,
                     %name,
                     ?key_ids,
-                    ?peer_type,
+                    ?config_peer_type,
                     itf = tun.name(),
                     previous_metric,
                     metric,

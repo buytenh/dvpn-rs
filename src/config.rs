@@ -41,11 +41,32 @@ pub struct Config {
     pub local_id: NodeId,
     pub private_key: Option<PKey<Private>>,
     pub ca_keys: Box<[PKey<Private>]>,
-    pub connect_entries: BTreeMap<Arc<str>, (Arc<str>, NodeId, PeerType)>,
+    pub connect_entries: BTreeMap<Arc<str>, (Arc<str>, NodeId, ConfigPeerType)>,
     pub listen_entries: BTreeMap<SocketAddr, ConfigListenEntries>,
 }
 
-pub type ConfigListenEntries = BTreeMap<NodeId, (Arc<str>, PeerType)>;
+#[derive(Clone, Copy, Debug)]
+pub enum ConfigPeerType {
+    DbOnly,
+    Epeer,
+    Customer,
+    Transit,
+    Ipeer,
+}
+
+impl ConfigPeerType {
+    pub fn peer_type(&self) -> Option<PeerType> {
+        match self {
+            ConfigPeerType::DbOnly => None,
+            ConfigPeerType::Epeer => Some(PeerType::Epeer),
+            ConfigPeerType::Customer => Some(PeerType::Customer),
+            ConfigPeerType::Transit => Some(PeerType::Transit),
+            ConfigPeerType::Ipeer => Some(PeerType::Ipeer),
+        }
+    }
+}
+
+pub type ConfigListenEntries = BTreeMap<NodeId, (Arc<str>, ConfigPeerType)>;
 
 const DEFAULT_CA_KEY_FILE: &str = "/etc/pki/tls/dvpn/ca.key";
 
@@ -182,7 +203,7 @@ struct ConfigParseState {
     peer_connect: Option<Arc<str>>,
     peer_listen: Option<SocketAddr>,
     peer_fingerprint: Option<NodeId>,
-    peer_type: Option<PeerType>,
+    peer_type: Option<ConfigPeerType>,
 }
 
 #[allow(dead_code)]
@@ -191,12 +212,12 @@ enum Fingerprint {
     Connect {
         name: Arc<str>,
         hostname: Arc<str>,
-        peer_type: PeerType,
+        peer_type: ConfigPeerType,
     },
     Listen {
         name: Arc<str>,
         listen_addr: SocketAddr,
-        peer_type: PeerType,
+        peer_type: ConfigPeerType,
     },
 }
 
@@ -272,13 +293,13 @@ impl ConfigParseState {
                 entry.push(Fingerprint::Connect {
                     name: peer_section,
                     hostname: peer_connect,
-                    peer_type: peer_type.unwrap_or(PeerType::Transit),
+                    peer_type: peer_type.unwrap_or(ConfigPeerType::Transit),
                 });
             } else if let Some(peer_listen) = peer_listen {
                 entry.push(Fingerprint::Listen {
                     name: peer_section,
                     listen_addr: peer_listen,
-                    peer_type: peer_type.unwrap_or(PeerType::Customer),
+                    peer_type: peer_type.unwrap_or(ConfigPeerType::Customer),
                 });
             }
         }
@@ -335,15 +356,16 @@ impl IniHandler for ConfigParseState {
                 } else if key.eq_ignore_ascii_case("PeerFingerprint") {
                     self.peer_fingerprint = Some(NodeId::from_str(value)?)
                 } else if key.eq_ignore_ascii_case("PeerType") {
-                    // TODO: add DbOnly
-                    self.peer_type = Some(if value.eq_ignore_ascii_case("epeer") {
-                        PeerType::Epeer
+                    self.peer_type = Some(if value.eq_ignore_ascii_case("dbonly") {
+                        ConfigPeerType::DbOnly
+                    } else if value.eq_ignore_ascii_case("epeer") {
+                        ConfigPeerType::Epeer
                     } else if value.eq_ignore_ascii_case("customer") {
-                        PeerType::Customer
+                        ConfigPeerType::Customer
                     } else if value.eq_ignore_ascii_case("transit") {
-                        PeerType::Transit
+                        ConfigPeerType::Transit
                     } else if value.eq_ignore_ascii_case("ipeer") {
-                        PeerType::Ipeer
+                        ConfigPeerType::Ipeer
                     } else {
                         return Err(Error::other(format!("Unable to parse PeerType={}", value)));
                     });

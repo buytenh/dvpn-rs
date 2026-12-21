@@ -63,7 +63,7 @@ pub async fn mkfilters(config: Option<&str>, filtering_node: &str) -> Result<(),
                             &lsa_set,
                             &filtering_node_id,
                             peer_id,
-                            peer_info.peer_type,
+                            peer_info.peer_type.to_config_peer_type(),
                         );
 
                         println!("{}", ingress_filter.display(&lsa_set));

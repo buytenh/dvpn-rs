@@ -47,7 +47,7 @@ pub mod tconn;
 mod threaded_spawn;
 pub mod tun;
 
-pub use config::{Config, ConfigListenEntries};
+pub use config::{Config, ConfigListenEntries, ConfigPeerType};
 pub use default_subnet_info::default_subnet_info_monitor;
 pub use future_pool::FuturePool;
 pub use graph::{dijkstra, find_reachable_nodes};

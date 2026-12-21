@@ -54,7 +54,7 @@ use worker::{DgpCommand, dgp_worker};
 pub use writer::writer;
 
 use crate::{
-    NodeId, PeerType,
+    ConfigPeerType, NodeId, PeerType,
     lsa::{Lsa, PeerInfo, Valid, valid::Local},
     rib::{IngressFilter, LocRib},
 };
@@ -80,7 +80,7 @@ pub struct PeerInterface {
     itf: Arc<str>,
     peer_id: NodeId,
     metric: Option<u16>,
-    peer_type: PeerType,
+    config_peer_type: ConfigPeerType,
     dgp_session_up: bool,
     filter_versions: SmallVec<[Arc<IngressFilter>; 3]>,
     ingress_filter_tx: watch::Sender<Arc<IngressFilter>>,
@@ -181,11 +181,10 @@ impl DgpInstanceState {
             .iter()
             .map(|ifindex| self.peer_interfaces.get(ifindex).unwrap())
             .filter_map(|peer_interface| {
-                if peer_interface.dgp_session_up {
-                    Some((
-                        peer_interface.metric.unwrap_or(METRIC_UNKNOWN),
-                        peer_interface.peer_type,
-                    ))
+                if peer_interface.dgp_session_up
+                    && let Some(peer_type) = peer_interface.config_peer_type.peer_type()
+                {
+                    Some((peer_interface.metric.unwrap_or(METRIC_UNKNOWN), peer_type))
                 } else {
                     None
                 }

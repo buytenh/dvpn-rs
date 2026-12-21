@@ -24,7 +24,7 @@ use tokio::sync::watch;
 use tracing::debug;
 
 use crate::{
-    NodeId, PeerType,
+    ConfigPeerType, NodeId,
     dgp::instance::{DgpInstance, PeerInterface},
     itf,
     rib::IngressFilter,
@@ -46,7 +46,7 @@ impl DgpInstance {
         peer_id: &'a NodeId,
         name: &'a Arc<str>,
         connect: bool,
-        peer_type: PeerType,
+        config_peer_type: ConfigPeerType,
     ) -> (watch::Receiver<Arc<IngressFilter>>, PeerInterfaceHandle<'a>) {
         debug!(
             local_id = ?self.local_id,
@@ -55,7 +55,7 @@ impl DgpInstance {
             ?peer_id,
             %name,
             connect,
-            ?peer_type,
+            ?config_peer_type,
             "registering new peer interface",
         );
 
@@ -68,7 +68,7 @@ impl DgpInstance {
                 &dgp_instance_state.loc_rib,
                 &self.local_id,
                 peer_id,
-                peer_type,
+                config_peer_type,
             ));
 
             filter_versions.push(ingress_filter.clone());
@@ -84,7 +84,7 @@ impl DgpInstance {
                             itf: itf.into(),
                             peer_id: *peer_id,
                             metric: None,
-                            peer_type,
+                            config_peer_type,
                             dgp_session_up: false,
                             filter_versions,
                             ingress_filter_tx,

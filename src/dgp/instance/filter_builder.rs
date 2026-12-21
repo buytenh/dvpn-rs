@@ -67,7 +67,7 @@ pub async fn filter_builder(
                     &dgp_instance_state.loc_rib,
                     local_id,
                     peer_id,
-                    peer_interface.peer_type,
+                    peer_interface.config_peer_type,
                 ));
 
                 if false {
