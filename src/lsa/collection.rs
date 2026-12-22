@@ -23,6 +23,8 @@ use std::{
     sync::Arc,
 };
 
+use openssl::pkey::PKey;
+
 use crate::{
     NODE_ID_LEN, NodeId,
     lsa::{
@@ -200,9 +202,25 @@ impl<'a, T: LsaCollection> Display for LsaCollectionValue<'a, T> {
             )
         } else if self.key.attr_type == ATTR_TYPE_PUBKEY
             && self.key.key.is_none()
-            && self.value.data.is_value()
+            && let Some(val) = self.value.data.value()
         {
-            f.write_str("<pubkey>")
+            if let Ok(pkey) = PKey::public_key_from_der(val) {
+                if let Ok(rsa) = pkey.rsa() {
+                    write!(f, "<pubkey rsa{}>", 8 * rsa.size())
+                } else if let Ok(ec) = pkey.ec_key() {
+                    if let Some(curve_name) = ec.group().curve_name()
+                        && let Ok(name) = curve_name.short_name()
+                    {
+                        write!(f, "<pubkey {}>", name)
+                    } else {
+                        f.write_str("<pubkey unknown ec curve>")
+                    }
+                } else {
+                    f.write_str("<pubkey unknown type>")
+                }
+            } else {
+                f.write_str("<pubkey invalid DER>")
+            }
         } else if self.key.attr_type == ATTR_TYPE_SIGNATURE
             && self.key.key.is_none()
             && self.value.data.is_value()
