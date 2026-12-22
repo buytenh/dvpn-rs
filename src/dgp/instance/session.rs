@@ -24,6 +24,7 @@ use std::{
 };
 
 use tokio::net::TcpStream;
+use tracing::instrument;
 
 use crate::{
     NodeId, dgp,
@@ -31,6 +32,7 @@ use crate::{
     rib::Originator,
 };
 
+#[instrument(level = "info", skip_all)]
 pub async fn session(
     dgp_instance_state_handle: &Arc<Mutex<DgpInstanceState>>,
     mut stream: TcpStream,
@@ -54,7 +56,7 @@ pub async fn session(
 
     let originator = Originator::new(ifindex, peer_id);
 
-    let reader = dgp::reader(read_half, name.clone(), &originator, |updates| {
+    let reader = dgp::reader(read_half, |updates| {
         dgp_instance_state_handle
             .lock()
             .unwrap()

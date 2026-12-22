@@ -35,7 +35,6 @@ pub struct PeerInterfaceHandle<'a> {
     ifindex: u32,
     itf: &'a str,
     peer_id: &'a NodeId,
-    name: &'a Arc<str>,
 }
 
 impl DgpInstance {
@@ -48,16 +47,7 @@ impl DgpInstance {
         connect: bool,
         config_peer_type: ConfigPeerType,
     ) -> (watch::Receiver<Arc<IngressFilter>>, PeerInterfaceHandle<'a>) {
-        debug!(
-            local_id = ?self.local_id,
-            ifindex,
-            itf,
-            ?peer_id,
-            %name,
-            connect,
-            ?config_peer_type,
-            "registering new peer interface",
-        );
+        debug!("registering new peer interface");
 
         let ingress_filter_rx = {
             let dgp_instance_state = &mut *self.dgp_instance_state_handle.lock().unwrap();
@@ -116,14 +106,13 @@ impl DgpInstance {
             ifindex,
             itf,
             peer_id,
-            name,
         };
 
         (ingress_filter_rx, peer_interface_handle)
     }
 
-    pub fn drop_peer_interface(&self, ifindex: u32, itf: &str, peer_id: &NodeId, name: &str) {
-        debug!(local_id = ?self.local_id, ifindex, itf, ?peer_id, name, "dropping peer interface");
+    pub fn drop_peer_interface(&self, ifindex: u32, itf: &str, peer_id: &NodeId) {
+        debug!("dropping peer interface");
 
         let dgp_instance_state = &mut *self.dgp_instance_state_handle.lock().unwrap();
 
@@ -157,15 +146,7 @@ impl DgpInstance {
             .routes_installed
             .retain(|addr, itf_installed| {
                 if *itf == **itf_installed {
-                    debug!(
-                        local_id = ?self.local_id,
-                        ?addr,
-                        ifindex,
-                        itf,
-                        ?peer_id,
-                        name,
-                        "deleting route due to peer interface being dropped"
-                    );
+                    debug!(?addr, "deleting route due to peer interface being dropped");
 
                     let _ = itf::del_v6_route_direct(addr, itf);
 
@@ -177,17 +158,7 @@ impl DgpInstance {
     }
 }
 
-impl PeerInterface {
-    pub fn itf(&self) -> &str {
-        &self.itf
-    }
-}
-
 impl<'a> PeerInterfaceHandle<'a> {
-    pub fn name(&self) -> &Arc<str> {
-        self.name
-    }
-
     pub fn update_metric(&self, metric: Option<u16>) -> Option<u16> {
         let mut dgp_instance_state = self.dgp_instance.dgp_instance_state_handle.lock().unwrap();
 
@@ -210,15 +181,11 @@ impl<'a> PeerInterfaceHandle<'a> {
 
 impl<'a> Drop for PeerInterfaceHandle<'a> {
     fn drop(&mut self) {
-        debug!(
-            peer_id = ?self.peer_id,
-            itf = self.itf,
-            "shutting down DGP for peer"
-        );
+        debug!("shutting down DGP for peer");
 
         self.dgp_instance.stop(self.ifindex);
 
         self.dgp_instance
-            .drop_peer_interface(self.ifindex, self.itf, self.peer_id, self.name);
+            .drop_peer_interface(self.ifindex, self.itf, self.peer_id);
     }
 }

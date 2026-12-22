@@ -28,8 +28,13 @@ use std::{
 use dvpn::{Config, cert, dgp::instance::DgpInstance, tconn, threaded_spawn, tun};
 use openssl::x509::X509;
 use tokio::{signal, time::sleep};
-use tracing::debug;
+use tracing::{Span, debug, field, info, instrument};
 
+#[instrument(
+    level = "info",
+    skip(config),
+    fields(local_id = field::Empty, node_name = field::Empty)
+)]
 pub async fn dvpn(config: Option<&str>) -> Result<(), Error> {
     println!(
         "dvpn {} {} ({}) starting",
@@ -39,6 +44,14 @@ pub async fn dvpn(config: Option<&str>) -> Result<(), Error> {
     );
 
     let config = Config::parse(config).unwrap();
+
+    Span::current().record("local_id", field::debug(&config.local_id));
+
+    if let Some(node_name) = config.node_name() {
+        Span::current().record("node_name", field::debug(&node_name));
+    }
+
+    info!("dvpn starting");
 
     let pkey = config
         .private_key

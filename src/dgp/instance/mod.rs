@@ -36,10 +36,10 @@ use std::{
     sync::{Arc, Mutex},
 };
 
-pub use connect::connect_peer;
+pub use connect::connect;
 pub use dns_server::dns_server;
 use filter_builder::filter_builder;
-pub use listen::listen_peer;
+pub use listen::listen;
 use local_addr_publisher::local_addr_publisher;
 use local_lsa_updater::local_lsa_updater;
 pub use monitor::monitor;
@@ -67,7 +67,6 @@ pub struct DgpInstance {
 }
 
 pub struct DgpInstanceState {
-    local_id: NodeId,
     loc_rib: LocRib,
     local_lsa: Lsa<Valid<Local>>,
     local_lsa_update_tx: watch::Sender<()>,
@@ -112,7 +111,6 @@ impl DgpInstance {
         loc_rib.update_local_lsa(local_lsa.sign());
 
         let dgp_instance_state_handle = Arc::new(Mutex::new(DgpInstanceState {
-            local_id,
             loc_rib,
             local_lsa,
             local_lsa_update_tx,
@@ -195,7 +193,6 @@ impl DgpInstanceState {
 
         if peer.installed_lsa_params != new_params {
             debug!(
-                ?peer_id,
                 old = ?peer.installed_lsa_params,
                 new = ?new_params,
                 "updating LSA peer entry"

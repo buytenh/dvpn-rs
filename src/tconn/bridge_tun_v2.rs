@@ -105,7 +105,7 @@ async fn tconn_to_tun(
             let ingress_check_ok = ingress_filter.ingress_check(&src, &dst);
 
             if ingress_check_ok {
-                trace!(itf = tun.name(), len, "forwarding packet from tconn to tun");
+                trace!(len, "forwarding packet from tconn to tun");
 
                 buf[0..2].copy_from_slice(&u16::to_ne_bytes(0)); // flags
                 buf[2..4].copy_from_slice(&u16::to_be_bytes(IPV6_ETHERTYPE)); // proto
@@ -120,7 +120,6 @@ async fn tconn_to_tun(
             {
                 if ingress_filter_fails != 0 {
                     warn!(
-                        itf = tun.name(),
                         num = ingress_filter_fails,
                         "ingress check failures suppressed"
                     );
@@ -130,13 +129,13 @@ async fn tconn_to_tun(
 
                 if !ingress_check_ok {
                     // TODO: add more debug info
-                    warn!(itf = tun.name(), ?src, ?dst, "packet failed ingress check");
+                    warn!(?src, ?dst, "packet failed ingress check");
                 }
             } else if !ingress_check_ok {
                 ingress_filter_fails += 1;
             }
         } else {
-            trace!(itf = tun.name(), "received keepalive from tconn");
+            trace!("received keepalive from tconn");
         }
     }
 }
@@ -163,8 +162,8 @@ async fn tun_to_tconn(
             )));
         } else if records_sent == TLS13_TX_RECORD_SOFT_LIMIT {
             debug!(
-                itf = tun.name(),
-                records_sent, TLS13_TX_RECORD_SOFT_LIMIT, "scheduling key update"
+                records_sent,
+                TLS13_TX_RECORD_SOFT_LIMIT, "scheduling key update"
             );
 
             Pin::new(&mut stream).schedule_key_update()?;
@@ -208,7 +207,6 @@ async fn tun_to_tconn(
                 Ok(n) => {
                     if n < 4 {
                         warn!(
-                            itf = tun.name(),
                             len = buf.len(),
                             "received undersized packet from tun interface"
                         );
@@ -217,7 +215,6 @@ async fn tun_to_tconn(
 
                     if flags != 0 || proto != IPV6_ETHERTYPE {
                         warn!(
-                            itf = tun.name(),
                             flags = format_args!("{:#06x}", flags),
                             proto = format_args!("{:#06x}", proto),
                             "received packet from tun interface with invalid flags or protocol",
@@ -226,16 +223,13 @@ async fn tun_to_tconn(
                     }
 
                     let Ok(len) = u16::try_from(n - 4) else {
-                        warn!(
-                            itf = tun.name(),
-                            n, "unable to map received tun packet length to u16",
-                        );
+                        warn!(n, "unable to map received tun packet length to u16");
                         continue;
                     };
 
                     trace!(
-                        itf = tun.name(),
-                        read_into, offset, len, "forwarding packet from tun to tconn"
+                        read_into,
+                        offset, len, "forwarding packet from tun to tconn"
                     );
 
                     buf[2..4].copy_from_slice(&len.to_be_bytes());
@@ -244,7 +238,7 @@ async fn tun_to_tconn(
                 }
                 Err(err) if err.kind() == ErrorKind::WouldBlock => {
                     if offset == 0 {
-                        trace!(itf = tun.name(), "sending tconn keepalive");
+                        trace!("sending tconn keepalive");
 
                         buf[2..4].copy_from_slice(&[0, 0]);
 
@@ -262,7 +256,7 @@ async fn tun_to_tconn(
         stream.write_all(&buf[2..offset]).await?;
 
         if records_sent >= TLS13_TX_RECORD_SOFT_LIMIT && !stream.key_update_pending() {
-            debug!(itf = tun.name(), records_sent, "key update completed");
+            debug!(records_sent, "key update completed");
 
             records_sent = 0;
         }

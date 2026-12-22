@@ -25,10 +25,11 @@ use std::{
 
 use futures::pending;
 use tokio::time::{Instant, timeout_at};
-use tracing::{debug, info};
+use tracing::{debug, info, instrument};
 
 use crate::{NodeId, Tbf, dgp::instance::DgpInstanceState, itf, rib::CspfCollection};
 
+#[instrument(level = "info", skip_all)]
 pub async fn route_builder(
     local_id: &NodeId,
     dgp_instance_state_handle: &Arc<Mutex<DgpInstanceState>>,
@@ -92,12 +93,7 @@ pub async fn route_builder(
                 }
                 Some(itfnew) => {
                     if *itf != itfnew {
-                        debug!(
-                            ?addr,
-                            itfold = %itf,
-                            %itfnew,
-                            "changing route nexthop"
-                        );
+                        debug!(?addr, itfold = %itf, %itfnew, "changing route nexthop");
 
                         if itf::chg_v6_route_direct(addr, &itfnew).is_err() {
                             let _ = itf::add_v6_route_direct(addr, &itfnew);
@@ -110,11 +106,7 @@ pub async fn route_builder(
         });
 
         for (addr, itf) in routes_computed {
-            debug!(
-                ?addr,
-                %itf,
-                "adding route to newly reachable destination"
-            );
+            debug!(?addr, %itf, "adding route to newly reachable destination");
 
             let _ = itf::add_v6_route_direct(&addr, &itf);
 

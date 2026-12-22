@@ -138,7 +138,6 @@ impl Lsa<Valid<Local>> {
         let new_version = self.version() + 1;
 
         debug!(
-            local_id = ?self.id(),
             new_version = format_args!("{:#012x}", new_version),
             "signing local LSA"
         );
@@ -147,7 +146,6 @@ impl Lsa<Valid<Local>> {
 
         if new_version >= system_time_version {
             warn!(
-                local_id = ?self.id(),
                 new_version = format_args!("{:#012x}", new_version),
                 system_time_version = format_args!("{:#012x}", system_time_version),
                 "new local LSA version is past current current time"

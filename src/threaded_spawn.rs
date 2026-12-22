@@ -20,6 +20,7 @@
 use std::{fmt::Debug, thread};
 
 use tokio::{runtime, runtime::LocalOptions, sync::oneshot, task::JoinHandle};
+use tracing::Span;
 
 pub async fn threaded_spawn<F, G>(
     name: impl Into<String>,
@@ -32,11 +33,15 @@ where
 {
     let name = name.into();
 
+    let current_span = Span::current();
+
     let (handle_tx, handle_rx) = oneshot::channel();
 
     thread::Builder::new()
         .name(name)
-        .spawn(|| {
+        .spawn(move || {
+            let _guard = current_span.enter();
+
             let runtime = runtime::Builder::new_current_thread()
                 .enable_io()
                 .enable_time()

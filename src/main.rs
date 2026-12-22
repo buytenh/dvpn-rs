@@ -168,6 +168,7 @@ async fn async_main() -> Result<(), Error> {
     {
         tracing_subscriber::fmt::fmt()
             .with_env_filter(tracing_subscriber::EnvFilter::from_default_env())
+            .with_target(false)
             .init();
 
         let orig_panic_hook = panic::take_hook();

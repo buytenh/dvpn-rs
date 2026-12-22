@@ -30,34 +30,33 @@ use tokio::{
     time,
     time::{Sleep, timeout},
 };
-use tracing::debug;
+use tracing::{Span, debug, field, instrument};
 
 use crate::{
     NodeId, dgp,
     dgp::{CONNECT_TIMEOUT, KEEPALIVE_INTERVAL, PORT},
     lsa::valid::Remote,
-    rib::{LsaUpdate, Originator},
+    rib::LsaUpdate,
 };
 
+#[instrument(level = "info", skip(update), fields(remote_addr = field::Empty))]
 pub async fn connect_monitor(peer_id: &NodeId, mut update: impl FnMut(Vec<LsaUpdate<Remote>>)) {
     let remote_addr = SocketAddr::new(IpAddr::V6(peer_id.to_orchid()), PORT);
-
-    let originator = Originator::new(0, peer_id);
+    Span::current().record("remote_addr", field::debug(&remote_addr));
 
     loop {
-        debug!(?remote_addr, ?peer_id, "connecting");
+        debug!("connecting");
 
         match timeout(CONNECT_TIMEOUT, TcpStream::connect(remote_addr))
             .await
             .unwrap_or(Err(Error::from(ErrorKind::TimedOut)))
         {
             Ok(mut stream) => {
-                debug!(?remote_addr, ?peer_id, "connected");
+                debug!("connected");
 
                 let (mut read_half, mut write_half) = stream.split();
 
-                let reader =
-                    dgp::reader(&mut read_half, "monitor".into(), &originator, &mut update);
+                let reader = dgp::reader(&mut read_half, &mut update);
 
                 let writer = writer_dummy(&mut write_half);
 
@@ -66,10 +65,10 @@ pub async fn connect_monitor(peer_id: &NodeId, mut update: impl FnMut(Vec<LsaUpd
                     ret = writer => { ret },
                 };
 
-                debug!(?remote_addr, ?peer_id, ?err, "connection terminating");
+                debug!(?err, "connection terminating");
             }
             Err(err) => {
-                debug!(?remote_addr, ?peer_id, ?err, "connection error");
+                debug!(?err, "connection error");
             }
         }
 

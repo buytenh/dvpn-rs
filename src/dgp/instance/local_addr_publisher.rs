@@ -21,7 +21,7 @@ use std::sync::{Arc, Mutex};
 
 use futures::pending;
 use tokio::sync::watch;
-use tracing::info;
+use tracing::{info, instrument};
 
 use crate::{
     NodeId,
@@ -30,6 +30,7 @@ use crate::{
     dgp::instance::DgpInstanceState,
 };
 
+#[instrument(level = "info", skip_all)]
 pub async fn local_addr_publisher(
     local_id: &NodeId,
     dgp_instance_state_handle: &Arc<Mutex<DgpInstanceState>>,

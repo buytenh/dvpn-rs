@@ -24,18 +24,19 @@ use tokio::{
     sync::watch,
     time::{Instant, timeout_at},
 };
-use tracing::{debug, info, trace};
+use tracing::{debug, info, instrument, trace};
 
 use crate::{Tbf, dgp::instance::DgpInstanceState};
 
 impl DgpInstanceState {
     pub fn schedule_local_lsa_update(&self) {
-        trace!(local_id = ?self.local_id, "scheduling local LSA update");
+        trace!("scheduling local LSA update");
 
         self.local_lsa_update_tx.send(()).unwrap();
     }
 }
 
+#[instrument(level = "info", skip_all)]
 pub async fn local_lsa_updater(
     mut local_lsa_update_rx: watch::Receiver<()>,
     dgp_instance_state_handle: &Arc<Mutex<DgpInstanceState>>,

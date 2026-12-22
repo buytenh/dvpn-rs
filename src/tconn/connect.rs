@@ -36,7 +36,7 @@ use openssl::{
 use rand::Rng;
 use tokio::{io::BufReader, net::TcpStream, time, time::timeout};
 use tokio_openssl::SslStream;
-use tracing::{debug, info, warn};
+use tracing::{Span, debug, field, info, instrument, warn};
 
 use crate::{
     ConfigPeerType, NodeId,
@@ -51,6 +51,7 @@ use crate::{
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
 
 #[allow(clippy::too_many_arguments)]
+#[instrument(level = "info", skip(local_id, pkey, x509_certificates, dgp_instance))]
 pub async fn connect(
     local_id: NodeId,
     pkey: Arc<PKey<Private>>,
@@ -62,7 +63,7 @@ pub async fn connect(
     config_peer_type: ConfigPeerType,
 ) -> ! {
     loop {
-        if let Err(err) = try_connect(
+        if let Err(err) = inner(
             &local_id,
             &pkey,
             &x509_certificates,
@@ -74,15 +75,7 @@ pub async fn connect(
         )
         .await
         {
-            warn!(
-                ?local_id,
-                %name,
-                %hostname,
-                ?key_id,
-                ?config_peer_type,
-                ?err,
-                "error connecting"
-            );
+            warn!(?err, "error connecting");
         }
 
         let sleep_duration = Duration::from_millis(rand::thread_rng().gen_range(900..=1100));
@@ -92,7 +85,17 @@ pub async fn connect(
 }
 
 #[allow(clippy::too_many_arguments)]
-pub async fn try_connect(
+#[instrument(
+    level = "info",
+    skip_all,
+    fields(
+        tconn_protocol = field::Empty,
+        leaf_key_id = field::Empty,
+        ifindex = field::Empty,
+        itf = field::Empty
+    )
+)]
+pub async fn inner(
     local_id: &NodeId,
     pkey: &Arc<PKey<Private>>,
     x509_certificates: &Arc<[X509]>,
@@ -102,14 +105,7 @@ pub async fn try_connect(
     key_id: &NodeId,
     config_peer_type: ConfigPeerType,
 ) -> Result<(), Error> {
-    debug!(
-        ?local_id,
-        %name,
-        %hostname,
-        ?key_id,
-        ?config_peer_type,
-        "connecting"
-    );
+    debug!("connecting");
 
     let stream = match timeout(CONNECT_TIMEOUT, TcpStream::connect(&**hostname))
         .await
@@ -117,28 +113,13 @@ pub async fn try_connect(
     {
         Ok(stream) => stream,
         Err(err) => {
-            debug!(
-                ?local_id,
-                %name,
-                %hostname,
-                ?key_id,
-                ?config_peer_type,
-                ?err,
-                "connection error"
-            );
+            debug!(?err, "connection error");
 
             return Ok(());
         }
     };
 
-    debug!(
-        ?local_id,
-        %name,
-        %hostname,
-        ?key_id,
-        ?config_peer_type,
-        "connected"
-    );
+    debug!("connected");
 
     stream.set_nodelay(true)?;
 
@@ -157,20 +138,14 @@ pub async fn try_connect(
         })
         .unwrap_or(Err(Error::from(ErrorKind::TimedOut)))
     {
-        debug!(
-            ?local_id,
-            %name,
-            %hostname,
-            ?key_id,
-            ?config_peer_type,
-            ?err,
-            "error performing TLS handshake"
-        );
+        debug!(?err, "error performing TLS handshake");
 
         return Ok(());
     }
 
     let tconn_protocol = TconnProtocol::from_bytes(tls_stream.ssl().selected_alpn_protocol());
+
+    Span::current().record("tconn_protocol", field::debug(&tconn_protocol));
 
     let leaf_key_id = NodeId::from_pkey(
         &tls_stream
@@ -182,34 +157,20 @@ pub async fn try_connect(
     )
     .unwrap();
 
-    debug!(
-        ?local_id,
-        %name,
-        %hostname,
-        ?leaf_key_id,
-        ?key_id,
-        ?config_peer_type,
-        ?tconn_protocol,
-        "TLS handshake complete"
-    );
+    Span::current().record("leaf_key_id", field::debug(&leaf_key_id));
+
+    debug!("TLS handshake complete");
 
     let raw_fd = tls_stream.get_ref().get_ref().as_raw_fd();
 
     let tun = tun::new("dvpn%d", tconn_mtu(raw_fd, tconn_protocol), local_id)?;
 
     let ifindex = tun.index().unwrap();
+    Span::current().record("ifindex", &ifindex);
 
-    debug!(
-        ?local_id,
-        %name,
-        %hostname,
-        ?leaf_key_id,
-        ?key_id,
-        ?config_peer_type,
-        itf = tun.name(),
-        ifindex,
-        "created tun interface"
-    );
+    Span::current().record("itf", &tun.name());
+
+    debug!("created tun interface");
 
     let (ingress_filter_rx, peer_interface_handle) = dgp_instance
         .new_peer_interface(
@@ -225,17 +186,7 @@ pub async fn try_connect(
     tokio::select! {
         ret = bridge_tun(tls_stream, &tun, tconn_protocol, ingress_filter_rx) => {
             if let Err(err) = ret {
-                debug!(
-                    ?local_id,
-                    %name,
-                    %hostname,
-                    ?leaf_key_id,
-                    ?key_id,
-                    ?config_peer_type,
-                    itf = tun.name(),
-                    ?err,
-                    "tun bridging error"
-                );
+                debug!(?err, "tun bridging error");
             }
         },
         _ = rtt_monitor(
@@ -243,13 +194,6 @@ pub async fn try_connect(
             &peer_interface_handle,
             |previous_metric, metric, removed_sample, rtts| {
                 info!(
-                    ?local_id,
-                    %name,
-                    %hostname,
-                    ?leaf_key_id,
-                    ?key_id,
-                    ?config_peer_type,
-                    itf = tun.name(),
                     previous_metric,
                     metric,
                     removed_sample,

@@ -27,7 +27,7 @@ use std::{
 use async_stream::stream;
 use futures::StreamExt;
 use tokio::net::TcpSocket;
-use tracing::{debug, info};
+use tracing::{debug, info, instrument};
 
 use crate::{
     NodeId,
@@ -37,13 +37,16 @@ use crate::{
     },
 };
 
-pub async fn listen_peer(
+#[instrument(level = "info", skip(local_id, dgp_instance_state_handle))]
+pub async fn listen(
     local_id: NodeId,
     dgp_instance_state_handle: Arc<Mutex<DgpInstanceState>>,
     ifindex: u32,
     peer_id: NodeId,
     name: Arc<str>,
 ) -> ! {
+    // We don't log {local,expected_remote}_addr since that makes the trace output unwieldy
+
     let listening_socket = TcpSocket::new_v6().unwrap();
 
     let local_addr = SocketAddr::V6(SocketAddrV6::new(
@@ -66,11 +69,7 @@ pub async fn listen_peer(
         SocketAddr::V6(SocketAddrV6::new(peer_id.to_link_local(), PORT, 0, ifindex));
 
     debug!(
-        ?local_id,
-        %name,
         ?local_addr,
-        ifindex,
-        ?peer_id,
         ?expected_remote_addr,
         "listening for connections"
     );
@@ -82,11 +81,7 @@ pub async fn listen_peer(
 
             if remote_addr != expected_remote_addr {
                 info!(
-                    ?local_id,
-                    %name,
                     ?local_addr,
-                    ifindex,
-                    ?peer_id,
                     ?expected_remote_addr,
                     ?remote_addr,
                     "rejecting connection from unexpected peer address"
@@ -106,15 +101,7 @@ pub async fn listen_peer(
             Some(new_connection) => new_connection,
         };
 
-        debug!(
-            ?local_id,
-            %name,
-            ?local_addr,
-            ifindex,
-            ?peer_id,
-            ?remote_addr,
-            "accepted connection from peer"
-        );
+        debug!(?local_addr, ?remote_addr, "accepted connection from peer");
 
         let session = session(&dgp_instance_state_handle, stream, ifindex, &peer_id, name);
 
@@ -127,15 +114,6 @@ pub async fn listen_peer(
             ret = session => { ret },
         };
 
-        debug!(
-            ?local_id,
-            %name,
-            ?local_addr,
-            ifindex,
-            ?peer_id,
-            ?remote_addr,
-            ?err,
-            "connection terminating"
-        );
+        debug!(?local_addr, ?remote_addr, ?err, "connection terminating");
     }
 }

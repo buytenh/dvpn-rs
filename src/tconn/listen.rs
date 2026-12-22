@@ -40,7 +40,7 @@ use tokio::{
     time::{sleep, timeout},
 };
 use tokio_openssl::SslStream;
-use tracing::{debug, info, warn};
+use tracing::{Span, debug, field, info, instrument, warn};
 
 use crate::{
     ConfigListenEntries, NodeId,
@@ -53,6 +53,11 @@ use crate::{
     threaded_spawn, tun,
 };
 
+#[allow(clippy::too_many_arguments)]
+#[instrument(
+    level = "info",
+    skip(local_id, pkey, x509_certificates, dgp_instance, configured_peers)
+)]
 pub async fn listen(
     local_id: NodeId,
     pkey: Arc<PKey<Private>>,
@@ -65,19 +70,14 @@ pub async fn listen(
         match TcpListener::bind(&listen_addr).await {
             Ok(listener) => break listener,
             Err(err) => {
-                warn!(
-                    ?local_id,
-                    ?listen_addr,
-                    ?err,
-                    "error opening listening tconn socket, retrying"
-                );
+                warn!(?err, "error opening listening tconn socket, retrying");
 
                 sleep(Duration::from_secs(1)).await;
             }
         }
     };
 
-    debug!(?local_id, ?listen_addr, "listening for tconn connections");
+    debug!("listening for tconn connections");
 
     loop {
         match listener.accept().await {
@@ -89,12 +89,11 @@ pub async fn listen(
 
                 // TODO: save join handle somewhere
                 threaded_spawn(format!("{}", remote_addr), move || {
-                    handle_incoming_connection_wrap(
+                    incoming_connection(
                         local_id,
                         pkey,
                         x509_certificates,
                         dgp_instance,
-                        listen_addr,
                         stream,
                         remote_addr,
                         configured_peers,
@@ -103,65 +102,69 @@ pub async fn listen(
                 .await;
             }
             Err(err) => {
-                info!(
-                    ?local_id,
-                    ?listen_addr,
-                    ?err,
-                    "error accepting tconn connection"
-                );
+                info!(?err, "error accepting tconn connection");
             }
         }
     }
 }
 
 #[allow(clippy::too_many_arguments)]
-async fn handle_incoming_connection_wrap(
-    local_id: NodeId,
-    pkey: Arc<PKey<Private>>,
-    x509_certificates: Arc<[X509]>,
-    dgp_instance: DgpInstance,
-    listen_addr: SocketAddr,
-    stream: TcpStream,
-    remote_addr: SocketAddr,
-    configured_peers: Arc<Mutex<ConfigListenEntries>>,
-) {
-    if let Err(err) = handle_incoming_connection(
+#[instrument(
+    level = "info",
+    skip(
         local_id,
         pkey,
         x509_certificates,
         dgp_instance,
-        listen_addr,
         stream,
-        remote_addr,
-        configured_peers,
+        configured_peers
     )
-    .await
-    {
-        warn!(
-            ?local_id,
-            ?listen_addr,
-            ?remote_addr,
-            ?err,
-            "error handling incoming connection",
-        );
-    }
-}
-
-#[allow(clippy::too_many_arguments)]
-async fn handle_incoming_connection(
+)]
+async fn incoming_connection(
     local_id: NodeId,
     pkey: Arc<PKey<Private>>,
     x509_certificates: Arc<[X509]>,
     dgp_instance: DgpInstance,
-    listen_addr: SocketAddr,
     stream: TcpStream,
     remote_addr: SocketAddr,
     configured_peers: Arc<Mutex<ConfigListenEntries>>,
+) {
+    if let Err(err) = inner(
+        local_id,
+        pkey,
+        x509_certificates,
+        dgp_instance,
+        stream,
+        configured_peers,
+    )
+    .await
+    {
+        warn!(?err, "error handling incoming connection");
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+#[instrument(
+    level = "info",
+    skip_all,
+    fields(
+        tconn_protocol = field::Empty,
+        key_ids = field::Empty,
+        name = field::Empty,
+        peer_type = field::Empty,
+        ifindex = field::Empty,
+        itf = field::Empty
+    )
+)]
+async fn inner(
+    local_id: NodeId,
+    pkey: Arc<PKey<Private>>,
+    x509_certificates: Arc<[X509]>,
+    dgp_instance: DgpInstance,
+    stream: TcpStream,
+    configured_peers: Arc<Mutex<ConfigListenEntries>>,
 ) -> Result<(), Error> {
     debug!(
-        ?local_id,
-        ?listen_addr,
-        ?remote_addr,
         configured_peers = ?configured_peers.lock().unwrap(),
         "handling incoming connection"
     );
@@ -183,18 +186,14 @@ async fn handle_incoming_connection(
         })
         .unwrap_or(Err(Error::from(ErrorKind::TimedOut)))
     {
-        debug!(
-            ?local_id,
-            ?listen_addr,
-            ?remote_addr,
-            ?err,
-            "error performing TLS handshake"
-        );
+        debug!(?err, "error performing TLS handshake");
 
         return Ok(());
     }
 
     let tconn_protocol = TconnProtocol::from_bytes(tls_stream.ssl().selected_alpn_protocol());
+
+    Span::current().record("tconn_protocol", field::debug(&tconn_protocol));
 
     let key_ids = tls_stream
         .ssl()
@@ -203,6 +202,8 @@ async fn handle_incoming_connection(
         .into_iter()
         .map(|cert| NodeId::from_pkey(&cert.public_key().unwrap()).unwrap())
         .collect::<Vec<NodeId>>();
+
+    Span::current().record("key_ids", field::debug(&key_ids));
 
     let name_config_peer_type = {
         let configured_peers = configured_peers.lock().unwrap();
@@ -214,26 +215,18 @@ async fn handle_incoming_connection(
 
     let Some((name, config_peer_type)) = name_config_peer_type else {
         info!(
-            ?local_id,
-            ?listen_addr,
-            ?remote_addr,
-            ?key_ids,
+            configured_peers = ?configured_peers.lock().unwrap(),
             "can't find peer entry after TLS handshake complete"
         );
 
         return Ok(());
     };
 
-    debug!(
-        ?local_id,
-        ?listen_addr,
-        ?remote_addr,
-        %name,
-        ?key_ids,
-        ?config_peer_type,
-        ?tconn_protocol,
-        "TLS handshake complete",
-    );
+    Span::current().record("name", field::debug(&name));
+
+    Span::current().record("config_peer_type", field::debug(&config_peer_type));
+
+    debug!("TLS handshake complete");
 
     set_thread_name(&*name);
 
@@ -242,18 +235,11 @@ async fn handle_incoming_connection(
     let tun = tun::new("dvpn%d", tconn_mtu(raw_fd, tconn_protocol), &local_id)?;
 
     let ifindex = tun.index().unwrap();
+    Span::current().record("ifindex", &ifindex);
 
-    debug!(
-        ?local_id,
-        ?listen_addr,
-        ?remote_addr,
-        %name,
-        ?key_ids,
-        ?config_peer_type,
-        itf = tun.name(),
-        ifindex,
-        "created tun interface"
-    );
+    Span::current().record("itf", &tun.name());
+
+    debug!("created tun interface");
 
     let (ingress_filter_rx, peer_interface_handle) = dgp_instance
         .new_peer_interface(
@@ -269,17 +255,7 @@ async fn handle_incoming_connection(
     tokio::select! {
         ret = bridge_tun(tls_stream, &tun, tconn_protocol, ingress_filter_rx) => {
             if let Err(err) = ret {
-                debug!(
-                    ?local_id,
-                    ?listen_addr,
-                    ?remote_addr,
-                    %name,
-                    ?key_ids,
-                    ?config_peer_type,
-                    itf = tun.name(),
-                    ?err,
-                    "tun bridging error"
-                );
+                debug!(?err, "tun bridging error");
             }
         },
         _ = rtt_monitor(
@@ -287,13 +263,6 @@ async fn handle_incoming_connection(
             &peer_interface_handle,
             |previous_metric, metric, removed_sample, rtts| {
                 info!(
-                    ?local_id,
-                    ?listen_addr,
-                    ?remote_addr,
-                    %name,
-                    ?key_ids,
-                    ?config_peer_type,
-                    itf = tun.name(),
                     previous_metric,
                     metric,
                     removed_sample,

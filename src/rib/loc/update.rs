@@ -71,7 +71,6 @@ impl LocRib {
                     }
                     Err(reject_reason) => {
                         info!(
-                            local_id = ?self.local_id,
                             ?originator,
                             node_id = ?lsa.id(),
                             reject_reason = &*reject_reason,
@@ -205,13 +204,14 @@ impl LocRib {
             updates_out.push(LsaUpdate::new_add(best));
         }
 
-        if let Some((peer_id, LocRibLsa::Valid(lsa, _insertion_time))) = lsa_set.lsas.peek_first()
+        if let Some((originator, LocRibLsa::Valid(lsa, _insertion_time))) =
+            lsa_set.lsas.peek_first()
             && lsa.version() < lsa_set.highest_version_seen
         {
             warn!(
                 ?node_id,
                 seen_version = format_args!("{:#012x}", lsa_set.highest_version_seen),
-                ?peer_id,
+                ?originator,
                 lsa_version = format_args!("{:#012x}", lsa.version()),
                 "best LSA is stale"
             );

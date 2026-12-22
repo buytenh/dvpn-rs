@@ -128,7 +128,7 @@ impl Originator {
 
 impl Debug for Originator {
     fn fmt(&self, f: &mut Formatter<'_>) -> Result<(), std::fmt::Error> {
-        write!(f, "{}/{}", self.discriminator, self.peer_id)
+        write!(f, "{}/{:?}", self.discriminator, self.peer_id)
     }
 }
 

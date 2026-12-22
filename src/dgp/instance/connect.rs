@@ -30,7 +30,7 @@ use tokio::{
     time,
     time::{Sleep, timeout},
 };
-use tracing::debug;
+use tracing::{debug, instrument};
 
 use crate::{
     NodeId,
@@ -40,13 +40,16 @@ use crate::{
     },
 };
 
-pub async fn connect_peer(
+#[instrument(level = "info", skip(local_id, dgp_instance_state_handle))]
+pub async fn connect(
     local_id: NodeId,
     dgp_instance_state_handle: Arc<Mutex<DgpInstanceState>>,
     ifindex: u32,
     peer_id: NodeId,
     name: Arc<str>,
 ) -> ! {
+    // We don't log {local,remote}_addr since that makes the trace output unwieldy
+
     let local_addr = SocketAddr::V6(SocketAddrV6::new(
         local_id.to_link_local(),
         PORT,
@@ -57,15 +60,7 @@ pub async fn connect_peer(
     let remote_addr = SocketAddr::V6(SocketAddrV6::new(peer_id.to_link_local(), PORT, 0, ifindex));
 
     loop {
-        debug!(
-            ?local_id,
-            ?local_addr,
-            %name,
-            ?remote_addr,
-            ifindex,
-            ?peer_id,
-            "connecting"
-        );
+        debug!("connecting");
 
         let socket = TcpSocket::new_v6().unwrap();
         socket.set_reuseaddr(true).unwrap();
@@ -78,41 +73,15 @@ pub async fn connect_peer(
             .unwrap_or(Err(Error::from(ErrorKind::TimedOut)))
         {
             Ok(stream) => {
-                debug!(
-                    ?local_id,
-                    ?local_addr,
-                    %name,
-                    ?remote_addr,
-                    ifindex,
-                    ?peer_id,
-                    "connected"
-                );
+                debug!("connected");
 
                 let err =
                     session(&dgp_instance_state_handle, stream, ifindex, &peer_id, &name).await;
 
-                debug!(
-                    ?local_id,
-                    ?local_addr,
-                    %name,
-                    ?remote_addr,
-                    ifindex,
-                    ?peer_id,
-                    ?err,
-                    "connection terminating"
-                );
+                debug!(?err, "connection terminating");
             }
             Err(err) => {
-                debug!(
-                    ?local_id,
-                    ?local_addr,
-                    %name,
-                    ?remote_addr,
-                    ifindex,
-                    ?peer_id,
-                    ?err,
-                    "connection error"
-                );
+                debug!(?err, "connection error");
             }
         }
 

@@ -32,7 +32,6 @@ pub struct AdjRibIn<F>
 where
     F: FnMut(Vec<LsaUpdate<Remote>>),
 {
-    name: Arc<str>,
     update: F,
     serialised_bytes: usize,
     lsas: BTreeMap<NodeId, AdjRibInLsa>,
@@ -50,9 +49,8 @@ impl<F> AdjRibIn<F>
 where
     F: FnMut(Vec<LsaUpdate<Remote>>),
 {
-    pub fn new(name: &Arc<str>, update: F) -> AdjRibIn<F> {
+    pub fn new(update: F) -> AdjRibIn<F> {
         AdjRibIn {
-            name: name.clone(),
             update,
             serialised_bytes: 0,
             lsas: BTreeMap::new(),
@@ -75,7 +73,6 @@ where
         if !lsa.is_withdrawal() {
             if self.serialised_bytes + lsa.serialised_length() > MAX_RIB_BYTES {
                 info!(
-                    name = %self.name,
                     self.serialised_bytes,
                     id = ?lsa.id(),
                     ?lsa,
@@ -87,7 +84,6 @@ where
             match lsa.validate() {
                 Err(lsa) => {
                     info!(
-                        name = %self.name,
                         id = ?lsa.id(),
                         first_validation_error = lsa.first_validation_error(),
                         ?lsa,
@@ -119,11 +115,7 @@ where
                 updates.push(LsaUpdate::new_del(old_lsa));
             }
         } else {
-            info!(
-                name = %self.name,
-                id = ?lsa.id(),
-                "received possibly spurious LSA deletion"
-            );
+            info!(id = ?lsa.id(), "received possibly spurious LSA deletion");
         }
     }
 

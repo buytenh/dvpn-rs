@@ -27,13 +27,13 @@ use tokio::{
     signal::unix::{SignalKind, signal},
     sync::{mpsc, watch},
 };
-use tracing::debug;
+use tracing::{debug, instrument};
 
 use crate::{
     NodeId, TaskSet, TaskSetHandle, default_subnet_info_monitor,
     dgp::instance::{
-        DgpInstanceState, connect_peer, dns_server, filter_builder, listen_peer,
-        local_addr_publisher, local_lsa_updater, monitor, route_builder,
+        DgpInstanceState, connect, dns_server, filter_builder, listen, local_addr_publisher,
+        local_lsa_updater, monitor, route_builder,
     },
 };
 
@@ -54,13 +54,14 @@ pub enum DgpCommand {
     },
 }
 
+#[instrument(level = "info", skip_all)]
 pub async fn dgp_worker(
     local_id: NodeId,
     dgp_command_rx: mpsc::UnboundedReceiver<DgpCommand>,
     local_lsa_update_rx: watch::Receiver<()>,
     dgp_instance_state_handle: Arc<Mutex<DgpInstanceState>>,
 ) -> ! {
-    debug!(?local_id, "starting DGP worker");
+    debug!("starting DGP worker");
 
     let (default_subnet_info_tx, default_subnet_info_rx) = watch::channel(None);
 
@@ -111,6 +112,7 @@ pub async fn dgp_worker(
     };
 }
 
+#[instrument(level = "info", skip_all)]
 async fn dgp_command_listener(
     local_id: &NodeId,
     mut dgp_command_rx: mpsc::UnboundedReceiver<DgpCommand>,
@@ -128,7 +130,7 @@ async fn dgp_command_listener(
             } => {
                 // TODO: wrangle TaskSet so that we can pass references
                 let abort_handle = dgp_sessions_spawn_handle
-                    .spawn(connect_peer(
+                    .spawn(connect(
                         *local_id,
                         dgp_instance_state_handle.clone(),
                         ifindex,
@@ -146,7 +148,7 @@ async fn dgp_command_listener(
             } => {
                 // TODO: wrangle TaskSet so that we can pass references
                 let abort_handle = dgp_sessions_spawn_handle
-                    .spawn(listen_peer(
+                    .spawn(listen(
                         *local_id,
                         dgp_instance_state_handle.clone(),
                         ifindex,
@@ -168,6 +170,7 @@ async fn dgp_command_listener(
     }
 }
 
+#[instrument(level = "info", skip_all)]
 async fn rib_dump_handler(dgp_instance_state_handle: &Arc<Mutex<DgpInstanceState>>) -> ! {
     let mut stream = signal(SignalKind::user_defined1()).unwrap();
 

@@ -27,7 +27,7 @@ use tokio::{
     io::{AsyncWrite, AsyncWriteExt},
     time::{Instant, timeout_at},
 };
-use tracing::{debug, warn};
+use tracing::{debug, instrument, warn};
 
 use crate::{
     NodeId,
@@ -37,6 +37,7 @@ use crate::{
 
 const DAMPEN_TIME: Duration = Duration::from_millis(10);
 
+#[instrument(level = "info", skip_all)]
 pub async fn writer(
     dgp_instance_state_handle: &Arc<Mutex<DgpInstanceState>>,
     mut stream: impl AsyncWrite + Unpin,
@@ -47,7 +48,7 @@ pub async fn writer(
         .lock()
         .unwrap()
         .loc_rib
-        .subscribe_updates(&format!("DGP-writer({})", name));
+        .subscribe_updates(name);
 
     let mut send_keepalive_at = Instant::now() + Duration::from_millis(10);
 
@@ -61,8 +62,6 @@ pub async fn writer(
                 let dampen_until = (Instant::now() + DAMPEN_TIME).min(send_keepalive_at);
 
                 debug!(
-                    name,
-                    ?peer_id,
                     wait = ?dampen_until.duration_since(Instant::now()),
                     "entering dampening period"
                 );
@@ -71,7 +70,7 @@ pub async fn writer(
                     ret.map_err(|_| Error::from(ErrorKind::UnexpectedEof))?;
                 }
 
-                debug!(name, ?peer_id, "dampening period over");
+                debug!("dampening period over");
 
                 let mut update_set = update_set.lock().unwrap();
 
@@ -111,7 +110,7 @@ fn map_lsa<'a>(
 ) -> Option<&'a Arc<Lsa<Valid<Rib>>>> {
     if let Some(lsa_ref) = lsa {
         if lsa_ref.serialised_length() > LSA_MAX_SIZE {
-            warn!(?peer_id, node_id = ?lsa_ref.id(), "withholding oversized LSA");
+            warn!(node_id = ?lsa_ref.id(), "withholding oversized LSA");
             return None;
         }
 

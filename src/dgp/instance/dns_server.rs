@@ -36,7 +36,7 @@ use tokio::{
     net::{TcpSocket, TcpStream, UdpSocket},
     sync::watch,
 };
-use tracing::{debug, warn};
+use tracing::{debug, instrument, warn};
 
 use crate::{
     FuturePool, NodeId,
@@ -66,6 +66,7 @@ const RETRY: u32 = 900;
 const EXPIRE: u32 = 604800;
 const MINIMUM: u32 = 180;
 
+#[instrument(level = "info", skip_all)]
 pub async fn dns_server(
     local_id: &NodeId,
     dgp_instance_state_handle: &Arc<Mutex<DgpInstanceState>>,
@@ -317,6 +318,7 @@ async fn dns_info_updater(
     }
 }
 
+#[instrument(level = "info", skip(dns_info))]
 async fn query_handler(
     listening_addr: SocketAddrV4,
     dns_info: &RefCell<DnsInfo>,
@@ -330,7 +332,7 @@ async fn query_handler(
 
     let udp_socket = UdpSocket::bind(&listening_addr).await.unwrap();
 
-    debug!(?listening_addr, "listening");
+    debug!("listening");
 
     let mut tcp_connections = FuturePool::new();
 
@@ -340,7 +342,7 @@ async fn query_handler(
         tokio::select! {
             ret = tcp_listener.accept() => match ret {
                 Ok((stream, remote_addr)) => {
-                    tcp_connections.push(tcp_connection_handler_wrap(
+                    tcp_connections.push(tcp_connection_handler(
                         dns_info,
                         subnet_identifier,
                         stream,
@@ -357,18 +359,19 @@ async fn query_handler(
     }
 }
 
-async fn tcp_connection_handler_wrap(
+#[instrument(level = "info", skip(dns_info, stream))]
+async fn tcp_connection_handler(
     dns_info: &RefCell<DnsInfo>,
     subnet_identifier: &Cell<Option<[u8; 10]>>,
     stream: TcpStream,
     remote_addr: SocketAddr,
 ) {
-    if let Err(err) = tcp_connection_handler(dns_info, subnet_identifier, stream).await {
-        warn!(?remote_addr, ?err, "DNS TCP connection terminated");
+    if let Err(err) = tcp_connection_handler_inner(dns_info, subnet_identifier, stream).await {
+        warn!(?err, "connection terminated");
     }
 }
 
-async fn tcp_connection_handler(
+async fn tcp_connection_handler_inner(
     dns_info: &RefCell<DnsInfo>,
     subnet_identifier: &Cell<Option<[u8; 10]>>,
     mut stream: TcpStream,
@@ -437,7 +440,7 @@ async fn udp_handler(
                 }
             }
             Err(err) => {
-                warn!(?err, "error receiving UDP packet");
+                warn!(?err, "error receiving packet");
             }
         }
     }

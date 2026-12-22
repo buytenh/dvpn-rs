@@ -62,7 +62,7 @@ impl<T: Debug> LsaUpdateSet<T> {
 
             if let Some(combined_update) = prev_update.combine(update).unwrap() {
                 debug!(
-                    self.name,
+                    name = self.name,
                     prev_seq,
                     seq,
                     ?node_id,
@@ -77,7 +77,7 @@ impl<T: Debug> LsaUpdateSet<T> {
                 assert!(self.seq_to_update.insert(seq, combined_update).is_none());
             } else {
                 debug!(
-                    self.name,
+                    name = self.name,
                     seq,
                     ?node_id,
                     old_version = format_args!("{:010x?}", old_version),
@@ -88,12 +88,12 @@ impl<T: Debug> LsaUpdateSet<T> {
             }
         } else {
             debug!(
-                self.name,
+                name = self.name,
                 seq,
                 ?node_id,
                 old_version = format_args!("{:010x?}", old_version),
                 new_version = format_args!("{:010x?}", new_version),
-                "inserting update"
+                "entering update"
             );
 
             assert!(self.nodeid_to_update_seq.insert(node_id, seq).is_none());
@@ -121,12 +121,11 @@ impl<T: Debug> LsaUpdateSet<T> {
             let new_version = update.new_lsa().map(|lsa| lsa.version());
 
             debug!(
-                self.name,
                 seq,
                 node_id = ?update.id(),
                 old_version = format_args!("{:010x?}", old_version),
                 new_version = format_args!("{:010x?}", new_version),
-                "dequeuing update"
+                "releasing update"
             );
 
             update

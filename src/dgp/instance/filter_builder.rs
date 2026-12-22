@@ -24,10 +24,11 @@ use std::{
 
 use futures::pending;
 use tokio::time::{Instant, timeout_at};
-use tracing::{debug, info};
+use tracing::{debug, info, instrument};
 
 use crate::{NodeId, Tbf, dgp::instance::DgpInstanceState, lsa::LsaCollection, rib::IngressFilter};
 
+#[instrument(level = "info", skip_all)]
 pub async fn filter_builder(
     local_id: &NodeId,
     dgp_instance_state_handle: &Arc<Mutex<DgpInstanceState>>,

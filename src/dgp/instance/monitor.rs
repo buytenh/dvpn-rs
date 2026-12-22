@@ -29,7 +29,7 @@ use tokio::{
     net::{TcpSocket, TcpStream},
     time::timeout,
 };
-use tracing::debug;
+use tracing::{Span, debug, field, instrument};
 
 use crate::{
     FuturePool, NodeId, dgp,
@@ -39,6 +39,7 @@ use crate::{
     },
 };
 
+#[instrument(level = "info", skip_all, fields(listening_addr = field::Empty))]
 pub async fn monitor(
     local_id: &NodeId,
     dgp_instance_state_handle: &Arc<Mutex<DgpInstanceState>>,
@@ -47,17 +48,15 @@ pub async fn monitor(
 
     let listening_addr = SocketAddr::V6(SocketAddrV6::new(local_id.to_orchid(), dgp::PORT, 0, 0));
 
+    Span::current().record("listening_addr", field::debug(&listening_addr));
+
     socket.set_reuseaddr(true).unwrap();
     socket.set_reuseport(true).unwrap();
     socket.bind(listening_addr).unwrap();
 
     let listener = socket.listen(1024).unwrap();
 
-    debug!(
-        ?local_id,
-        ?listening_addr,
-        "listening for DGP monitor connections"
-    );
+    debug!("listening for connections");
 
     let mut monitor_connections = FuturePool::new();
 
@@ -66,28 +65,16 @@ pub async fn monitor(
             ret = listener.accept() => {
                 match ret {
                     Ok((stream, remote_addr)) => {
-                        debug!(
-                            ?local_id,
-                            ?listening_addr,
-                            ?remote_addr,
-                            "new DGP monitor connection"
-                        );
+                        debug!(?remote_addr, "new connection");
 
                         monitor_connections.push(monitor_connection(
-                            local_id,
                             dgp_instance_state_handle,
-                            &listening_addr,
                             remote_addr,
                             stream,
                         ));
                     },
                     Err(err) => {
-                        debug!(
-                            ?local_id,
-                            ?listening_addr,
-                            ?err,
-                            "error accepting DGP monitor connection"
-                        );
+                        debug!(?err, "error accepting connection");
                     }
                 }
             },
@@ -96,10 +83,9 @@ pub async fn monitor(
     }
 }
 
+#[instrument(level = "info", skip(dgp_instance_state_handle, stream))]
 async fn monitor_connection(
-    local_id: &NodeId,
     dgp_instance_state_handle: &Arc<Mutex<DgpInstanceState>>,
-    listening_addr: &SocketAddr,
     remote_addr: SocketAddr,
     mut stream: TcpStream,
 ) {
@@ -112,13 +98,7 @@ async fn monitor_connection(
         ret = writer(dgp_instance_state_handle, &mut write_half, &name, None) => { ret },
     };
 
-    debug!(
-        ?local_id,
-        ?listening_addr,
-        ?remote_addr,
-        ?err,
-        "DGP monitor connection terminating",
-    );
+    debug!(?err, "connection terminating");
 }
 
 async fn reader_dummy(stream: impl AsyncRead + Unpin) -> Result<(), Error> {
