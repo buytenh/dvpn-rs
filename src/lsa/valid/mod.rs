@@ -58,7 +58,7 @@ impl<T> Lsa<Valid<T>> {
         if let Some(node_name) = self.node_name() {
             node_name.to_owned()
         } else {
-            format!("{:#}", self.id())
+            format!("{:#x}", self.id())
         }
     }
 }

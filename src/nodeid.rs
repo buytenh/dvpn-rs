@@ -18,7 +18,7 @@
  */
 
 use std::{
-    fmt::{Debug, Display, Formatter},
+    fmt::{Debug, Display, Formatter, LowerHex, UpperHex},
     io::{Error, ErrorKind},
     net::Ipv6Addr,
     str::FromStr,
@@ -89,23 +89,6 @@ impl NodeId {
             .map(NodeId::wrap_slice)
     }
 
-    fn fmt_base32hex(&self, f: &mut Formatter<'_>) -> Result<(), std::fmt::Error> {
-        let mut dst = [0; _];
-
-        f.write_str(encode_base32hex(&mut dst, &self.id))
-    }
-
-    fn fmt(&self, f: &mut Formatter<'_>) -> Result<(), std::fmt::Error> {
-        for (i, byte) in self.id.iter().enumerate() {
-            if i > 0 {
-                f.write_str(":")?;
-            }
-            write!(f, "{:02x}", byte)?;
-        }
-
-        Ok(())
-    }
-
     pub fn from_hostname(hostname: &str) -> Option<NodeId> {
         const FINGERPRINT_HOSTNAME_PREFIX: &str = "z2bq";
 
@@ -137,16 +120,41 @@ macro_rules! nodeid {
 
 impl Debug for NodeId {
     fn fmt(&self, f: &mut Formatter<'_>) -> Result<(), std::fmt::Error> {
-        write!(f, "nodeid!(\"{}\")", self)
+        f.write_str(&format!("{}", self)[..12])
     }
 }
 
 impl Display for NodeId {
     fn fmt(&self, f: &mut Formatter<'_>) -> Result<(), std::fmt::Error> {
-        match f.alternate() {
-            false => self.fmt_base32hex(f),
-            true => self.fmt(f),
+        let mut dst = [0; _];
+
+        f.write_str(encode_base32hex(&mut dst, &self.id))
+    }
+}
+
+impl LowerHex for NodeId {
+    fn fmt(&self, f: &mut Formatter<'_>) -> Result<(), std::fmt::Error> {
+        for (i, byte) in self.id.iter().enumerate() {
+            if i > 0 && !f.alternate() {
+                f.write_str(":")?;
+            }
+            write!(f, "{:02x}", byte)?;
         }
+
+        Ok(())
+    }
+}
+
+impl UpperHex for NodeId {
+    fn fmt(&self, f: &mut Formatter<'_>) -> Result<(), std::fmt::Error> {
+        for (i, byte) in self.id.iter().enumerate() {
+            if i > 0 && !f.alternate() {
+                f.write_str(":")?;
+            }
+            write!(f, "{:02X}", byte)?;
+        }
+
+        Ok(())
     }
 }
 
@@ -163,6 +171,21 @@ impl FromStr for NodeId {
         if let Ok(bytes) = s.as_bytes().try_into() {
             decode_base32hex(bytes).map(|node_id| NodeId::new(&node_id))
         } else if s.len() >= 32 + 31 && s.len() <= 32 + 32 + 31 {
+            if s.len() == 64
+                && let Ok(hex_bytes) = s
+                    .as_bytes()
+                    .chunks(2)
+                    .map(|two_byte_slice| str::from_utf8(two_byte_slice))
+                    .collect::<Result<Vec<&str>, std::str::Utf8Error>>()
+                && let Ok(byte_vector) = hex_bytes
+                    .into_iter()
+                    .map(|two_byte_str| u8::from_str_radix(two_byte_str, 16))
+                    .collect::<Result<Vec<u8>, std::num::ParseIntError>>()
+                && let Ok(byte_array) = byte_vector.try_into()
+            {
+                return Ok(NodeId::new(&byte_array));
+            }
+
             Ok(NodeId::new(
                 &s.split(':')
                     .map(|byte| u8::from_str_radix(byte, 16))
@@ -431,7 +454,7 @@ fn test_base32hex() {
 fn test_hex() {
     let node_id = nodeid!("000g40o40k30e209185go38e1s8124gj2gahc5oo34d1m70t3ofg");
 
-    let fmt = format!("{:#}", node_id);
+    let fmt = format!("{:x}", node_id);
 
     assert_eq!(
         fmt,
@@ -445,20 +468,53 @@ fn test_hex() {
 fn test_hex_narrow() {
     let node_id = nodeid!("000g40o40k30e209185go38e1s0020g30g2gc1o81450m30d1o7g");
 
-    let fmt = format!("{:#}", node_id);
-
-    assert_eq!(
-        fmt,
-        "00:01:02:03:04:05:06:07:08:09:0a:0b:0c:0d:0e:0f:00:01:02:03:04:05:06:07:08:09:0a:0b:0c:0d:0e:0f"
-    );
-
-    assert_eq!(NodeId::from_str(&fmt).unwrap(), node_id);
-
     assert_eq!(
         NodeId::from_str(&"0:1:2:3:4:5:6:7:8:9:a:b:c:d:e:f:0:1:2:3:4:5:6:7:8:9:a:b:c:d:e:f")
             .unwrap(),
         node_id
     );
+}
+
+#[test]
+fn test_hex_alternate() {
+    let node_id = nodeid!("000g40o40k30e209185go38e1s8124gj2gahc5oo34d1m70t3ofg");
+
+    let fmt = format!("{:#x}", node_id);
+
+    assert_eq!(
+        fmt,
+        "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f"
+    );
+
+    assert_eq!(NodeId::from_str(&fmt).unwrap(), node_id);
+}
+
+#[test]
+fn test_hex_upper() {
+    let node_id = nodeid!("000g40o40k30e209185go38e1s8124gj2gahc5oo34d1m70t3ofg");
+
+    let fmt = format!("{:X}", node_id);
+
+    assert_eq!(
+        fmt,
+        "00:01:02:03:04:05:06:07:08:09:0A:0B:0C:0D:0E:0F:10:11:12:13:14:15:16:17:18:19:1A:1B:1C:1D:1E:1F"
+    );
+
+    assert_eq!(NodeId::from_str(&fmt).unwrap(), node_id);
+}
+
+#[test]
+fn test_hex_upper_alternate() {
+    let node_id = nodeid!("000g40o40k30e209185go38e1s8124gj2gahc5oo34d1m70t3ofg");
+
+    let fmt = format!("{:#X}", node_id);
+
+    assert_eq!(
+        fmt,
+        "000102030405060708090A0B0C0D0E0F101112131415161718191A1B1C1D1E1F"
+    );
+
+    assert_eq!(NodeId::from_str(&fmt).unwrap(), node_id);
 }
 
 #[test]

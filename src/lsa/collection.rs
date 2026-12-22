@@ -59,7 +59,7 @@ pub trait LsaCollection {
     fn lsa_name_or_hex(&self, node_id: &NodeId) -> String {
         self.best_lsa(node_id)
             .map(|lsa| lsa.name_or_hex())
-            .unwrap_or_else(|| format!("{}", node_id))
+            .unwrap_or_else(|| format!("{:#x}", node_id))
     }
 
     fn key<'a>(&'a self, key: &'a AttrKey, value: &'a AttrValue) -> LsaCollectionKey<'a, Self> {

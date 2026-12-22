@@ -129,6 +129,13 @@ enum Tool {
         key: String,
     },
 
+    #[command(long_flag = "show-key-id-hex-nocolon")]
+    ShowKeyIdHexNocolon {
+        /// Key to show the fingerprint of
+        #[arg(name = "key.pem")]
+        key: String,
+    },
+
     #[command(long_flag = "version")]
     Version,
 }
@@ -193,6 +200,7 @@ async fn async_main() -> Result<(), Error> {
         Some(Tool::Rttree { config }) => cmd::rttree(config.as_deref()).await,
         Some(Tool::ShowKeyIdBase32Hex { key }) => cmd::show_key_id_base32hex(key),
         Some(Tool::ShowKeyIdHex { key }) => cmd::show_key_id_hex(key),
+        Some(Tool::ShowKeyIdHexNocolon { key }) => cmd::show_key_id_hex_nocolon(key),
         Some(Tool::Version) => {
             println!(
                 "dvpn {} {} ({})",

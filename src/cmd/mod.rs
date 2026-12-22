@@ -43,4 +43,4 @@ pub use mkhosts::mkhosts;
 pub use monitor_default_subnet::monitor_default_subnet;
 pub use rtmon::rtmon;
 pub use rttree::rttree;
-pub use show_key_id::{show_key_id_base32hex, show_key_id_hex};
+pub use show_key_id::{show_key_id_base32hex, show_key_id_hex, show_key_id_hex_nocolon};

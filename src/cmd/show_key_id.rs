@@ -40,9 +40,23 @@ pub fn show_key_id_hex(file: &str) -> Result<(), Error> {
     let key = read(file).unwrap();
 
     if let Ok(key) = PKey::public_key_from_pem(&key) {
-        println!("{:#}", NodeId::from_pkey(&key).unwrap());
+        println!("{:x}", NodeId::from_pkey(&key).unwrap());
     } else if let Ok(key) = PKey::private_key_from_pem(&key) {
-        println!("{:#}", NodeId::from_pkey(&key).unwrap());
+        println!("{:x}", NodeId::from_pkey(&key).unwrap());
+    } else {
+        eprintln!("error parsing {}", file);
+    }
+
+    Ok(())
+}
+
+pub fn show_key_id_hex_nocolon(file: &str) -> Result<(), Error> {
+    let key = read(file).unwrap();
+
+    if let Ok(key) = PKey::public_key_from_pem(&key) {
+        println!("{:#x}", NodeId::from_pkey(&key).unwrap());
+    } else if let Ok(key) = PKey::private_key_from_pem(&key) {
+        println!("{:#x}", NodeId::from_pkey(&key).unwrap());
     } else {
         eprintln!("error parsing {}", file);
     }
