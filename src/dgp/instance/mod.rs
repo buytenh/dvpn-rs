@@ -72,7 +72,7 @@ pub struct DgpInstanceState {
     local_lsa_update_tx: watch::Sender<()>,
     peer_interfaces: BTreeMap<u32, PeerInterface>,
     peers: BTreeMap<NodeId, Peer>,
-    routes_installed: BTreeMap<Ipv6Addr, Arc<str>>,
+    routes_installed: BTreeMap<Ipv6Addr, (u32, Arc<str>)>,
 }
 
 pub struct PeerInterface {

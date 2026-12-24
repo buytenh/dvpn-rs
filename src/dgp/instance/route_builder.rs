@@ -70,47 +70,57 @@ pub async fn route_builder(
             .into_iter()
             .filter_map(|(node_id, nexthop)| {
                 dgp_instance_state.peers.get(&nexthop).map(|peer| {
-                    (
-                        node_id.to_orchid(),
-                        dgp_instance_state
-                            .peer_interfaces
-                            .get(peer.interfaces.last().unwrap())
-                            .unwrap()
-                            .itf
-                            .clone(),
-                    )
+                    let ifindex = peer.interfaces.last().unwrap();
+
+                    let itf = dgp_instance_state
+                        .peer_interfaces
+                        .get(ifindex)
+                        .unwrap()
+                        .itf
+                        .clone();
+
+                    (node_id.to_orchid(), (*ifindex, itf))
                 })
             })
-            .collect::<BTreeMap<Ipv6Addr, Arc<str>>>();
+            .collect::<BTreeMap<Ipv6Addr, (u32, Arc<str>)>>();
 
-        dgp_instance_state.routes_installed.retain(|addr, itf| {
-            match routes_computed.remove(addr) {
+        dgp_instance_state
+            .routes_installed
+            .retain(|addr, (ifindex, itf)| match routes_computed.remove(addr) {
                 None => {
-                    debug!(?addr, "deleting route to unreachable destination");
+                    debug!(?addr, ifindex, %itf, "deleting route");
 
                     let _ = itf::del_v6_route_direct(addr, itf);
                     false
                 }
-                Some(itfnew) => {
+                Some((ifindexnew, itfnew)) => {
                     if *itf != itfnew {
-                        debug!(?addr, itfold = %itf, %itfnew, "changing route nexthop");
+                        debug!(
+                            ?addr,
+                            old = ?(&ifindex, &itf),
+                            new = ?(ifindexnew, &itfnew),
+                            "changing route nexthop"
+                        );
 
                         if itf::chg_v6_route_direct(addr, &itfnew).is_err() {
                             let _ = itf::add_v6_route_direct(addr, &itfnew);
                         }
+
+                        *ifindex = ifindexnew;
                         *itf = itfnew;
                     }
                     true
                 }
-            }
-        });
+            });
 
-        for (addr, itf) in routes_computed {
-            debug!(?addr, %itf, "adding route to newly reachable destination");
+        for (addr, (ifindex, itf)) in routes_computed {
+            debug!(?addr, ifindex, %itf, "adding route");
 
             let _ = itf::add_v6_route_direct(&addr, &itf);
 
-            dgp_instance_state.routes_installed.insert(addr, itf);
+            dgp_instance_state
+                .routes_installed
+                .insert(addr, (ifindex, itf));
         }
     }
 

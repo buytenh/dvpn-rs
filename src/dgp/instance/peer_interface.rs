@@ -145,7 +145,7 @@ impl DgpInstance {
         dgp_instance_state
             .routes_installed
             .retain(|addr, itf_installed| {
-                if *itf == **itf_installed {
+                if *itf == *itf_installed.1 {
                     debug!(?addr, "deleting route due to peer interface being dropped");
 
                     let _ = itf::del_v6_route_direct(addr, itf);
