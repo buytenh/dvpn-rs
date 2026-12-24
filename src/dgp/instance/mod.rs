@@ -70,6 +70,7 @@ pub struct DgpInstanceState {
     loc_rib: LocRib,
     local_lsa: Lsa<Valid<Local>>,
     local_lsa_update_tx: watch::Sender<()>,
+    ipv6_forwarding: bool,
     peer_interfaces: BTreeMap<u32, PeerInterface>,
     peers: BTreeMap<NodeId, Peer>,
     routes_installed: BTreeMap<Ipv6Addr, (u32, Arc<str>)>,
@@ -117,6 +118,7 @@ impl DgpInstance {
             loc_rib,
             local_lsa,
             local_lsa_update_tx,
+            ipv6_forwarding: false,
             peer_interfaces: BTreeMap::new(),
             peers: BTreeMap::new(),
             routes_installed: BTreeMap::new(),
@@ -178,6 +180,14 @@ impl DgpInstanceState {
         }
     }
 
+    fn check_update_all_lsa_params(&mut self) {
+        let peer_ids = self.peers.keys().copied().collect::<Vec<NodeId>>();
+
+        for peer_id in peer_ids {
+            self.check_update_peer_lsa_params(&peer_id);
+        }
+    }
+
     fn check_update_peer_lsa_params(&mut self, peer_id: &NodeId) {
         let peer = self.peers.get_mut(peer_id).unwrap();
 
@@ -187,8 +197,12 @@ impl DgpInstanceState {
             .map(|ifindex| self.peer_interfaces.get(ifindex).unwrap())
             .filter_map(|peer_interface| {
                 if peer_interface.dgp_session_up
-                    && let Some(peer_type) = peer_interface.config_peer_type.peer_type()
+                    && let Some(mut peer_type) = peer_interface.config_peer_type.peer_type()
                 {
+                    if !self.ipv6_forwarding {
+                        peer_type = peer_type.remove_local_transit();
+                    }
+
                     Some((peer_interface.metric.unwrap_or(METRIC_UNKNOWN), peer_type))
                 } else {
                     None
@@ -200,6 +214,7 @@ impl DgpInstanceState {
 
         if peer.installed_lsa_params != new_params {
             debug!(
+                ?peer_id,
                 old = ?peer.installed_lsa_params,
                 new = ?new_params,
                 "updating LSA peer entry"

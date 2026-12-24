@@ -20,7 +20,11 @@
 use std::{collections::BTreeMap, net::Ipv4Addr};
 
 use futures::stream::{StreamExt, TryStreamExt};
-use netlink_packet_core::NetlinkPayload;
+use libc::{AF_INET6, RTM_GETNETCONF, RTM_NEWNETCONF};
+use netlink_packet_core::{
+    DefaultMessage, NLM_F_DUMP, NLM_F_REQUEST, NetlinkHeader, NetlinkMessage, NetlinkPayload,
+    NlasIterator,
+};
 use netlink_packet_route::{
     AddressFamily, RouteNetlinkMessage,
     neighbour::{NeighbourAddress, NeighbourAttribute, NeighbourMessage},
@@ -31,6 +35,11 @@ use rtnetlink::{
 };
 use tokio::sync::watch;
 
+const NETCONFA_IFINDEX: u16 = 1;
+const NETCONFA_FORWARDING: u16 = 2;
+
+const NETCONFA_IFINDEX_ALL: i32 = -1;
+
 #[derive(Copy, Clone, Debug, Eq, PartialEq)]
 pub struct DefaultSubnetInfo {
     pub gateway_ip: Ipv4Addr,
@@ -38,11 +47,16 @@ pub struct DefaultSubnetInfo {
     pub local_ip: Ipv4Addr,
 }
 
-pub async fn default_subnet_info_monitor(
-    tx: watch::Sender<Option<DefaultSubnetInfo>>,
+pub async fn rtnetlink_monitor(
+    default_subnet_info_tx: watch::Sender<Option<DefaultSubnetInfo>>,
+    ipv6_forwarding_tx: watch::Sender<bool>,
 ) -> Result<(), Error> {
-    let (connection, _handle, mut messages) =
-        new_multicast_connection(&[MulticastGroup::Neigh, MulticastGroup::Ipv4Route]).unwrap();
+    let (connection, _handle, mut messages) = new_multicast_connection(&[
+        MulticastGroup::Neigh,
+        MulticastGroup::Ipv4Route,
+        MulticastGroup::Ipv6Netconf,
+    ])
+    .unwrap();
 
     let mut state = RtnetlinkState::default();
 
@@ -70,6 +84,29 @@ pub async fn default_subnet_info_monitor(
                 state.new_neighbour(&msg);
             }
 
+            let mut header = NetlinkHeader::default();
+            header.message_type = RTM_GETNETCONF;
+            header.flags = NLM_F_REQUEST | NLM_F_DUMP;
+
+            let mut msgs = handle
+                .request(NetlinkMessage::new(
+                    header,
+                    NetlinkPayload::InnerMessage(RouteNetlinkMessage::Other(DefaultMessage::new(
+                        RTM_GETNETCONF,
+                        [AF_INET6 as u8, 0, 0, 0].to_vec(),
+                    ))),
+                ))
+                .unwrap();
+
+            while let Some(message) = msgs.try_next().await? {
+                if let NetlinkPayload::InnerMessage(RouteNetlinkMessage::Other(msg)) =
+                    message.payload
+                    && message.header.message_type == RTM_NEWNETCONF
+                {
+                    state.newnetconf_message(&msg);
+                }
+            }
+
             Ok(())
         };
 
@@ -81,12 +118,18 @@ pub async fn default_subnet_info_monitor(
 
     let mut default_subnet_info = state.default_subnet_info();
 
-    if tx.send(default_subnet_info).is_err() {
+    if default_subnet_info_tx.send(default_subnet_info).is_err() {
+        return Ok(());
+    }
+
+    if ipv6_forwarding_tx.send(state.ipv6_forwarding).is_err() {
         return Ok(());
     }
 
     let updater = async {
         while let Some(item) = messages.next().await {
+            let ipv6_forwarding = state.ipv6_forwarding;
+
             match item {
                 Ok((message, _addr)) => {
                     if let NetlinkPayload::InnerMessage(inner) = message.payload {
@@ -103,6 +146,11 @@ pub async fn default_subnet_info_monitor(
                             RouteNetlinkMessage::DelNeighbour(msg) => {
                                 state.del_neighbour(&msg);
                             }
+                            RouteNetlinkMessage::Other(msg)
+                                if message.header.message_type == RTM_NEWNETCONF =>
+                            {
+                                state.newnetconf_message(&msg);
+                            }
                             _ => {}
                         }
                     }
@@ -117,9 +165,15 @@ pub async fn default_subnet_info_monitor(
             if default_subnet_info != default_subnet_info_new {
                 default_subnet_info = default_subnet_info_new;
 
-                if tx.send(default_subnet_info).is_err() {
+                if default_subnet_info_tx.send(default_subnet_info).is_err() {
                     break;
                 }
+            }
+
+            if ipv6_forwarding != state.ipv6_forwarding
+                && ipv6_forwarding_tx.send(state.ipv6_forwarding).is_err()
+            {
+                break;
             }
         }
     };
@@ -137,6 +191,8 @@ struct RtnetlinkState {
 
     // (ifindex, addr) -> lladdr
     neighbours: BTreeMap<(u32, Ipv4Addr), [u8; 6]>,
+
+    ipv6_forwarding: bool,
 }
 
 impl RtnetlinkState {
@@ -253,6 +309,38 @@ impl RtnetlinkState {
 
             if let Some(destination) = destination {
                 self.neighbours.remove(&(msg.header.ifindex, destination));
+            }
+        }
+    }
+
+    fn newnetconf_message(&mut self, msg: &DefaultMessage) {
+        let payload = msg.payload();
+
+        if payload.len() >= 4
+            && AddressFamily::from(payload[0]) == AddressFamily::Inet6
+            && let Ok(nla_iterator) = NlasIterator::new(&payload[4..])
+        {
+            let mut ifindex = None;
+            let mut forwarding = None;
+
+            for nla in nla_iterator {
+                let val = nla.value();
+
+                if val.len() >= 4 {
+                    let val = i32::from_ne_bytes(val[..4].try_into().unwrap());
+
+                    match nla.kind() {
+                        NETCONFA_IFINDEX => ifindex = Some(val),
+                        NETCONFA_FORWARDING => forwarding = Some(val),
+                        _ => {}
+                    }
+                }
+            }
+
+            if ifindex == Some(NETCONFA_IFINDEX_ALL)
+                && let Some(forwarding) = forwarding
+            {
+                self.ipv6_forwarding = forwarding != 0;
             }
         }
     }

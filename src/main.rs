@@ -98,8 +98,8 @@ enum Tool {
         suffix: Option<String>,
     },
 
-    #[command(hide = true, long_flag = "monitor-default-subnet")]
-    MonitorDefaultSubnet,
+    #[command(hide = true, long_flag = "monitor-rtnetlink")]
+    MonitorRtnetlink,
 
     #[command(long_flag = "rtmon")]
     Rtmon {
@@ -196,7 +196,7 @@ async fn async_main() -> Result<(), Error> {
         }) => cmd::mkfilters(config.as_deref(), filtering_node).await,
         Some(Tool::Mkgraph { config, mode }) => cmd::mkgraph(config.as_deref(), mode).await,
         Some(Tool::Mkhosts { config, suffix }) => cmd::mkhosts(config.as_deref(), suffix).await,
-        Some(Tool::MonitorDefaultSubnet) => cmd::monitor_default_subnet().await,
+        Some(Tool::MonitorRtnetlink) => cmd::monitor_rtnetlink().await,
         Some(Tool::Rtmon { config }) => cmd::rtmon(config.as_deref()).await,
         Some(Tool::Rttree { config }) => cmd::rttree(config.as_deref()).await,
         Some(Tool::ShowKeyIdBase32Hex { key }) => cmd::show_key_id_base32hex(key),

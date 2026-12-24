@@ -26,8 +26,8 @@ use tracing::{info, instrument};
 use crate::{
     NodeId,
     addr_cloak::{cloak_addr, default_subnet_identifier},
-    default_subnet_info::DefaultSubnetInfo,
     dgp::instance::DgpInstanceState,
+    rtnetlink::DefaultSubnetInfo,
 };
 
 #[instrument(level = "info", skip_all)]

@@ -41,7 +41,6 @@ use tracing::{debug, instrument, warn};
 use crate::{
     FuturePool, NodeId,
     addr_cloak::{default_subnet_identifier, uncloak_addr},
-    default_subnet_info::DefaultSubnetInfo,
     dgp::instance::DgpInstanceState,
     dns::{
         consts::{
@@ -52,6 +51,7 @@ use crate::{
         name::{Name, NameOffsets},
         rr::Rr,
     },
+    rtnetlink::DefaultSubnetInfo,
     tun::ANCHOR_INTERFACE,
 };
 

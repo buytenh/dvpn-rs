@@ -27,14 +27,15 @@ use tokio::{
     signal::unix::{SignalKind, signal},
     sync::{mpsc, watch},
 };
-use tracing::{debug, instrument};
+use tracing::{debug, info, instrument};
 
 use crate::{
-    NodeId, TaskSet, TaskSetHandle, default_subnet_info_monitor,
+    NodeId, TaskSet, TaskSetHandle,
     dgp::instance::{
         DgpInstanceState, connect, dns_server, filter_builder, listen, local_addr_publisher,
         local_lsa_updater, monitor, route_builder,
     },
+    rtnetlink_monitor,
 };
 
 #[derive(Debug)]
@@ -64,10 +65,6 @@ pub async fn dgp_worker(
 ) -> ! {
     debug!("starting DGP worker");
 
-    let (default_subnet_info_tx, default_subnet_info_rx) = watch::channel(None);
-
-    let default_subnet_info_monitor = default_subnet_info_monitor(default_subnet_info_tx);
-
     let dgp_sessions = TaskSet::new();
 
     let dgp_command_listener = dgp_command_listener(
@@ -77,6 +74,8 @@ pub async fn dgp_worker(
         dgp_sessions.spawn_handle(),
     );
 
+    let (default_subnet_info_tx, default_subnet_info_rx) = watch::channel(None);
+
     let dns_server = dns_server(
         &local_id,
         &dgp_instance_state_handle,
@@ -84,6 +83,11 @@ pub async fn dgp_worker(
     );
 
     let filter_builder = filter_builder(&local_id, &dgp_instance_state_handle);
+
+    let (ipv6_forwarding_tx, ipv6_forwarding_rx) = watch::channel(false);
+
+    let ipv6_forwarding_monitor =
+        ipv6_forwarding_monitor(&dgp_instance_state_handle, ipv6_forwarding_rx);
 
     let local_addr_publisher = local_addr_publisher(
         &local_id,
@@ -99,17 +103,20 @@ pub async fn dgp_worker(
 
     let route_builder = route_builder(&local_id, &dgp_instance_state_handle, route_rebuild_rx);
 
+    let rtnetlink_monitor = rtnetlink_monitor(default_subnet_info_tx, ipv6_forwarding_tx);
+
     tokio::select! {
-        ret = default_subnet_info_monitor => panic!("{:?}", ret),
         _ = dgp_command_listener => unreachable!(),
         _ = dgp_sessions => unreachable!(),
         _ = dns_server => unreachable!(),
         _ = filter_builder => unreachable!(),
+        _ = ipv6_forwarding_monitor => unreachable!(),
         _ = local_addr_publisher => unreachable!(),
         _ = local_lsa_updater => unreachable!(),
         _ = monitor => unreachable!(),
         _ = rib_dump_handler => unreachable!(),
         _ = route_builder => unreachable!(),
+        ret = rtnetlink_monitor => panic!("{:?}", ret),
     };
 }
 
@@ -163,6 +170,30 @@ async fn dgp_command_listener(
             DgpCommand::Stop { ifindex } => {
                 abort_handles.remove(&ifindex).unwrap().abort();
             }
+        }
+    }
+
+    loop {
+        pending!();
+    }
+}
+
+#[instrument(level = "info", skip_all)]
+async fn ipv6_forwarding_monitor(
+    dgp_instance_state_handle: &Arc<Mutex<DgpInstanceState>>,
+    mut ipv6_forwarding_rx: watch::Receiver<bool>,
+) -> ! {
+    while ipv6_forwarding_rx.changed().await.is_ok() {
+        let ipv6_forwarding = *ipv6_forwarding_rx.borrow_and_update();
+
+        let mut dgp_instance_state_handle = dgp_instance_state_handle.lock().unwrap();
+
+        if dgp_instance_state_handle.ipv6_forwarding != ipv6_forwarding {
+            info!(ipv6_forwarding, "host IPv6 forwarding state changed");
+
+            dgp_instance_state_handle.ipv6_forwarding = ipv6_forwarding;
+
+            dgp_instance_state_handle.check_update_all_lsa_params();
         }
     }
 

@@ -88,6 +88,15 @@ impl PeerType {
     pub fn agree_reverse(&self, reverse: Self) -> Self {
         self.common(reverse.reverse())
     }
+
+    pub fn remove_local_transit(&self) -> Self {
+        match self {
+            PeerType::Epeer => PeerType::Epeer,
+            PeerType::Customer => PeerType::Epeer,
+            PeerType::Transit => PeerType::Transit,
+            PeerType::Ipeer => PeerType::Transit,
+        }
+    }
 }
 
 #[cfg(test)]
