@@ -73,6 +73,7 @@ pub struct DgpInstanceState {
     peer_interfaces: BTreeMap<u32, PeerInterface>,
     peers: BTreeMap<NodeId, Peer>,
     routes_installed: BTreeMap<Ipv6Addr, (u32, Arc<str>)>,
+    route_rebuild_tx: watch::Sender<()>,
 }
 
 pub struct PeerInterface {
@@ -110,6 +111,8 @@ impl DgpInstance {
         let mut local_lsa = Lsa::<Valid<Local>>::new(pkey.clone(), node_name.as_deref());
         loc_rib.update_local_lsa(local_lsa.sign());
 
+        let (route_rebuild_tx, route_rebuild_rx) = watch::channel(());
+
         let dgp_instance_state_handle = Arc::new(Mutex::new(DgpInstanceState {
             loc_rib,
             local_lsa,
@@ -117,6 +120,7 @@ impl DgpInstance {
             peer_interfaces: BTreeMap::new(),
             peers: BTreeMap::new(),
             routes_installed: BTreeMap::new(),
+            route_rebuild_tx,
         }));
 
         let dgp_instance = DgpInstance {
@@ -129,6 +133,7 @@ impl DgpInstance {
             local_id,
             dgp_command_rx,
             local_lsa_update_rx,
+            route_rebuild_rx,
             dgp_instance_state_handle,
         );
 
@@ -168,6 +173,8 @@ impl DgpInstanceState {
             peer_interface.dgp_session_up = state;
 
             self.check_update_peer_lsa_params(peer_id);
+
+            let _ = self.route_rebuild_tx.send(());
         }
     }
 

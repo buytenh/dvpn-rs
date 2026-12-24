@@ -28,9 +28,15 @@ use crate::{
 
 impl LocRib {
     pub fn subscribe_notifications(&mut self, name: impl Into<String>) -> watch::Receiver<()> {
-        let name = name.into();
-
         let (tx, rx) = watch::channel(());
+
+        self.subscribe_notifications_tx(name, tx);
+
+        rx
+    }
+
+    pub fn subscribe_notifications_tx(&mut self, name: impl Into<String>, tx: watch::Sender<()>) {
+        let name = name.into();
 
         for node_id in self.lsa_sets.keys() {
             if self.best_lsa(node_id).is_some() {
@@ -41,8 +47,6 @@ impl LocRib {
 
         self.subscribers
             .push(LocRibSubscriber::Notification(name, tx));
-
-        rx
     }
 
     pub fn subscribe_updates(

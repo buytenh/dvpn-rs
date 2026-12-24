@@ -24,7 +24,10 @@ use std::{
 };
 
 use futures::pending;
-use tokio::time::{Instant, timeout_at};
+use tokio::{
+    sync::watch,
+    time::{Instant, timeout_at},
+};
 use tracing::{debug, info, instrument};
 
 use crate::{NodeId, Tbf, dgp::instance::DgpInstanceState, itf, rib::CspfCollection};
@@ -33,24 +36,29 @@ use crate::{NodeId, Tbf, dgp::instance::DgpInstanceState, itf, rib::CspfCollecti
 pub async fn route_builder(
     local_id: &NodeId,
     dgp_instance_state_handle: &Arc<Mutex<DgpInstanceState>>,
+    mut route_rebuild_rx: watch::Receiver<()>,
 ) -> ! {
-    let mut rx = dgp_instance_state_handle
-        .lock()
-        .unwrap()
-        .loc_rib
-        .subscribe_notifications("route builder");
+    {
+        let mut dgp_instance_state_handle = dgp_instance_state_handle.lock().unwrap();
+
+        let route_rebuild_tx = dgp_instance_state_handle.route_rebuild_tx.clone();
+
+        dgp_instance_state_handle
+            .loc_rib
+            .subscribe_notifications_tx("route builder", route_rebuild_tx);
+    }
 
     // Permit a maximum of 5 route table recomputations per second, with a burst of 5.
     let mut tbf = Tbf::new(5, 5, Instant::now());
 
-    while rx.changed().await.is_ok() {
+    while route_rebuild_rx.changed().await.is_ok() {
         while let Err(refill_moment) = tbf.try_consume_token(Instant::now) {
             info!(
                 wait = ?refill_moment.duration_since(Instant::now()),
                 "throttling routing table update"
             );
 
-            if let Ok(Err(_)) = timeout_at(refill_moment, rx.changed()).await {
+            if let Ok(Err(_)) = timeout_at(refill_moment, route_rebuild_rx.changed()).await {
                 break;
             }
         }

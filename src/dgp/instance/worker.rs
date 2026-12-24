@@ -59,6 +59,7 @@ pub async fn dgp_worker(
     local_id: NodeId,
     dgp_command_rx: mpsc::UnboundedReceiver<DgpCommand>,
     local_lsa_update_rx: watch::Receiver<()>,
+    route_rebuild_rx: watch::Receiver<()>,
     dgp_instance_state_handle: Arc<Mutex<DgpInstanceState>>,
 ) -> ! {
     debug!("starting DGP worker");
@@ -96,7 +97,7 @@ pub async fn dgp_worker(
 
     let rib_dump_handler = rib_dump_handler(&dgp_instance_state_handle);
 
-    let route_builder = route_builder(&local_id, &dgp_instance_state_handle);
+    let route_builder = route_builder(&local_id, &dgp_instance_state_handle, route_rebuild_rx);
 
     tokio::select! {
         ret = default_subnet_info_monitor => panic!("{:?}", ret),
