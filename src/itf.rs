@@ -99,13 +99,15 @@ pub fn set_mtu(itf: &str, mtu: i32) -> Result<(), Error> {
 }
 
 pub fn set_unmanaged(itf: &str) -> Result<(), Error> {
-    Command::new("nmcli")
+    let _ = Command::new("nmcli")
         .arg("dev")
         .arg("set")
         .arg(itf)
         .arg("managed")
         .arg("no")
-        .run()
+        .run();
+
+    Ok(())
 }
 
 pub fn set_up(itf: &str) -> Result<(), Error> {
