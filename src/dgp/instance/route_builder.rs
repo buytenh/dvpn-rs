@@ -69,17 +69,16 @@ pub async fn route_builder(
             .nexthop
             .into_iter()
             .filter_map(|(node_id, nexthop)| {
-                dgp_instance_state.peers.get(&nexthop).map(|peer| {
-                    let ifindex = peer.interfaces.last().unwrap();
+                dgp_instance_state.peers.get(&nexthop).and_then(|peer| {
+                    peer.interfaces.iter().rev().find_map(|ifindex| {
+                        let interface = dgp_instance_state.peer_interfaces.get(ifindex).unwrap();
 
-                    let itf = dgp_instance_state
-                        .peer_interfaces
-                        .get(ifindex)
-                        .unwrap()
-                        .itf
-                        .clone();
-
-                    (node_id.to_orchid(), (*ifindex, itf))
+                        if interface.dgp_session_up {
+                            Some((node_id.to_orchid(), (*ifindex, interface.itf.clone())))
+                        } else {
+                            None
+                        }
+                    })
                 })
             })
             .collect::<BTreeMap<Ipv6Addr, (u32, Arc<str>)>>();
