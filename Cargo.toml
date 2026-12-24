@@ -13,14 +13,14 @@ foreign-types-shared = "=0.1.1"
 futures = "=0.3.34"
 libc = "=0.2.191"
 light-ini = "=0.2.1"
-netlink-packet-core = "=0.9.0"
-netlink-packet-route = "=0.34.0"
+netlink-packet-core = "=1.0.0"
+netlink-packet-route = "=1.0.0-rc3"
 openssl = "=0.10.81"
 openssl-sys = "=0.9.117"
 pbkdf2 = { version = "=0.13.0", features = ["sha2"] }
 #pin-project-lite = "=0.2.19"
 rand = "=0.8.8"
-rtnetlink = "=0.24.0"
+rtnetlink = "=1.0.0-rc2"
 serde = { version = "=1.0.230", features = ["derive"] }
 serde_json = "=1.0.157"
 smallvec = { version = "=1.11.0", features = ["const_generics"] }

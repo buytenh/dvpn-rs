@@ -27,8 +27,7 @@ use netlink_packet_route::{
     route::{RouteAddress, RouteAttribute, RouteHeader, RouteMessage, RouteProtocol, RouteType},
 };
 use rtnetlink::{
-    Error, MulticastGroup, RouteMessageBuilder, new_connection_with_strict_check,
-    new_multicast_connection,
+    Error, MulticastGroup, new_connection_with_strict_check, new_multicast_connection,
 };
 use tokio::sync::watch;
 
@@ -53,11 +52,8 @@ pub async fn default_subnet_info_monitor(
         let extract = async {
             let mut msgs = handle
                 .route()
-                .get(
-                    RouteMessageBuilder::<Ipv4Addr>::new()
-                        .protocol(RouteProtocol::Unspec)
-                        .build(),
-                )
+                .dump()
+                .match_protocol(RouteProtocol::Unspec)
                 .execute();
 
             while let Some(msg) = msgs.try_next().await? {
@@ -65,9 +61,9 @@ pub async fn default_subnet_info_monitor(
             }
 
             let mut msgs = handle
-                .neighbours()
-                .get()
-                .set_address_family(AddressFamily::Inet)
+                .neighbour()
+                .dump()
+                .match_family(AddressFamily::Inet)
                 .execute();
 
             while let Some(msg) = msgs.try_next().await? {
@@ -90,22 +86,29 @@ pub async fn default_subnet_info_monitor(
     }
 
     let updater = async {
-        while let Some((message, _addr)) = messages.next().await {
-            if let NetlinkPayload::InnerMessage(inner) = message.payload {
-                match inner {
-                    RouteNetlinkMessage::NewRoute(msg) => {
-                        state.new_route(&msg);
+        while let Some(item) = messages.next().await {
+            match item {
+                Ok((message, _addr)) => {
+                    if let NetlinkPayload::InnerMessage(inner) = message.payload {
+                        match inner {
+                            RouteNetlinkMessage::NewRoute(msg) => {
+                                state.new_route(&msg);
+                            }
+                            RouteNetlinkMessage::DelRoute(msg) => {
+                                state.del_route(&msg);
+                            }
+                            RouteNetlinkMessage::NewNeighbour(msg) => {
+                                state.new_neighbour(&msg);
+                            }
+                            RouteNetlinkMessage::DelNeighbour(msg) => {
+                                state.del_neighbour(&msg);
+                            }
+                            _ => {}
+                        }
                     }
-                    RouteNetlinkMessage::DelRoute(msg) => {
-                        state.del_route(&msg);
-                    }
-                    RouteNetlinkMessage::NewNeighbour(msg) => {
-                        state.new_neighbour(&msg);
-                    }
-                    RouteNetlinkMessage::DelNeighbour(msg) => {
-                        state.del_neighbour(&msg);
-                    }
-                    _ => {}
+                }
+                Err(err) => {
+                    panic!("Multicast stream error: {}", err);
                 }
             }
 
