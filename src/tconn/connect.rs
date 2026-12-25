@@ -166,9 +166,9 @@ pub async fn inner(
     let tun = tun::new("dvpn%d", tconn_mtu(raw_fd, tconn_protocol), local_id)?;
 
     let ifindex = tun.index().unwrap();
-    Span::current().record("ifindex", &ifindex);
+    Span::current().record("ifindex", ifindex);
 
-    Span::current().record("itf", &tun.name());
+    Span::current().record("itf", tun.name());
 
     debug!("created tun interface");
 
