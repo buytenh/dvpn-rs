@@ -258,7 +258,6 @@ dependencies = [
  "rtnetlink",
  "serde",
  "serde_json",
- "smallvec",
  "time",
  "tokio",
  "tokio-openssl",

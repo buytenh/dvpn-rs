@@ -56,7 +56,7 @@ impl Lsa<Valid<Remote>> {
         new_path.extend_from_slice(&prepend_id.id()[..]);
         new_path.extend_from_slice(adv_path);
 
-        value.data = AttrData::Value(new_path.into());
+        value.data = AttrData::Value(new_path);
 
         Lsa::<Valid<Rib>>::new(self.id, self.root)
     }

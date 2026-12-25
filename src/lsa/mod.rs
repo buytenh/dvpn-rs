@@ -36,7 +36,6 @@ pub use collection::LsaCollection;
 pub use deserialise::{deserialise, serialised_lsa_length};
 pub use invalid::Invalid;
 pub use serialise::serialise_withdrawal_into;
-use smallvec::SmallVec;
 pub use unverified::Unverified;
 pub use valid::{PeerInfo, Valid};
 
@@ -84,7 +83,7 @@ impl AttrSet {
 #[derive(Clone, Debug, Eq)]
 pub struct AttrKey {
     attr_type: u64,
-    key: Option<SmallVec<[u8; 32]>>,
+    key: Option<Vec<u8>>,
 }
 
 impl AttrKey {
@@ -95,7 +94,7 @@ impl AttrKey {
         }
     }
 
-    pub fn new_with_key<T: Into<SmallVec<[u8; 32]>>>(attr_type: u64, key: T) -> Self {
+    pub fn new_with_key<T: Into<Vec<u8>>>(attr_type: u64, key: T) -> Self {
         AttrKey {
             attr_type,
             key: Some(key.into()),
@@ -110,7 +109,7 @@ pub struct AttrValue {
 }
 
 impl AttrValue {
-    pub fn new<T: Into<SmallVec<[u8; 8]>>>(is_signed: bool, value: T) -> Self {
+    pub fn new<T: Into<Vec<u8>>>(is_signed: bool, value: T) -> Self {
         AttrValue {
             is_signed,
             data: AttrData::Value(value.into()),
@@ -127,7 +126,7 @@ impl AttrValue {
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 enum AttrData {
-    Value(SmallVec<[u8; 8]>),
+    Value(Vec<u8>),
     Set(AttrSet),
 }
 

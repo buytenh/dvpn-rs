@@ -47,7 +47,6 @@ use openssl::pkey::{PKey, Private};
 pub use peer_interface::PeerInterfaceHandle;
 use route_builder::route_builder;
 pub use session::session;
-use smallvec::SmallVec;
 use tokio::sync::{mpsc, watch};
 use tracing::debug;
 use worker::{DgpCommand, dgp_worker};
@@ -83,7 +82,7 @@ pub struct PeerInterface {
     metric: Option<u16>,
     config_peer_type: ConfigPeerType,
     dgp_session_up: bool,
-    filter_versions: SmallVec<[Arc<IngressFilter>; 3]>,
+    filter_versions: Vec<Arc<IngressFilter>>,
     ingress_filter_tx: watch::Sender<Arc<IngressFilter>>,
 }
 

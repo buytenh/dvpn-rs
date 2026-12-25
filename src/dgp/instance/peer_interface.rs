@@ -19,7 +19,6 @@
 
 use std::{collections::btree_map, sync::Arc};
 
-use smallvec::SmallVec;
 use tokio::sync::watch;
 use tracing::debug;
 
@@ -52,7 +51,7 @@ impl DgpInstance {
         let ingress_filter_rx = {
             let dgp_instance_state = &mut *self.dgp_instance_state_handle.lock().unwrap();
 
-            let mut filter_versions = SmallVec::new();
+            let mut filter_versions = Vec::with_capacity(3);
 
             let ingress_filter = Arc::new(IngressFilter::new(
                 &dgp_instance_state.loc_rib,
